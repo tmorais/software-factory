@@ -19,9 +19,11 @@ behind an AI-DLC plan contract. Blueprint and decisions: [`docs/blueprint/`](doc
 
 ## Quick start
 
-Prereqs: Go 1.26+, Python 3.12+, Docker, `jq`.
+Prereqs: Go 1.26+, Python 3.12+, Docker, `jq`; Ollama or an Anthropic API key for real agent runs.
+`make doctor` checks them (read-only); `make setup` creates `agents/.venv`, `deploy/local/.env` and pulls images.
 
 ```bash
+make doctor setup               # check the machine, one-time local setup
 make test test-e2e              # everything green before you touch anything
 make up                         # Temporal dev server (UI on :8233) + flagd
 make run                        # Factory API on :8080 + playbook worker, fakes for external systems

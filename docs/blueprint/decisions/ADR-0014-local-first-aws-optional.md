@@ -90,7 +90,8 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 1. **How much open source in production?** Production is AWS and "mostly open source". Do AgentCore Runtime, AgentCore
    Gateway and Bedrock stay (ADR-0006, ADR-0009, P03-D07, P04-D01, P08-D02), or do agents run on EKS with LiteLLM and
    the Anthropic API? If AgentCore goes, ADR-0013's main argument for CDK goes with it.
-2. Which Ollama model is the local default? `qwen3-coder:30b` is a placeholder and needs ~20 GB+ of RAM.
+2. ~~Which Ollama model is the local default?~~ Resolved 2026-12-11: `llama3.1:8b` (~5 GB, runs on modest laptops).
+   Expect a lower land rate than frontier models; override with `FACTORY_MODEL_ID` for larger coder models.
 
 ## History
 - 2026-12-11: Proposed. Amends ADR-0001, 0002, 0003, 0005, 0006, 0007, 0009, 0010, 0011, 0012, 0013 for the

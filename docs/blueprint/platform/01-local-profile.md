@@ -55,7 +55,8 @@ In order. Each step should be demoable on its own.
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
 - For `FACTORY_MODEL_PROVIDER=ollama`: Ollama installed natively (GPU access is poor from inside Docker on macOS)
-  and the model pulled, e.g. `ollama pull qwen3-coder:30b` (~20 GB+ RAM; pick a smaller model on smaller machines).
+  and the model pulled: `make ollama-pull` (default `llama3.1:8b`, ~5 GB). Larger coder models land more changes;
+  set `FACTORY_MODEL_ID` in `deploy/local/.env` if the machine has the RAM.
 - For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
 - A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
 - Until item 1 lands: Go 1.26+ on the host for `make run`; Python 3.12+ for agent tests.
