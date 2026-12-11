@@ -11,7 +11,7 @@ jobs:
   go:
     runs-on: ubuntu-latest
     services:
-      postgres:                                 # Work Order store contract tests (local-profile step 7)
+      postgres:                                 # Work Order store + audit chain tests (local-profile steps 7, 8)
         image: postgres:17-alpine
         env:
           POSTGRES_USER: factory
@@ -28,11 +28,12 @@ jobs:
           go-version-file: go.mod
       - run: make lint
       - run: make test-go
-      - name: Postgres store contract (must run, not skip)
+      - name: Postgres store contract and audit chain (must run, not skip)
         shell: bash                             # -eo pipefail: a failing test fails the step through tee
         run: |
           make test-pg | tee pg.log
           grep -q -- '--- PASS: TestPostgresStoreContract/CreateThenGet ' pg.log || { echo "Postgres contract suite did not run"; exit 1; }
+          grep -q -- '--- PASS: TestPostgresAuditTamperDetected/middle_row_deleted ' pg.log || { echo "Postgres audit chain suite did not run"; exit 1; }
       - run: make test-e2e
   agents:
     runs-on: ubuntu-latest

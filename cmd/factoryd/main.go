@@ -2,6 +2,8 @@
 //
 // Local dev runs both in one process so they share the Work Order store:
 // in-memory by default, Postgres with -store=postgres (local-profile step 7).
+// Audit events go to the logging fake by default, to the hash-chained Postgres
+// table with -audit=postgres (local-profile step 8).
 // In AWS they run as separate deployments on the factory-control EKS
 // cluster, sharing the DynamoDB store (not built yet).
 package main
@@ -25,6 +27,7 @@ import (
 
 	"github.com/tmorais/software-factory/internal/agenthttp"
 	"github.com/tmorais/software-factory/internal/api"
+	"github.com/tmorais/software-factory/internal/audit/pgaudit"
 	"github.com/tmorais/software-factory/internal/cicontainer"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
@@ -53,7 +56,8 @@ func main() {
 		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (-ci=container)")
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high")
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
-		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres")
+		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres and -audit=postgres")
+		auditMode    = flag.String("audit", envOr("FACTORY_AUDIT", "fake"), "audit sink: fake (log) | postgres (append-only hash-chained table, FACTORY_PG_DSN)")
 	)
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -83,6 +87,12 @@ func main() {
 	}
 	defer closeStore()
 
+	audit, closeAudit, err := buildAudit(ctx, log, *auditMode, *pgDSN)
+	if err != nil {
+		fatal(log, "audit sink", err)
+	}
+	defer closeAudit()
+
 	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot)
 	if err != nil {
 		fatal(log, "agent runner", err)
@@ -104,7 +114,7 @@ func main() {
 			CI:     ci,
 			Risk:   fakes.Risk{Level: workorder.RiskLevel(*fakeRisk)},
 			Lander: fakes.Lander{},
-			Audit:  &fakes.Audit{Log: log},
+			Audit:  audit,
 			Store:  store,
 		}})
 		if err := w.Start(); err != nil {
@@ -155,6 +165,26 @@ func buildStore(ctx context.Context, log *slog.Logger, mode, dsn string) (workor
 		return s, s.Close, nil
 	}
 	return nil, nil, fmt.Errorf("unknown -store %q (memory | postgres)", mode)
+}
+
+// buildAudit picks the audit sink. The logging fake stays the default; postgres
+// fails startup if the database is unreachable instead of falling back.
+func buildAudit(ctx context.Context, log *slog.Logger, mode, dsn string) (playbook.AuditSink, func(), error) {
+	switch mode {
+	case "fake":
+		return &fakes.Audit{Log: log}, func() {}, nil
+	case "postgres":
+		octx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		s, err := pgaudit.Open(octx, dsn)
+		if err != nil {
+			return nil, nil, err
+		}
+		s.Log = log
+		log.Info("audit sink: postgres (hash-chained)")
+		return s, s.Close, nil
+	}
+	return nil, nil, fmt.Errorf("unknown -audit %q (fake | postgres)", mode)
 }
 
 // buildAgent picks the AgentRunner. Fakes stay the default so `make run` / `make up-app`

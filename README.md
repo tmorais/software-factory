@@ -28,8 +28,9 @@ Rules for anyone (human or agent) changing code are in [`AGENTS.md`](AGENTS.md).
 | Real agent runner (local): clone → Strands agent → push → PR (`factoryd -agent=http`) | Built; live run opened tmorais/factory-sandbox#1 |
 | Container CI (local): exact-SHA checkout, `verification_command` in `ci-runner`, GitHub check runs (`factoryd -ci=container`) | Built; live run: an Auto-Fix round healed a failing check (tmorais/factory-sandbox#2) |
 | Postgres Work Order store (local): one contract suite with the memory store (`factoryd -store=postgres`, on in `make up-app`) | Built; records survive factoryd restarts |
+| Audit sink (local): append-only, hash-chained Postgres table (`factoryd -audit=postgres`, on in `make up-app`) | Built; `make demo-audit` shows a Work Order's chain, `make audit-verify` checks it |
 | Factory Console (dashboard for Work Orders, workflows, agent runs) | Planned: local-profile step 14, [ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md) |
-| Merge queue, risk service, policy (Cedar), audit store, telemetry | **Fakes** (local-profile steps 6, 8–11) |
+| Merge queue, risk service, policy (Cedar), telemetry | **Fakes** (local-profile steps 6, 9–11) |
 | `aws` adapters: AgentCore Runtime, Buildkite, Firehose audit, DynamoDB | Not started |
 | IaC / AWS accounts | Not started ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) Proposed, `aws` profile only) |
 
@@ -339,10 +340,10 @@ flowchart LR
 ## Next slices
 
 Local profile first ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md),
-[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows. Steps 1–3 and 5 are done.
+[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows. Steps 1–3, 5, 7 and 8 are done.
 1. Step 6: factory serial merge queue `Lander` (lands the sandbox PR for real).
 2. Step 4: GitHub App for the factory instead of a personal token.
-3. Steps 7–11: Postgres store (done), hash-chained audit, in-process Cedar gate, rules-only risk scorer, OTel Collector + Jaeger.
+3. Steps 7–11: Postgres store and hash-chained audit (done), in-process Cedar gate, rules-only risk scorer, OTel Collector + Jaeger.
 4. Step 14: Factory Console v0 (pages in factoryd) on today's data; v1 (standalone web app) once steps 6, 7, 8 and 11 land ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)).
 5. Steps 12–13: egress allow-list and container hardening; the no-AWS CI job.
 6. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,
