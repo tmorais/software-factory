@@ -1,0 +1,107 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/tmorais/software-factory/internal/playbook"
+	"github.com/tmorais/software-factory/internal/workorder"
+)
+
+type fakeRunner struct {
+	started   []string
+	decisions []playbook.HumanDecision
+}
+
+func (f *fakeRunner) Start(_ context.Context, wo workorder.WorkOrder) (string, error) {
+	f.started = append(f.started, wo.ID)
+	return "run-1", nil
+}
+func (f *fakeRunner) Decide(_ context.Context, _ string, d playbook.HumanDecision) error {
+	f.decisions = append(f.decisions, d)
+	return nil
+}
+func (f *fakeRunner) State(context.Context, string) (playbook.State, error) {
+	return playbook.State{Status: workorder.StatusRunning}, nil
+}
+
+func newServer() (*Server, *fakeRunner, *workorder.MemoryStore) {
+	fr := &fakeRunner{}
+	st := workorder.NewMemoryStore()
+	return &Server{Store: st, Runner: fr, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC) }}, fr, st
+}
+
+func example(t *testing.T) []byte {
+	b, err := os.ReadFile("../../examples/workorders/dependency-upgrade.json")
+	require.NoError(t, err)
+	return b
+}
+
+func do(h http.Handler, method, path string, body []byte) *httptest.ResponseRecorder {
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(method, path, bytes.NewReader(body)))
+	return rr
+}
+
+func TestCreateStartsRun(t *testing.T) {
+	s, fr, _ := newServer()
+	h := s.Handler()
+	rr := do(h, "POST", "/v1/workorders", example(t))
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+	require.Equal(t, []string{"wo-2026-000123"}, fr.started)
+
+	rr = do(h, "POST", "/v1/workorders", example(t))
+	require.Equal(t, http.StatusConflict, rr.Code)
+
+	rr = do(h, "GET", "/v1/workorders/wo-2026-000123", nil)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var got getResponse
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
+	require.Equal(t, "run-1", got.RunID)
+	require.NotNil(t, got.Run)
+}
+
+func TestCreateRejectsCharterViolation(t *testing.T) {
+	s, fr, _ := newServer()
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(example(t), &m))
+	m["work_class"] = "bugfix"
+	m["autonomy_level"] = "A4"
+	b, _ := json.Marshal(m)
+	rr := do(s.Handler(), "POST", "/v1/workorders", b)
+	require.Equal(t, http.StatusUnprocessableEntity, rr.Code)
+	require.Contains(t, rr.Body.String(), "charter ceiling")
+	require.Empty(t, fr.started)
+}
+
+func TestCreateRejectsUnknownFields(t *testing.T) {
+	s, _, _ := newServer()
+	rr := do(s.Handler(), "POST", "/v1/workorders", []byte(`{"id":"wo-2026-000001","surprise":true}`))
+	require.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
+	s, fr, st := newServer()
+	h := s.Handler()
+	require.Equal(t, http.StatusAccepted, do(h, "POST", "/v1/workorders", example(t)).Code)
+	body := []byte(`{"approve":true,"by":"thiago"}`)
+
+	require.Equal(t, http.StatusConflict, do(h, "POST", "/v1/workorders/wo-2026-000123/decision", body).Code)
+
+	require.NoError(t, st.SetStatus(context.Background(), "wo-2026-000123", workorder.StatusAwaitingHuman, ""))
+	require.Equal(t, http.StatusAccepted, do(h, "POST", "/v1/workorders/wo-2026-000123/decision", body).Code)
+	require.Len(t, fr.decisions, 1)
+
+	require.Equal(t, http.StatusNotFound, do(h, "POST", "/v1/workorders/wo-2026-999999/decision", body).Code)
+}

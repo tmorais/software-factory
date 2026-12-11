@@ -1,0 +1,208 @@
+package playbook
+
+import (
+	"fmt"
+	"time"
+
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
+
+	"github.com/tmorais/software-factory/internal/workorder"
+)
+
+// Workflow runs one Work Order through the factory loops.
+//
+//	A0  agent on shadow branch → stop (shadow-completed)
+//	A1+ agent opens PR → PR loop (Auto-Fix from A2) → risk → gate → land
+//	gate: A3+ with low risk inside the ceiling lands via policy; everything else waits for a human
+//
+// The kill switch is checked before every step that changes the world, and the
+// Work Order budget is enforced after every step that spends tokens.
+func Workflow(ctx workflow.Context, in Input) (State, error) {
+	wo := in.WorkOrder
+	cfg := in.Config
+	if cfg.MaxAutoFixAttempts == 0 && cfg.HumanGateTimeout == 0 {
+		cfg = DefaultConfig()
+	}
+	r := &run{ctx: ctx, wo: wo, cfg: cfg, st: State{Status: workorder.StatusRunning}}
+	if err := workflow.SetQueryHandler(ctx, QueryState, func() (State, error) { return r.st, nil }); err != nil {
+		return r.st, err
+	}
+	return r.execute()
+}
+
+type run struct {
+	ctx workflow.Context
+	wo  workorder.WorkOrder
+	cfg Config
+	st  State
+	a   *Activities // nil receiver: used only for method references
+}
+
+func (r *run) short() workflow.Context {
+	return workflow.WithActivityOptions(r.ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 5},
+	})
+}
+
+func (r *run) long() workflow.Context {
+	return workflow.WithActivityOptions(r.ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 45 * time.Minute,
+		HeartbeatTimeout:    2 * time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 2},
+	})
+}
+
+func (r *run) audit(typ string, attrs map[string]string) {
+	ev := AuditEvent{WorkOrderID: r.wo.ID, Type: typ, SHA: r.st.HeadSHA, At: workflow.Now(r.ctx), Attrs: attrs}
+	// Audit is required evidence (P09): retry without limit, so the run blocks
+	// rather than proceeding without a record.
+	actx := workflow.WithActivityOptions(r.ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 0, MaximumInterval: time.Minute},
+	})
+	_ = workflow.ExecuteActivity(actx, r.a.EmitAudit, ev).Get(r.ctx, nil)
+}
+
+func (r *run) setStatus(s workorder.Status, reason string) {
+	r.st.Status = s
+	r.st.Reason = reason
+	info := workflow.GetInfo(r.ctx)
+	_ = workflow.ExecuteActivity(r.short(), r.a.UpdateStatus,
+		StatusUpdate{WorkOrderID: r.wo.ID, Status: s, RunID: info.WorkflowExecution.RunID}).Get(r.ctx, nil)
+}
+
+func (r *run) finish(s workorder.Status, reason string) (State, error) {
+	r.setStatus(s, reason)
+	r.audit("workorder."+string(s), map[string]string{"reason": reason})
+	return r.st, nil
+}
+
+// killed reports whether the kill switch is on and records why.
+func (r *run) killed(step string) bool {
+	var res KillCheckResult
+	if err := workflow.ExecuteActivity(r.short(), r.a.CheckKillSwitch, string(r.wo.WorkClass)).Get(r.ctx, &res); err != nil {
+		res = KillCheckResult{Killed: true, Reason: "kill switch check failed: " + err.Error()}
+	}
+	if res.Killed {
+		r.st.Reason = fmt.Sprintf("halted before %s: %s", step, res.Reason)
+	}
+	return res.Killed
+}
+
+func (r *run) spend(usd float64) bool {
+	r.st.SpentUSD += usd
+	return r.st.SpentUSD > r.wo.Policy.Budget.MaxUSD
+}
+
+func (r *run) overBudgetReason() string {
+	return fmt.Sprintf("budget exceeded: spent $%.2f of $%.2f", r.st.SpentUSD, r.wo.Policy.Budget.MaxUSD)
+}
+
+func (r *run) execute() (State, error) {
+	r.setStatus(workorder.StatusRunning, "")
+	r.audit("workorder.started", map[string]string{
+		"class": string(r.wo.WorkClass), "autonomy": string(r.wo.AutonomyLevel),
+	})
+
+	// 1. Agent makes the change.
+	if r.killed("agent") {
+		return r.finish(workorder.StatusHalted, r.st.Reason)
+	}
+	shadow := r.wo.AutonomyLevel == workorder.A0
+	var ag AgentResult
+	if err := workflow.ExecuteActivity(r.long(), r.a.RunAgent, AgentRequest{WorkOrder: r.wo, Shadow: shadow}).Get(r.ctx, &ag); err != nil {
+		return r.finish(workorder.StatusFailed, "agent failed: "+err.Error())
+	}
+	r.st.Branch, r.st.HeadSHA, r.st.PRNumber = ag.Branch, ag.HeadSHA, ag.PRNumber
+	r.audit("agent.completed", map[string]string{"branch": ag.Branch, "cost_usd": fmt.Sprintf("%.2f", ag.CostUSD)})
+	if r.spend(ag.CostUSD) {
+		return r.finish(workorder.StatusHalted, r.overBudgetReason())
+	}
+	if shadow {
+		return r.finish(workorder.StatusShadowCompleted, "A0 shadow run: no PR opened")
+	}
+
+	// 2. PR loop: checks, Auto-Fix from A2 up.
+	canFix := r.wo.AutonomyLevel.Rank() >= workorder.A2.Rank()
+	for {
+		var ch ChecksResult
+		if err := workflow.ExecuteActivity(r.long(), r.a.RunChecks, r.wo, r.st.HeadSHA).Get(r.ctx, &ch); err != nil {
+			return r.finish(workorder.StatusFailed, "checks failed to run: "+err.Error())
+		}
+		if ch.Passed {
+			r.audit("checks.passed", nil)
+			break
+		}
+		r.audit("checks.failed", map[string]string{"failures": fmt.Sprint(ch.Failures)})
+		if !canFix || r.st.AutoFixes >= r.cfg.MaxAutoFixAttempts {
+			return r.finish(workorder.StatusFailed, fmt.Sprintf("checks red after %d auto-fix attempts", r.st.AutoFixes))
+		}
+		if r.killed("auto-fix") {
+			return r.finish(workorder.StatusHalted, r.st.Reason)
+		}
+		r.st.AutoFixes++
+		var fixed AgentResult
+		req := AutoFixRequest{WorkOrder: r.wo, Agent: ag, Checks: ch, Attempt: r.st.AutoFixes}
+		if err := workflow.ExecuteActivity(r.long(), r.a.AutoFix, req).Get(r.ctx, &fixed); err != nil {
+			return r.finish(workorder.StatusFailed, "auto-fix failed: "+err.Error())
+		}
+		r.st.HeadSHA = fixed.HeadSHA
+		r.audit("autofix.pushed", map[string]string{"attempt": fmt.Sprint(r.st.AutoFixes)})
+		if r.spend(fixed.CostUSD) {
+			return r.finish(workorder.StatusHalted, r.overBudgetReason())
+		}
+	}
+
+	// 3. Risk on the exact SHA, then the policy gate.
+	var risk RiskResult
+	if err := workflow.ExecuteActivity(r.short(), r.a.ScoreRisk, RiskRequest{WorkOrder: r.wo, HeadSHA: r.st.HeadSHA}).Get(r.ctx, &risk); err != nil {
+		return r.finish(workorder.StatusFailed, "risk scoring failed: "+err.Error())
+	}
+	r.st.Risk = risk.Level
+	r.audit("risk.scored", map[string]string{"level": string(risk.Level), "score": fmt.Sprintf("%.2f", risk.Score)})
+
+	if workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling) {
+		r.st.Approver = "policy"
+		r.audit("gate.green-lane", nil)
+	} else {
+		d, ok := r.awaitHuman()
+		if !ok {
+			return r.finish(workorder.StatusRejected, fmt.Sprintf("no human decision within %s", r.cfg.HumanGateTimeout))
+		}
+		if !d.Approve {
+			return r.finish(workorder.StatusRejected, "rejected by "+d.By+": "+d.Reason)
+		}
+		r.st.Approver = d.By
+		r.setStatus(workorder.StatusRunning, "")
+	}
+
+	// 4. Land through the merge queue at the pinned SHA.
+	if r.killed("land") {
+		return r.finish(workorder.StatusHalted, r.st.Reason)
+	}
+	var landed LandResult
+	lr := LandRequest{WorkOrder: r.wo, PRNumber: r.st.PRNumber, HeadSHA: r.st.HeadSHA, Approver: r.st.Approver}
+	if err := workflow.ExecuteActivity(r.long(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
+		return r.finish(workorder.StatusFailed, "landing failed: "+err.Error())
+	}
+	r.st.MergeSHA = landed.MergeSHA
+	return r.finish(workorder.StatusLanded, "approved by "+r.st.Approver)
+}
+
+func (r *run) awaitHuman() (HumanDecision, bool) {
+	r.setStatus(workorder.StatusAwaitingHuman, "risk "+string(r.st.Risk)+" or autonomy "+string(r.wo.AutonomyLevel)+" needs a human")
+	r.audit("gate.human-requested", nil)
+	ch := workflow.GetSignalChannel(r.ctx, SignalHumanDecision)
+	var d HumanDecision
+	got := false
+	sel := workflow.NewSelector(r.ctx)
+	sel.AddReceive(ch, func(c workflow.ReceiveChannel, _ bool) { c.Receive(r.ctx, &d); got = true })
+	sel.AddFuture(workflow.NewTimer(r.ctx, r.cfg.HumanGateTimeout), func(workflow.Future) {})
+	sel.Select(r.ctx)
+	if got {
+		r.audit("gate.human-decided", map[string]string{"by": d.By, "approve": fmt.Sprint(d.Approve)})
+	}
+	return d, got
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": "v0",
+  "id": "wo-2026-000124",
+  "tenant": {"org": "payments", "team": "ledger", "project": "settlement-svc"},
+  "target": {"repo": "acme/settlement-svc", "base_branch": "main"},
+  "work_class": "feature",
+  "autonomy_level": "A2",
+  "intent_ref": "aidlc/spaces/ledger/intents/261210-settlement-retry/",
+  "plan": {
+    "units": ["retry-policy", "idempotency-key", "dlq-alarm"],
+    "contracts": ["contracts/settlement-retry.openapi.yaml"],
+    "verification_command": "make verify"
+  },
+  "policy": {"risk_ceiling": "medium", "budget": {"tier": "$$", "max_usd": 120}},
+  "evidence": {"audit_shards": ["aidlc/spaces/ledger/intents/261210-settlement-retry/audit/"]},
+  "provenance": {"requested_by": "human", "principal": "agent://factory/builder@ledger"}
+}

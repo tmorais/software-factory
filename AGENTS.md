@@ -1,0 +1,52 @@
+# AGENTS.md — software-factory
+
+Canonical instructions for any coding agent in this repo (Claude Code, Kiro, Codex, Cursor).
+`CLAUDE.md` imports this file. Keep rules here, not in harness-specific files (ADR-0002).
+
+## What this repo is
+The control plane of an AWS-native software factory: Uber-style verification loops behind an
+AI-DLC plan contract. The design lives in `docs/blueprint/` (15 pillars, ADRs, roadmap). Read the
+relevant pillar or ADR before changing behavior it governs, and cite its ID in the PR.
+
+## Layout
+| Path | What |
+|---|---|
+| `contracts/workorder/v0/` | Work Order JSON Schema. The contract between AI-DLC and the factory (ADR-0001) |
+| `internal/workorder/` | Go types, charter rules (`charter.go`), validation, store |
+| `internal/playbook/` | Temporal workflow: agent → PR loop/Auto-Fix → risk → policy gate → land |
+| `internal/playbook/fakes/` | In-memory adapters for agent, CI, risk, merge queue, audit |
+| `internal/killswitch/` | OpenFeature/flagd kill switch (fail-closed) |
+| `internal/api/` | Factory API v1 (HTTP) + Temporal runner |
+| `cmd/factoryd/` | Binary: API and/or worker |
+| `agents/` | Python Strands agents + shared kit (workspace sandbox, budget, Work Order reader) |
+| `deploy/` | Local compose stack and flagd flag definitions |
+| `test/e2e/` | Separate Go module: real in-process Temporal server end-to-end |
+| `docs/blueprint/` | Decision records. Edit PDRs/ADRs, then run `python3 docs/blueprint/scripts/build_decision_log.py` |
+
+## Commands
+- `make test` (Go + Python unit), `make test-e2e`, `make lint`
+- Local stack: `make up && make run`, then `make demo-create` / `make demo-get`
+- Run only the failing test while iterating: `go test ./internal/playbook -run TestName`
+
+## Invariants (do not break; tests guard most of them)
+1. **Contract first.** Any Work Order field change updates the Go struct, the JSON Schema and an example
+   in the same PR. `TestSchemaMatchesGoTypes` fails on drift. Breaking changes need a new `vN` directory.
+2. **Charter ceilings live in `charter.go` only.** feature/refactor ≤ A2 (AI-DLC human gates, ADR-0003);
+   bugfix ≤ A3; dependency/CVE/flaky/migration ≤ A4. Raising a ceiling is a one-way door: Council approval.
+3. **Kill switch fails closed** and is checked before every world-changing step (agent, auto-fix, land).
+4. **Budget is enforced after every token-spending step.**
+5. **Green lane** = autonomy ≥ A3 and assessed risk `low` within the ceiling. Everything else waits for a human.
+6. **Workflow determinism.** No `time.Now`, randomness, network or goroutines in `internal/playbook/workflow.go`;
+   use `workflow.Now`, activities, and `workflow.Go`. Changing step order on a live workflow needs `workflow.GetVersion`.
+7. **Agents never weaken tests**, never touch `forbidden_paths`, and never change the verification command.
+   File access goes through `kit/workspace.py`, not raw `open()`.
+8. **No production credentials** in this repo or in agents. Deploy is Argo CD pull (ADR-0012).
+
+## Style
+- Go: stdlib first, `log/slog`, table tests, `require` from testify. Errors wrap with context.
+- Python: 3.12+, dataclasses, type hints, pytest. No model calls in unit tests.
+- Commits: imperative, reference pillar/ADR IDs (e.g. `P07: add risk ceiling check`).
+
+## Decision hygiene
+Introducing a new technology or reversing a blueprint decision needs an ADR in
+`docs/blueprint/decisions/` using `_template-adr.md`, with door type and fitness function.

@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make test*)",
+      "Bash(make lint)",
+      "Bash(go test:*)",
+      "Bash(go vet:*)",
+      "Bash(go build:*)",
+      "Bash(gofmt:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(python3 docs/blueprint/scripts/build_decision_log.py)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./**/*.pem)"
+    ]
+  }
+}

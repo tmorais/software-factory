@@ -1,0 +1,11 @@
+{
+  "schema_version": "v0",
+  "id": "wo-2026-000123",
+  "tenant": {"org": "payments", "team": "ledger", "project": "settlement-svc"},
+  "target": {"repo": "acme/settlement-svc", "base_branch": "main"},
+  "work_class": "dependency-upgrade",
+  "autonomy_level": "A3",
+  "plan": {"verification_command": "make verify"},
+  "policy": {"risk_ceiling": "low", "forbidden_paths": ["infra/prod/**"], "budget": {"tier": "$", "max_usd": 40}},
+  "provenance": {"requested_by": "signal", "principal": "agent://factory/upgrader@ledger"}
+}

@@ -1,0 +1,17 @@
+# Local dev stack: Temporal dev server + flagd. Run factoryd on the host:
+#   docker compose -f deploy/local/docker-compose.yml up -d
+#   make run
+services:
+  temporal:
+    image: temporalio/temporal:latest
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-port", "8233"]
+    ports:
+      - "7233:7233"   # gRPC frontend
+      - "8233:8233"   # Web UI
+  flagd:
+    image: ghcr.io/open-feature/flagd:latest
+    command: ["start", "--uri", "file:/etc/flagd/factory-flags.flagd.json"]
+    volumes:
+      - ../flags:/etc/flagd:ro
+    ports:
+      - "8013:8013"

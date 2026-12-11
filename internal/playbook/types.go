@@ -1,0 +1,129 @@
+// Package playbook holds the Temporal workflow that runs a Work Order through
+// the factory loops: agent → PR loop (Auto-Fix) → risk → policy gate → land.
+// It follows the dependency-upgrade request flow in docs/blueprint/platform/00-build-stack.md.
+package playbook
+
+import (
+	"time"
+
+	"github.com/tmorais/software-factory/internal/workorder"
+)
+
+const (
+	// TaskQueue is the Temporal task queue factory workers poll.
+	TaskQueue = "factory-playbooks"
+	// SignalHumanDecision carries a HumanDecision for gated Work Orders.
+	SignalHumanDecision = "human-decision"
+	// QueryState returns the workflow's current State.
+	QueryState = "state"
+)
+
+// Config tunes loop limits. Defaults come from DefaultConfig.
+type Config struct {
+	MaxAutoFixAttempts int           `json:"max_autofix_attempts"`
+	HumanGateTimeout   time.Duration `json:"human_gate_timeout"`
+}
+
+// DefaultConfig is the W0/W1 baseline; calibrate against P11 baselines.
+func DefaultConfig() Config {
+	return Config{MaxAutoFixAttempts: 3, HumanGateTimeout: 72 * time.Hour}
+}
+
+// Input starts a playbook run.
+type Input struct {
+	WorkOrder workorder.WorkOrder `json:"work_order"`
+	Config    Config              `json:"config"`
+}
+
+// AgentRequest asks an agent (Strands on AgentCore Runtime) to make the change.
+type AgentRequest struct {
+	WorkOrder workorder.WorkOrder `json:"work_order"`
+	Shadow    bool                `json:"shadow"` // A0: push to a shadow branch, never open a PR
+}
+
+// AgentResult is what the agent produced and what it cost.
+type AgentResult struct {
+	Branch   string  `json:"branch"`
+	HeadSHA  string  `json:"head_sha"`
+	PRNumber int     `json:"pr_number,omitempty"`
+	CostUSD  float64 `json:"cost_usd"`
+	Summary  string  `json:"summary,omitempty"`
+}
+
+// ChecksResult is the CI verdict for one head SHA.
+type ChecksResult struct {
+	HeadSHA  string   `json:"head_sha"`
+	Passed   bool     `json:"passed"`
+	Failures []string `json:"failures,omitempty"`
+}
+
+// AutoFixRequest asks the fixer agent to heal failing checks.
+type AutoFixRequest struct {
+	WorkOrder workorder.WorkOrder `json:"work_order"`
+	Agent     AgentResult         `json:"agent"`
+	Checks    ChecksResult        `json:"checks"`
+	Attempt   int                 `json:"attempt"`
+}
+
+// RiskRequest asks the risk service to score the exact SHA.
+type RiskRequest struct {
+	WorkOrder workorder.WorkOrder `json:"work_order"`
+	HeadSHA   string              `json:"head_sha"`
+}
+
+// RiskResult is the assessed risk and why.
+type RiskResult struct {
+	Level   workorder.RiskLevel `json:"level"`
+	Score   float64             `json:"score"`
+	Reasons []string            `json:"reasons,omitempty"`
+}
+
+// LandRequest enqueues the PR in the merge queue at a pinned SHA.
+type LandRequest struct {
+	WorkOrder workorder.WorkOrder `json:"work_order"`
+	PRNumber  int                 `json:"pr_number"`
+	HeadSHA   string              `json:"head_sha"`
+	Approver  string              `json:"approver"` // "policy" or a human id
+}
+
+// LandResult reports the merge commit.
+type LandResult struct {
+	MergeSHA string `json:"merge_sha"`
+}
+
+// AuditEvent is one evidence record keyed by Work Order and SHA (P09).
+type AuditEvent struct {
+	WorkOrderID string            `json:"work_order_id"`
+	Type        string            `json:"type"`
+	SHA         string            `json:"sha,omitempty"`
+	At          time.Time         `json:"at"`
+	Attrs       map[string]string `json:"attrs,omitempty"`
+}
+
+// StatusUpdate mirrors workflow progress to the Work Order store.
+type StatusUpdate struct {
+	WorkOrderID string           `json:"work_order_id"`
+	Status      workorder.Status `json:"status"`
+	RunID       string           `json:"run_id,omitempty"`
+}
+
+// HumanDecision is sent on SignalHumanDecision.
+type HumanDecision struct {
+	Approve bool   `json:"approve"`
+	By      string `json:"by"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// State is what QueryState returns and what the workflow ends with.
+type State struct {
+	Status    workorder.Status    `json:"status"`
+	Reason    string              `json:"reason,omitempty"`
+	SpentUSD  float64             `json:"spent_usd"`
+	AutoFixes int                 `json:"autofixes"`
+	Branch    string              `json:"branch,omitempty"`
+	PRNumber  int                 `json:"pr_number,omitempty"`
+	HeadSHA   string              `json:"head_sha,omitempty"`
+	Risk      workorder.RiskLevel `json:"risk,omitempty"`
+	Approver  string              `json:"approver,omitempty"`
+	MergeSHA  string              `json:"merge_sha,omitempty"`
+}

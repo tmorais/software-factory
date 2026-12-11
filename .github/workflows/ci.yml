@@ -1,0 +1,29 @@
+# Bootstrap CI for the factory's own repo. The fleet CI target is Buildkite on
+# EKS (ADR-0011); move this pipeline there once factory-build exists.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make lint
+      - run: make test-go
+      - run: make test-e2e
+  agents:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e './agents[dev]'
+      - run: make test-agents

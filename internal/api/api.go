@@ -1,0 +1,154 @@
+// Package api is the Factory API v1 (P01): the front door for Work Orders.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/tmorais/software-factory/internal/playbook"
+	"github.com/tmorais/software-factory/internal/workorder"
+)
+
+// Runner starts and steers playbook runs. The Temporal adapter is TemporalRunner.
+type Runner interface {
+	Start(ctx context.Context, wo workorder.WorkOrder) (runID string, err error)
+	Decide(ctx context.Context, workOrderID string, d playbook.HumanDecision) error
+	State(ctx context.Context, workOrderID string) (playbook.State, error)
+}
+
+// Server serves the Factory API.
+type Server struct {
+	Store  workorder.Store
+	Runner Runner
+	Log    *slog.Logger
+	Now    func() time.Time
+}
+
+// Handler returns the HTTP routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("POST /v1/workorders", s.create)
+	mux.HandleFunc("POST /v1/workorders:validate", s.validate)
+	mux.HandleFunc("GET /v1/workorders/{id}", s.get)
+	mux.HandleFunc("POST /v1/workorders/{id}/decision", s.decide)
+	return mux
+}
+
+type problem struct {
+	Error    string   `json:"error"`
+	Problems []string `json:"problems,omitempty"`
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
+func (s *Server) parse(w http.ResponseWriter, r *http.Request) (workorder.WorkOrder, bool) {
+	var wo workorder.WorkOrder
+	if err := decode(r, &wo); err != nil {
+		writeJSON(w, http.StatusBadRequest, problem{Error: "malformed work order: " + err.Error()})
+		return wo, false
+	}
+	if err := workorder.Validate(wo); err != nil {
+		var ve *workorder.ValidationError
+		errors.As(err, &ve)
+		writeJSON(w, http.StatusUnprocessableEntity, problem{Error: "invalid work order", Problems: ve.Problems})
+		return wo, false
+	}
+	return wo, true
+}
+
+func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.parse(w, r); ok {
+		writeJSON(w, http.StatusOK, map[string]bool{"valid": true})
+	}
+}
+
+func (s *Server) create(w http.ResponseWriter, r *http.Request) {
+	wo, ok := s.parse(w, r)
+	if !ok {
+		return
+	}
+	if wo.CreatedAt.IsZero() {
+		wo.CreatedAt = s.Now().UTC()
+	}
+	if _, err := s.Store.Create(r.Context(), wo); err != nil {
+		if errors.Is(err, workorder.ErrConflict) {
+			writeJSON(w, http.StatusConflict, problem{Error: err.Error()})
+			return
+		}
+		s.Log.ErrorContext(r.Context(), "store create", "err", err)
+		writeJSON(w, http.StatusInternalServerError, problem{Error: "store unavailable"})
+		return
+	}
+	runID, err := s.Runner.Start(r.Context(), wo)
+	if err != nil {
+		_ = s.Store.SetStatus(r.Context(), wo.ID, workorder.StatusFailed, "")
+		s.Log.ErrorContext(r.Context(), "start run", "work_order", wo.ID, "err", err)
+		writeJSON(w, http.StatusBadGateway, problem{Error: "could not start playbook"})
+		return
+	}
+	_ = s.Store.SetStatus(r.Context(), wo.ID, workorder.StatusAccepted, runID)
+	rec, _ := s.Store.Get(r.Context(), wo.ID)
+	w.Header().Set("Location", "/v1/workorders/"+wo.ID)
+	writeJSON(w, http.StatusAccepted, rec)
+}
+
+type getResponse struct {
+	workorder.Record
+	Run *playbook.State `json:"run,omitempty"`
+}
+
+func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	rec, err := s.Store.Get(r.Context(), id)
+	if errors.Is(err, workorder.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, problem{Error: err.Error()})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, problem{Error: "store unavailable"})
+		return
+	}
+	resp := getResponse{Record: rec}
+	if st, err := s.Runner.State(r.Context(), id); err == nil {
+		resp.Run = &st
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var d playbook.HumanDecision
+	if err := decode(r, &d); err != nil || d.By == "" {
+		writeJSON(w, http.StatusBadRequest, problem{Error: "decision needs approve and by"})
+		return
+	}
+	rec, err := s.Store.Get(r.Context(), id)
+	if errors.Is(err, workorder.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, problem{Error: err.Error()})
+		return
+	}
+	if rec.Status != workorder.StatusAwaitingHuman {
+		writeJSON(w, http.StatusConflict, problem{Error: "work order is " + string(rec.Status) + ", not awaiting-human"})
+		return
+	}
+	if err := s.Runner.Decide(r.Context(), id, d); err != nil {
+		writeJSON(w, http.StatusBadGateway, problem{Error: "could not deliver decision"})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "decision-sent"})
+}

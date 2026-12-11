@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://factory.internal/contracts/workorder/v0/workorder.schema.json",
+  "title": "Work Order v0",
+  "description": "Contract between the AI-DLC plan layer and the factory control plane (ADR-0001). Charter rules (class ceilings, intent requirements) are enforced in internal/workorder/validate.go.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "tenant", "target", "work_class", "autonomy_level", "plan", "policy", "provenance"],
+  "properties": {
+    "schema_version": {"const": "v0"},
+    "id": {"type": "string", "pattern": "^wo-\\d{4}-\\d{6}$"},
+    "tenant": {
+      "type": "object", "additionalProperties": false,
+      "required": ["org", "team", "project"],
+      "properties": {
+        "org": {"type": "string", "minLength": 1},
+        "team": {"type": "string", "minLength": 1},
+        "project": {"type": "string", "minLength": 1}
+      }
+    },
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repo", "base_branch"],
+      "properties": {
+        "repo": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "base_branch": {"type": "string", "minLength": 1}
+      }
+    },
+    "work_class": {"enum": ["feature", "bugfix", "dependency-upgrade", "cve-patch", "migration", "flaky-test", "refactor"]},
+    "autonomy_level": {"enum": ["A0", "A1", "A2", "A3", "A4"]},
+    "intent_ref": {"type": "string", "pattern": "^aidlc/spaces/"},
+    "plan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["verification_command"],
+      "properties": {
+        "units": {"type": "array", "items": {"type": "string"}},
+        "contracts": {"type": "array", "items": {"type": "string"}},
+        "verification_command": {"type": "string", "minLength": 1}
+      }
+    },
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["risk_ceiling", "budget"],
+      "properties": {
+        "risk_ceiling": {"enum": ["low", "medium", "high"]},
+        "forbidden_paths": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "budget": {
+          "type": "object", "additionalProperties": false,
+          "required": ["max_usd"],
+          "properties": {
+            "tier": {"type": "string"},
+            "max_usd": {"type": "number", "exclusiveMinimum": 0}
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"audit_shards": {"type": "array", "items": {"type": "string"}}}
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["requested_by", "principal"],
+      "properties": {
+        "requested_by": {"enum": ["human", "signal"]},
+        "principal": {"type": "string", "pattern": "^agent://factory/[a-z0-9-]+@[a-z0-9-]+$"}
+      }
+    },
+    "created_at": {"type": "string", "format": "date-time"}
+  }
+}
