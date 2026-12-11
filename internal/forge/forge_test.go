@@ -49,7 +49,7 @@ func compareServer(t *testing.T, total int, gotPaths *[]string) *httptest.Server
 func TestCompareFollowsPagination(t *testing.T) {
 	var paths []string
 	srv := compareServer(t, 120, &paths)
-	res, err := GitHub{Base: srv.URL, Token: "t"}.Compare(context.Background(), "o/r", "main", "abc")
+	res, err := GitHub{Base: srv.URL, Tokens: StaticToken("t")}.Compare(context.Background(), "o/r", "main", "abc")
 	require.NoError(t, err)
 	require.Len(t, res.Files, 120)
 	require.False(t, res.Truncated)
@@ -61,7 +61,7 @@ func TestCompareFollowsPagination(t *testing.T) {
 func TestCompareTruncatesAtGitHubCap(t *testing.T) {
 	var paths []string
 	srv := compareServer(t, 1000, &paths)
-	res, err := GitHub{Base: srv.URL, Token: "t"}.Compare(context.Background(), "o/r", "main", "abc")
+	res, err := GitHub{Base: srv.URL, Tokens: StaticToken("t")}.Compare(context.Background(), "o/r", "main", "abc")
 	require.NoError(t, err)
 	require.Len(t, res.Files, compareFilesCap)
 	require.True(t, res.Truncated)

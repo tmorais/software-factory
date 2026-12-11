@@ -13,9 +13,9 @@ import (
 
 // GitHub is the minimal REST client the factory needs.
 type GitHub struct {
-	Base  string // e.g. https://api.github.com
-	Token string
-	HTTP  *http.Client
+	Base   string      // e.g. https://api.github.com
+	Tokens TokenSource // per-call credential (static token or GitHub App installation)
+	HTTP   *http.Client
 }
 
 func (g GitHub) do(ctx context.Context, method, path string, body any, out any) error {
@@ -33,7 +33,11 @@ func (g GitHub) do(ctx context.Context, method, path string, body any, out any) 
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("Authorization", "Bearer "+g.Token)
+	tok, err := tokenOf(ctx, g.Tokens)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

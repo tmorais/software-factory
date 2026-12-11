@@ -56,6 +56,8 @@ services:
       AGENT_URL: http://agent-upgrader:8080
       FACTORY_AGENT: ${FACTORY_AGENT:-fake}     # http = real agent + GitHub (local-profile step 3)
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}           # from deploy/local/.env via interpolation; factoryd only
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}                      # GitHub App (step 4) wins over GITHUB_TOKEN; key file comes from
+      GITHUB_APP_INSTALLATION_ID: ${GITHUB_APP_INSTALLATION_ID:-}  # docker-compose.github-app.yml, layered on by the Makefile
       GITHUB_API: ${GITHUB_API:-https://api.github.com}
       FACTORY_CI: ${FACTORY_CI:-fake}           # container = ci-runner + GitHub check runs (step 5)
       CI_URL: http://ci-runner:8080

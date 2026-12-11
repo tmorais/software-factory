@@ -202,14 +202,17 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (pla
 	case "fake":
 		return &fakes.Agent{CostUSD: 4.5}, nil
 	case "http":
-		token := os.Getenv("GITHUB_TOKEN")
-		if url == "" || token == "" {
-			return nil, errors.New("-agent=http needs AGENT_URL and GITHUB_TOKEN")
+		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+		if err != nil {
+			return nil, err
+		}
+		if url == "" || tokens == nil {
+			return nil, errors.New("-agent=http needs AGENT_URL and " + errNeedsGitHub)
 		}
 		log.Warn("real agent enabled; merge is still a fake (and CI unless -ci=container, risk unless -risk=rules): the PR stays open even when the workflow reports landed",
-			"agent_url", url, "github_api", ghAPI)
+			"agent_url", url, "github_api", ghAPI, "github_auth", auth)
 		return &agenthttp.Runner{
-			AgentURL: url, Token: token, GitHubAPI: ghAPI,
+			AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
 			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log,
 		}, nil
 	default:
@@ -224,15 +227,18 @@ func buildRisk(log *slog.Logger, mode, agentMode, ghAPI string, fakeLevel workor
 	case "fake":
 		return fakes.Risk{Level: fakeLevel}, nil
 	case "rules":
-		token := os.Getenv("GITHUB_TOKEN")
 		if agentMode != "http" {
 			return nil, errors.New("-risk=rules needs -agent=http: fake agent SHAs are not real commits")
 		}
-		if token == "" {
-			return nil, errors.New("-risk=rules needs GITHUB_TOKEN")
+		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+		if err != nil {
+			return nil, err
 		}
-		log.Info("rules risk scorer enabled", "github_api", ghAPI)
-		return rules.New(rules.GitHubDiff{GH: forge.GitHub{Base: ghAPI, Token: token}}), nil
+		if tokens == nil {
+			return nil, errors.New("-risk=rules needs " + errNeedsGitHub)
+		}
+		log.Info("rules risk scorer enabled", "github_api", ghAPI, "github_auth", auth)
+		return rules.New(rules.GitHubDiff{GH: forge.GitHub{Base: ghAPI, Tokens: tokens}}), nil
 	default:
 		return nil, errors.New("-risk must be fake or rules, got " + mode)
 	}
@@ -244,15 +250,18 @@ func buildCI(log *slog.Logger, mode, agentMode, url, ghAPI, ciRoot, gitRoot stri
 	case "fake":
 		return &fakes.CI{FailFirst: failFirst}, nil
 	case "container":
-		token := os.Getenv("GITHUB_TOKEN")
 		if agentMode != "http" {
 			return nil, errors.New("-ci=container needs -agent=http: fake agent SHAs are not real commits")
 		}
-		if url == "" || token == "" {
-			return nil, errors.New("-ci=container needs CI_URL and GITHUB_TOKEN")
+		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+		if err != nil {
+			return nil, err
 		}
-		log.Info("container CI enabled", "ci_url", url)
-		return &cicontainer.CI{RunnerURL: url, Token: token, GitHubAPI: ghAPI, CIRoot: ciRoot, GitRoot: gitRoot, Log: log}, nil
+		if url == "" || tokens == nil {
+			return nil, errors.New("-ci=container needs CI_URL and " + errNeedsGitHub)
+		}
+		log.Info("container CI enabled", "ci_url", url, "github_auth", auth)
+		return &cicontainer.CI{RunnerURL: url, Tokens: tokens, GitHubAPI: ghAPI, CIRoot: ciRoot, GitRoot: gitRoot, Log: log}, nil
 	default:
 		return nil, errors.New("-ci must be fake or container, got " + mode)
 	}
