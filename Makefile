@@ -1,4 +1,4 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration lint up up-app build-images logs down run demo-create demo-sandbox demo-get kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app build-images logs down run demo-create demo-sandbox demo-get demo-store store-reset kill unkill
 
 COMPOSE := docker compose -f deploy/local/docker-compose.yml
 WO      ?= examples/workorders/dependency-upgrade.json
@@ -6,6 +6,7 @@ ID      ?= wo-2026-000123
 VENV    := agents/.venv
 ENV     := deploy/local/.env
 # Agent tests use the project venv when it exists (make setup), else whatever `python` is on PATH.
+PG_DSN  ?= postgres://factory:factory@localhost:5432/factory?sslmode=disable
 PY      := $(if $(wildcard $(VENV)/bin/python),$(abspath $(VENV))/bin/python,python)
 
 help: ## List targets
@@ -56,14 +57,17 @@ test-agents: ## Strands agent kit tests
 test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
 
+test-pg: ## Postgres Work Order store contract tests against PG_DSN (make up first; CI uses a service container)
+	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/
+
 lint: ## gofmt + go vet
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
 	go vet ./...
 
-up: ## Start Temporal dev server and flagd
+up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d
 
-up-app: ## Build and start everything in containers (temporal, flagd, factoryd :8080, agent :8090); stop `make run` first
+up-app: ## Build and start everything in containers (temporal, flagd, postgres, factoryd :8080, agent :8090); stop `make run` first
 	$(COMPOSE) --profile app up -d --build --wait
 
 build-images: ## Build the factoryd and agent images
@@ -75,7 +79,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge)
+run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_STORE=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order
@@ -86,3 +90,9 @@ demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + G
 
 demo-get: ## Show Work Order + live workflow state
 	curl -s localhost:8080/v1/workorders/$(ID) | jq .
+
+demo-store: ## Show Work Order records in the Compose Postgres (FACTORY_STORE=postgres)
+	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT id, status, run_id, updated_at, work_order->>'work_class' AS class FROM work_orders ORDER BY updated_at"
+
+store-reset: ## Delete all Work Order records from the Compose Postgres (they survive make down; demo IDs then 409)
+	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "TRUNCATE work_orders"

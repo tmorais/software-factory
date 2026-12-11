@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 15 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 16 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -24,6 +24,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0013 — Infrastructure as code tool for the factory landing zone](../decisions/ADR-0013-iac-tool.md) | Proposed | One-way | An AgentCore capability needed by a chartered class is not expressible in the chosen tool within 30 days of GA; or IaC change lead time p90 > 1 day for 2 consecutive months |
 | [ADR-0014 — Local-first factory: full loop on Docker and open source, AWS optional](../decisions/ADR-0014-local-first-aws-optional.md) | Proposed | Two-way | First untrusted repository run locally (isolation); or local and aws profiles diverge on a contract (Work Order, audit schema, Cedar policy) |
 | [ADR-0015 — Factory Console: one run read model, one console for both profiles (no Backstage)](../decisions/ADR-0015-factory-console-and-run-read-model.md) | Proposed | Two-way | Engineers need a second tool to answer "what happened to this Work Order" in > 20% of debugging sessions; or the console needs portal features (catalog, plugins from other teams) that a standalone web app cannot reasonably provide |
+| [ADR-0016 — pgx v5 for the local Postgres Work Order store](../decisions/ADR-0016-pgx-postgres-work-order-store.md) | Proposed | Two-way | A second Postgres-backed adapter (audit sink, step 8) needs something pgx does not give, or `database/sql` portability becomes a requirement (e.g. a non-Postgres store) |
 
 ## Pillar decisions
 

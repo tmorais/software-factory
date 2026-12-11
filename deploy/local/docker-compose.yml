@@ -1,5 +1,5 @@
 # Local profile stack (ADR-0014, docs/blueprint/platform/01-local-profile.md).
-#   make up      -> temporal + flagd only (run factoryd on the host with `make run`)
+#   make up      -> temporal + flagd + postgres (run factoryd on the host with `make run`)
 #   make up-app  -> everything, factoryd and the agent built from deploy/docker (profile "app")
 services:
   temporal:
@@ -23,6 +23,26 @@ services:
     ports:
       - "8013:8013"
 
+  postgres:
+    # Work Order store (local-profile step 7, ADR-0016). Reachable only from the host
+    # (127.0.0.1) and factoryd (store network): never from the agent or ci-runner.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: factory
+      POSTGRES_PASSWORD: factory                # local-only, loopback-bound; not a production credential
+      POSTGRES_DB: factory
+    ports:
+      - "127.0.0.1:${FACTORY_PG_PORT:-5432}:5432"
+    networks: [store]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U factory -d factory"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
   factoryd:
     profiles: ["app"]
     build:
@@ -39,9 +59,11 @@ services:
       GITHUB_API: ${GITHUB_API:-https://api.github.com}
       FACTORY_CI: ${FACTORY_CI:-fake}           # container = ci-runner + GitHub check runs (step 5)
       CI_URL: http://ci-runner:8080
+      FACTORY_STORE: ${FACTORY_STORE:-postgres}  # memory = in-process, lost on restart (step 7)
+      FACTORY_PG_DSN: postgres://factory:factory@postgres:5432/factory?sslmode=disable
     ports:
       - "8080:8080"
-    networks: [default, ci]
+    networks: [default, ci, store]
     volumes:
       - workspace:/workspace
       - citree:/ci                              # CI checkouts: factoryd + ci-runner only
@@ -53,6 +75,8 @@ services:
         condition: service_healthy
       flagd:
         condition: service_started
+      postgres:
+        condition: service_healthy
     restart: on-failure
     read_only: true
     cap_drop: ["ALL"]
@@ -112,8 +136,10 @@ services:
 networks:
   ci:
     internal: true                              # no route out: verify commands cannot download or exfiltrate
+  store: {}                                     # postgres + factoryd only (not internal: the host port must publish)
 
 volumes:
   workspace:
   citree:
   gitdata:
+  pgdata:
