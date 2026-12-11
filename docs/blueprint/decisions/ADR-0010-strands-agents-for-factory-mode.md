@@ -18,6 +18,9 @@
   Uber attributes much of its ~50% cost-per-session reduction to harness tactics. A custom agent must earn that back.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** model providers are explicit configuration (`anthropic`, `ollama`, `bedrock`); unset or unknown fails closed. Strands' implicit `BedrockModel()` fallback is never reached (guarded by `agents/tests/test_models.py`). `bedrock-agentcore` moved to the `aws` extra; a plain HTTP entrypoint is needed for `local`.
+
 All factory-mode agents (Auto-Fix, dependency upgrade, CVE, flaky test, migration, bugfix, AI Review, triage, risk
 explainer, rule generator/adversary) are **built on Strands Agents**, packaged as versioned images, run on AgentCore Runtime,
 and share an in-house **factory agent kit**: repo tools (read, grep, Zoekt search, patch, test runner), context compaction,
@@ -43,3 +46,6 @@ rate at ≤ 110% of its cost per task. If not, write agents fall back to headles
 
 ## Fitness function
 FactoryBench parity as above; agent land rate ≥ 60% for chartered classes.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

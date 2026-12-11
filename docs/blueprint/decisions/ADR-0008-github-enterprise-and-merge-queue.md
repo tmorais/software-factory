@@ -18,6 +18,9 @@
   merge queue, code scanning, Actions as fallback) and is where most harnesses integrate first.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), both profiles:** GitHub stays the SCM, but the first-run merge queue is the **factory's own serial queue** behind the `Lander` port (update branch → wait for required checks → merge). GitHub's native queue needs an org on Enterprise Cloud for private repos ([github/docs#46506](https://github.com/github/docs/issues/46506)) and, by that wording, is not available to personal-account repos (inferred; the docs do not say so explicitly), so it becomes an optional `Lander` adapter. This applies to both profiles until an org on Enterprise Cloud exists.
+
 We will use **GitHub Enterprise** as the SCM. Merge queue by topology:
 
 | Repo type | Queue | Main verification |
@@ -43,3 +46,6 @@ CODEOWNERS changes are forbidden to agents (P08-D06).
 
 ## Fitness function
 Merge-queue wait p90 ≤ 30 min at peak; median PR land time ≤ baseline +10%.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

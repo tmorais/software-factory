@@ -37,6 +37,8 @@
 
 ## Decision
 
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** scope is the `aws` profile only. The `local` profile needs no IaC (Docker Compose only). If production drops AgentCore (ADR-0014 open question 1), the first-party AgentCore constructs argument for CDK no longer holds and this ADR must be reopened.
+
 **Recommended, pending Council:** We will write factory AWS infrastructure in **AWS CDK (Go)**, deployed by
 CloudFormation, with one CDK app per account under `infra/`. Org-level SCPs and RCPs go in a separate stack in the
 management account.
@@ -84,3 +86,4 @@ Not applicable while Proposed. If moved to Experimental: the decision ends if `f
 
 ## History
 - 2026-12-11: Drafted (Proposed). Was the open decision in `infra/README.md`.
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

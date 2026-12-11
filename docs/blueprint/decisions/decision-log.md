@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 84 pillar decisions · 13 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 84 pillar decisions · 14 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -22,6 +22,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0011 — Buildkite agents on EKS, Bazel remote cache and execution for monorepos](../decisions/ADR-0011-buildkite-on-eks-with-bazel.md) | Proposed | Two-way | CI queue p90 > 10 min at peak; or build metadata residency requirement rules out a SaaS control plane |
 | [ADR-0012 — Open-source delivery: Argo CD, Argo Rollouts, OpenFeature + flagd](../decisions/ADR-0012-open-source-delivery-and-kill-switch.md) | Proposed | Two-way | Kill-switch drill > 2 min to effect; or rollback rate of factory changes > 0.6% |
 | [ADR-0013 — Infrastructure as code tool for the factory landing zone](../decisions/ADR-0013-iac-tool.md) | Proposed | One-way | An AgentCore capability needed by a chartered class is not expressible in the chosen tool within 30 days of GA; or IaC change lead time p90 > 1 day for 2 consecutive months |
+| [ADR-0014 — Local-first factory: full loop on Docker and open source, AWS optional](../decisions/ADR-0014-local-first-aws-optional.md) | Proposed | Two-way | First untrusted repository run locally (isolation); or local and aws profiles diverge on a contract (Work Order, audit schema, Cedar policy) |
 
 ## Pillar decisions
 
@@ -43,10 +44,10 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [P03-D04](../pillars/P03-harness-and-agent-runtime.md) | Devpod images per golden path, built once, used in inner loop, factory and CI | Proposed | One-way | High | — |
 | [P03-D05](../pillars/P03-harness-and-agent-runtime.md) | Orchestration on Step Functions (standard) with EventBridge; no custom workflow engine | Superseded | Two-way | Medium | Superseded by ADR-0007 (Temporal) |
 | [P03-D06](../pillars/P03-harness-and-agent-runtime.md) | Read-only agents (review, triage) use AgentCore Harness with `allowedTools`; write agents use packaged harnesses | Superseded | Two-way | Medium | Superseded by ADR-0010 (Strands everywhere) |
-| [P03-D07](../pillars/P03-harness-and-agent-runtime.md) | Hybrid substrate: AgentCore for the agent plane, EKS for open-source control and build services (ADR-0006) | Proposed | One-way | High | EKS toil > 15% of Factory Platform capacity |
+| [P03-D07](../pillars/P03-harness-and-agent-runtime.md) | Hybrid substrate: AgentCore for the agent plane, EKS for open-source control and build services (ADR-0006); `aws` profile only, local runs Docker (ADR-0014) | Proposed | One-way | High | EKS toil > 15% of Factory Platform capacity |
 | [P03-D08](../pillars/P03-harness-and-agent-runtime.md) | Temporal on EKS orchestrates every loop, playbook and campaign (ADR-0007) | Proposed | One-way | Medium | Temporal ops > 3 FTE or availability < 99.9% |
 | [P03-D09](../pillars/P03-harness-and-agent-runtime.md) | All factory-mode agents built on Strands Agents with a shared factory agent kit (ADR-0010) | Experimental | Two-way | Medium | H11 kill criterion |
-| [P04-D01](../pillars/P04-model-gateway-and-selection.md) | One model entry point: AgentCore Gateway for Bedrock and tools; LiteLLM behind it only for non-Bedrock providers (ADR-0009) | Proposed | One-way | High | Non-Bedrock traffic < 5% for 2 quarters (retire LiteLLM) |
+| [P04-D01](../pillars/P04-model-gateway-and-selection.md) | One model entry point: AgentCore Gateway for Bedrock and tools; LiteLLM behind it only for non-Bedrock providers (ADR-0009); `aws` profile only, local calls Anthropic API or Ollama directly (ADR-0014) | Proposed | One-way | High | Non-Bedrock traffic < 5% for 2 quarters (retire LiteLLM) |
 | [P04-D02](../pillars/P04-model-gateway-and-selection.md) | Three interactive tiers ($/$$/$$$); tier-up via manager approval with auto-expiry | Proposed | Two-way | Medium | H8 killed |
 | [P04-D03](../pillars/P04-model-gateway-and-selection.md) | Factory mode: default model per work class × language from FactoryBench Pareto frontier | Proposed | Two-way | Medium | H5 killed |
 | [P04-D04](../pillars/P04-model-gateway-and-selection.md) | Ordered fallback chains per tier with circuit breaking; no silent downgrade below tier floor | Proposed | Two-way | High | — |
@@ -71,7 +72,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [P07-D07](../pillars/P07-landing-release-and-delivery-capacity.md) | Merge queue by topology: GitHub native queue everywhere; `submitqueue` pilot on one monorepo in W2 (ADR-0008) | Proposed | Two-way | Medium | Pilot shows ≥ 30% land-time gain → adopt for monorepos |
 | [P07-D08](../pillars/P07-landing-release-and-delivery-capacity.md) | Delivery on Argo CD (pull) + Argo Rollouts canaries; factory holds no prod deploy credentials (ADR-0012) | Proposed | One-way | High | Rollback rate > 0.6% |
 | [P08-D01](../pillars/P08-security-and-agent-identity.md) | Agent-as-principal: each factory agent has a workload identity per tenant; acts *on behalf of* a requester | Proposed | One-way | High | — |
-| [P08-D02](../pillars/P08-security-and-agent-identity.md) | All tool and model access through AgentCore Gateway; Cedar policy per tool × work class × autonomy level | Proposed | One-way | High | — |
+| [P08-D02](../pillars/P08-security-and-agent-identity.md) | All tool and model access through AgentCore Gateway; Cedar policy per tool × work class × autonomy level; local-profile exception in ADR-0014 | Proposed | One-way | High | — |
 | [P08-D03](../pillars/P08-security-and-agent-identity.md) | Sandboxed execution: microVM/devpod per session, egress allow-list, no prod credentials in build sessions | Proposed | One-way | High | — |
 | [P08-D04](../pillars/P08-security-and-agent-identity.md) | Prompt-injection containment: untrusted-input tagging, tool-call interceptors, no write tools in sessions that read untrusted web content | Proposed | Two-way | Medium | Red-team bypass found |
 | [P08-D05](../pillars/P08-security-and-agent-identity.md) | Agent commits are signed by the agent principal; provenance (SLSA-style) attached to every artefact | Proposed | One-way | High | — |

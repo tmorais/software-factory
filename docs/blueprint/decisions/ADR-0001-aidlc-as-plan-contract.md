@@ -18,6 +18,9 @@
   and reports fleet metrics. AI-DLC does not try to be that.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** the control plane runs on AWS primitives in the `aws` profile only; the same Work Order contract runs on Docker and open source in `local`, with no AWS account.
+
 We will use AI-DLC as the **method and plan-contract layer** (intent → approved plan, repo-resident rules, knowledge and
 audit evidence) and build the **factory control plane** (scheduling, loops, landing, budgets, telemetry) on AWS
 primitives. The two meet at a versioned **Work Order**.
@@ -60,3 +63,6 @@ work_order:
 ## Fitness function
 - ≥90% of Feature-class Work Orders carry a valid `intent_ref` with approved units and contracts.
 - Rework rate for AI-DLC-planned work ≥15% lower than unplanned agentic work (H2).
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

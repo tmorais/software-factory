@@ -15,6 +15,9 @@
 - Buildkite keeps orchestration in its SaaS control plane while agents and code stay in our accounts.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** the CI port runs the Work Order's `verification_command` in a container against the agent's commit, and reads GitHub Actions statuses where a repo has them. Buildkite and Bazel remote execution are `aws` only.
+
 Run **Buildkite agents on EKS** in `factory-build` (Karpenter, spot for agent-originated jobs, on-demand for human hotfix
 queues), with **priority queues** matching P07 traffic rules. Monorepos use **Bazel remote cache and remote execution**
 (bazel-remote or Buildbarn on EKS, S3-backed). The same devpod images run in the inner loop and CI.
@@ -33,3 +36,6 @@ queues), with **priority queues** matching P07 traffic rules. Monorepos use **Ba
 
 ## Fitness function
 CI queue p90 ≤ 10 min; CI cost per landed change −20%; cache hit rate ≥ 80% on monorepos.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

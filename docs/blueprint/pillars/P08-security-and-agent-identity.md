@@ -36,7 +36,7 @@ the software supply chain stays intact when agents write most changes.
 | ID | Decision | Status | Door | Confidence | Revisit when |
 |---|---|---|---|---|---|
 | P08-D01 | Agent-as-principal: each factory agent has a workload identity per tenant; acts *on behalf of* a requester | Proposed | One-way | High | — |
-| P08-D02 | All tool and model access through AgentCore Gateway; Cedar policy per tool × work class × autonomy level | Proposed | One-way | High | — |
+| P08-D02 | All tool and model access through AgentCore Gateway; Cedar policy per tool × work class × autonomy level; local-profile exception in ADR-0014 | Proposed | One-way | High | — |
 | P08-D03 | Sandboxed execution: microVM/devpod per session, egress allow-list, no prod credentials in build sessions | Proposed | One-way | High | — |
 | P08-D04 | Prompt-injection containment: untrusted-input tagging, tool-call interceptors, no write tools in sessions that read untrusted web content | Proposed | Two-way | Medium | Red-team bypass found |
 | P08-D05 | Agent commits are signed by the agent principal; provenance (SLSA-style) attached to every artefact | Proposed | One-way | High | — |
