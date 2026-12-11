@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 84 pillar decisions · 12 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 84 pillar decisions · 13 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -21,6 +21,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0010 — Strands Agents for every factory-mode agent](../decisions/ADR-0010-strands-agents-for-factory-mode.md) | Experimental (12-week parity test) | Two-way, | H11 kill criterion |
 | [ADR-0011 — Buildkite agents on EKS, Bazel remote cache and execution for monorepos](../decisions/ADR-0011-buildkite-on-eks-with-bazel.md) | Proposed | Two-way | CI queue p90 > 10 min at peak; or build metadata residency requirement rules out a SaaS control plane |
 | [ADR-0012 — Open-source delivery: Argo CD, Argo Rollouts, OpenFeature + flagd](../decisions/ADR-0012-open-source-delivery-and-kill-switch.md) | Proposed | Two-way | Kill-switch drill > 2 min to effect; or rollback rate of factory changes > 0.6% |
+| [ADR-0013 — Infrastructure as code tool for the factory landing zone](../decisions/ADR-0013-iac-tool.md) | Proposed | One-way | An AgentCore capability needed by a chartered class is not expressible in the chosen tool within 30 days of GA; or IaC change lead time p90 > 1 day for 2 consecutive months |
 
 ## Pillar decisions
 

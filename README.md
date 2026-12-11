@@ -38,7 +38,7 @@ curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":
 ```
 
 ## Next slices (W0 order)
-1. ADR-0013 IaC tool → `factory-control` account, EKS, Aurora, Temporal.
+1. [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC tool (drafted, Proposed: awaiting Council) → `factory-control` account, EKS, Aurora, Temporal.
 2. GitHub App per agent × org + real `Lander` on the native merge queue (ADR-0008).
 3. `RunAgent` activity → AgentCore Runtime invoking the Strands upgrader (ADR-0010); H11 parity harness.
 4. Audit sink → Firehose → S3 Object Lock (P09); DynamoDB Work Order store (P01).
