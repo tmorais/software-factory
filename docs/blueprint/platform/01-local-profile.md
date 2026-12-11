@@ -36,6 +36,7 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | `deploy/local/.env` | Read by Compose (`env_file`) for the agent only; factoryd gets no model keys |
 | Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs `-agent=http`) |
 | Policy gate | Go green-lane rule by default (`-policy=legacy`); Cedar policies in `policies/` evaluated in process with `-policy=cedar` / `FACTORY_POLICY=cedar` |
+| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs `-agent=http`) |
 | Everything else | Fakes in `internal/playbook/fakes` |
 
 ## Work to reach a first real local run
@@ -48,7 +49,7 @@ In order. Each step should be demoable on its own.
 | 3 | ✅ `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
 | 4 | ◐ GitHub App for the factory (`forge.AppTokenSource`; `GITHUB_TOKEN` stays the fallback); secrets in `.env` and `deploy/local/secrets/`. Built and unit-tested; live App run pending the private key | Identity | One App, not per agent, in `local`. See How step 4 works | S |
 | 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
-| 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
+| 6 | ◐ Factory serial queue `Lander` (`internal/lander`, `factoryd -lander=github`): per-repo slot → update branch → re-verify a changed head → squash-merge pinned to the SHA | Lander | Emits queue-wait and land-time metrics for ADR-0004 (audit event + slog; OTel in step 11). Built and tested; live run pending (see How step 6 works) | M |
 | 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
 | 8 | ✅ Audit sink: append-only, hash-chained Postgres table (`internal/audit/pgaudit`, `factoryd -audit=postgres`, `make audit-verify`) | Audit | Same audit event schema as `aws` | S |
 | 9 | ◐ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Built and tested; live run pending (see How step 9 works) | M |
@@ -102,6 +103,42 @@ In order. Each step should be demoable on its own.
 - Gaps: verify commands that download dependencies fail until the step-12 egress allow-list; commit statuses
   (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
+
+## How step 6 works
+- `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
+  workflow still checks the kill switch and the gate before `Land`; the Lander adds its own kill check right before the
+  merge, because queueing and re-verification can take minutes (fail closed; a hit fails the land, it does not halt).
+- **One PR at a time per repo.** The slot is a Postgres session-level advisory lock keyed by repo (lowercased) when
+  `-store=postgres` (the `make up-app` default), held on a dedicated connection for the whole land. A crashed worker
+  drops its connection and Postgres frees the slot, with no lease or heartbeat-expiry to get wrong; it also holds across
+  several factoryd. Without Postgres, an in-process mutex per repo (single worker only). Why not a Temporal per-repo
+  queue workflow: it needs signal plumbing and lease recovery for a guarantee Postgres gives for free here, and the
+  workflow stays free of new nondeterminism. Waiting polls `pg_try_advisory_lock`, so heartbeats and cancellation keep
+  working; wait is capped at 30 min (ADR-0004 p90) and then retried once. Order is not FIFO (known gap; ADR-0004 priority
+  classes would hook in here).
+- **Steps** (each repeated up to 3 rounds if the base moves under us): get the PR (closed, already merged or head not the
+  verified SHA → non-retryable) → compare says the head is behind base? → `PUT /pulls/{n}/update-branch` with
+  `expected_head_sha` (202, async: poll until the head moves) → **the head changed, so the verified SHA changed: the
+  Lander calls the CI port on the new SHA** (container CI = exact-SHA checkout, `verification_command`, Actions check
+  runs) and never merges unless it passes → kill check → `PUT /pulls/{n}/merge` with `merge_method=squash` and
+  `sha=<verified head>`. Update-branch is always done when behind, whether or not the repo requires up-to-date branches.
+- **Merge responses:** 405 naming a status check = required checks still pending (polled up to 20 min; red check runs
+  end it early); other 405 = base protection (review, signed commits, ...), non-retryable; 405/422 mentioning a conflict
+  or update-branch 422 conflict = `MergeConflict`, needs a human; 409 "Head branch was modified" = `HeadMoved`; 409
+  "Base branch was modified" = update and re-verify again. A PR already merged at the verified head (lost response on
+  retry) returns that merge SHA; merged at another head, or closed, fails with `MergedExternally` / `PRClosed`.
+- **Failures leave the PR open** for a human and fail the Work Order (`landing failed: ...`). Error types: `MergeConflict`,
+  `ChecksRedAfterUpdate`, `ChecksRed`, `ChecksTimeout`, `BaseProtection`, `HeadMoved`, `PRClosed`, `MergedExternally`,
+  `KillSwitch`, `QueueContention`, `NoVerifier`.
+- **Queue metrics (ADR-0004):** `LandResult` carries `slot_wait_ms`, `land_ms`, `branch_updated`, `rebases`; the workflow
+  records them in a `land.completed` audit event (behind `workflow.GetVersion("land-metrics")`) and the Lander logs one
+  `land` slog line per call (also on failure, with `outcome`). `Lander.Observe` is the hook where step 11 attaches the OTel
+  histograms. The `Land` activity gets its own 90 min StartToClose (queue wait + CI re-run), heartbeating every 20 s.
+- Known gaps: red checks after update-branch fail the Work Order instead of looping back to Auto-Fix; the risk score and
+  gate decision are for the pre-update SHA (the update only adds base commits; a diff-level re-gate is not built);
+  a Land retried after update-branch already moved the head fails closed (`HeadMoved`); with `-ci=fake` the re-check
+  passes anything (startup warns); squash commit title is `<work order id> (#<pr>)`.
+- Live run: pending. It truly squash-merges a sandbox PR on tmorais/factory-sandbox (intended).
 
 ## How step 4 works
 - **Config (factoryd only).** `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`. If any is

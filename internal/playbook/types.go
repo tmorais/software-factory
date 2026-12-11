@@ -126,6 +126,13 @@ type LandRequest struct {
 // LandResult reports the merge commit.
 type LandResult struct {
 	MergeSHA string `json:"merge_sha"`
+	// Queue metrics (ADR-0004); zero from the fake lander. The workflow records them as a
+	// land.completed audit event; OTel instruments arrive with step 11.
+	SlotWaitMS    int64  `json:"slot_wait_ms,omitempty"`   // time waiting for the per-repo slot
+	LandMS        int64  `json:"land_ms,omitempty"`        // total time inside Land, wait included
+	BranchUpdated bool   `json:"branch_updated,omitempty"` // base was merged into the PR branch
+	Rebases       int    `json:"rebases,omitempty"`        // extra update rounds after the first
+	LandedSHA     string `json:"landed_sha,omitempty"`     // the PR head that was squash-merged
 }
 
 // AuditEvent is one evidence record keyed by Work Order and SHA (P09).

@@ -51,7 +51,7 @@ make down                       # stop everything
 ```
 
 Real run against a sandbox repo (needs `FACTORY_AGENT=http`, `FACTORY_CI=container` and GitHub App credentials (or `GITHUB_TOKEN`) in
-`deploy/local/.env`; add `FACTORY_RISK=rules` for the rules-only risk scorer, `FACTORY_POLICY=cedar` for the Cedar policy gate; see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
+`deploy/local/.env`; add `FACTORY_RISK=rules` for the rules-only risk scorer, `FACTORY_POLICY=cedar` for the Cedar policy gate, `FACTORY_LANDER=github` for the real squash-merge queue (merges the sandbox PR for real); see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
 `make up-app && make demo-sandbox && make demo-get`.
 
 Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` in
