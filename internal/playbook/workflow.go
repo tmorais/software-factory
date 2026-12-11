@@ -2,6 +2,7 @@ package playbook
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -49,6 +50,17 @@ func (r *run) short() workflow.Context {
 func (r *run) long() workflow.Context {
 	return workflow.WithActivityOptions(r.ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 45 * time.Minute,
+		HeartbeatTimeout:    2 * time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 2},
+	})
+}
+
+// landCtx is long() with room for the per-repo wait: the Lander may queue behind other PRs,
+// re-run CI after update-branch (up to 20 min) and poll required checks. Activity options are
+// not part of the command history, so this is replay-safe.
+func (r *run) landCtx() workflow.Context {
+	return workflow.WithActivityOptions(r.ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 90 * time.Minute,
 		HeartbeatTimeout:    2 * time.Minute,
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 2},
 	})
@@ -161,11 +173,46 @@ func (r *run) execute() (State, error) {
 		return r.finish(workorder.StatusFailed, "risk scoring failed: "+err.Error())
 	}
 	r.st.Risk = risk.Level
-	r.audit("risk.scored", map[string]string{"level": string(risk.Level), "score": fmt.Sprintf("%.2f", risk.Score)})
+	riskAttrs := map[string]string{"level": string(risk.Level), "score": fmt.Sprintf("%.2f", risk.Score)}
+	if len(risk.Reasons) > 0 {
+		riskAttrs["reasons"] = strings.Join(risk.Reasons, " | ") // why, in the evidence chain (P09)
+	}
+	r.audit("risk.scored", riskAttrs)
 
-	if workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling) {
+	green := false
+	if workflow.GetVersion(r.ctx, "policy-gate-port", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		// Runs started before the gate became a port keep the inline rule.
+		green = workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling)
+		if green {
+			r.audit("gate.green-lane", nil)
+		}
+	} else {
+		var gd GateDecision
+		req := GateRequest{WorkOrder: r.wo, HeadSHA: r.st.HeadSHA, Risk: risk}
+		if err := workflow.ExecuteActivity(r.short(), r.a.EvaluateGate, req).Get(r.ctx, &gd); err != nil {
+			gd = GateDecision{Outcome: GateRequireHuman, Reason: "policy gate activity failed, human required: " + err.Error()}
+		}
+		gateAttrs := map[string]string{"outcome": string(gd.Outcome), "engine": gd.Engine}
+		if len(gd.PolicyIDs) > 0 {
+			gateAttrs["policy_ids"] = strings.Join(gd.PolicyIDs, ",")
+		}
+		if gd.PolicyVersion != "" {
+			gateAttrs["policy_version"] = gd.PolicyVersion
+		}
+		if gd.Reason != "" {
+			gateAttrs["reason"] = gd.Reason
+		}
+		r.audit("gate.decided", gateAttrs)
+		switch gd.Outcome {
+		case GateDeny:
+			return r.finish(workorder.StatusRejected, fmt.Sprintf("denied by policy %s: %s", strings.Join(gd.PolicyIDs, ","), gd.Reason))
+		case GateAllowLand:
+			green = true
+			r.audit("gate.green-lane", nil)
+		}
+	}
+	if green {
 		r.st.Approver = "policy"
-		r.audit("gate.green-lane", nil)
 	} else {
 		d, ok := r.awaitHuman()
 		if !ok {
@@ -184,10 +231,18 @@ func (r *run) execute() (State, error) {
 	}
 	var landed LandResult
 	lr := LandRequest{WorkOrder: r.wo, PRNumber: r.st.PRNumber, HeadSHA: r.st.HeadSHA, Approver: r.st.Approver}
-	if err := workflow.ExecuteActivity(r.long(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
+	if err := workflow.ExecuteActivity(r.landCtx(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
 		return r.finish(workorder.StatusFailed, "landing failed: "+err.Error())
 	}
 	r.st.MergeSHA = landed.MergeSHA
+	if workflow.GetVersion(r.ctx, "land-metrics", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		// Queue metrics for ADR-0004; the OTel instruments hook in here (step 11).
+		r.audit("land.completed", map[string]string{
+			"merge_sha": landed.MergeSHA, "landed_sha": landed.LandedSHA,
+			"slot_wait_ms": fmt.Sprint(landed.SlotWaitMS), "land_ms": fmt.Sprint(landed.LandMS),
+			"branch_updated": fmt.Sprint(landed.BranchUpdated), "rebases": fmt.Sprint(landed.Rebases),
+		})
+	}
 	return r.finish(workorder.StatusLanded, "approved by "+r.st.Approver)
 }
 

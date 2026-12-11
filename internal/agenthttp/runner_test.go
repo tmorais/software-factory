@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 
+	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -94,7 +95,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(ghSrv.Close)
 
 	f.runner = &Runner{
-		AgentURL: agentSrv.URL, Token: "test-token-123", GitHubAPI: ghSrv.URL,
+		AgentURL: agentSrv.URL, Tokens: forge.StaticToken("test-token-123"), GitHubAPI: ghSrv.URL,
 		WorkspaceRoot: filepath.Join(root, "workspace"), GitRoot: filepath.Join(root, "gitdata"),
 		RemoteURL: func(string) string { return f.remote },
 		Heartbeat: func(context.Context) {},

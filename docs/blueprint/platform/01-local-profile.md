@@ -15,7 +15,7 @@ host (macOS / Linux)
 └── docker compose (deploy/local)
     ├── temporal (dev server, Postgres later)            :7233  UI :8233
     ├── flagd    (deploy/flags/*.json, hot reload)       :8013
-    ├── postgres (Work Order store; later audit, Temporal) 127.0.0.1:5432
+    ├── postgres (Work Order store, audit; later Temporal) 127.0.0.1:5432
     ├── otel-collector → jaeger                          :4317  UI :16686
     ├── factoryd (Factory API + worker + /console)       127.0.0.1:8080
     ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
@@ -28,11 +28,15 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 |---|---|
 | Temporal dev server + flagd + Postgres in Compose | Works (`make up`) |
 | Work Order store | In-memory by default; Postgres with `-store=postgres` (on in `make up-app`), survives factoryd restarts |
+| Audit sink | Logging fake by default; append-only, hash-chained Postgres table with `-audit=postgres` (on in `make up-app`), `make audit-verify` |
 | Factory API + playbook worker | Works with fakes, on the host (`make run`) or in a container (`make up-app`) |
 | Agent container (`deploy/docker/agent.Dockerfile`) | Stdlib HTTP runtime on the AgentCore contract (`/ping`, `/invocations`), host :8090; verified against host Ollama |
 | Kill switch (fail-closed) | Works against local flagd |
 | Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
 | `deploy/local/.env` | Read by Compose (`env_file`) for the agent only; factoryd gets no model keys |
+| Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs `-agent=http`) |
+| Policy gate | Go green-lane rule by default (`-policy=legacy`); Cedar policies in `policies/` evaluated in process with `-policy=cedar` / `FACTORY_POLICY=cedar` |
+| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs `-agent=http`) |
 | Everything else | Fakes in `internal/playbook/fakes` |
 
 ## Work to reach a first real local run
@@ -43,13 +47,13 @@ In order. Each step should be demoable on its own.
 | 1 | ✅ Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
 | 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
 | 3 | ✅ `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
-| 4 | ◐ GitHub App for the factory (or fine-grained token for the first run); secrets in `.env`. Token path built (`GITHUB_TOKEN`, factoryd only); App not yet | Identity | One App, not per agent, in `local` | S |
+| 4 | ◐ GitHub App for the factory (`forge.AppTokenSource`; `GITHUB_TOKEN` stays the fallback); secrets in `.env` and `deploy/local/secrets/`. Built and unit-tested; live App run pending the private key | Identity | One App, not per agent, in `local`. See How step 4 works | S |
 | 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
-| 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
+| 6 | ◐ Factory serial queue `Lander` (`internal/lander`, `factoryd -lander=github`): per-repo slot → update branch → re-verify a changed head → squash-merge pinned to the SHA | Lander | Emits queue-wait and land-time metrics for ADR-0004 (audit event + slog; OTel in step 11). Built and tested; live run pending (see How step 6 works) | M |
 | 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
-| 8 | Audit sink: append-only, hash-chained table (or JSONL file) | Audit | Same audit event schema as `aws` | S |
-| 9 | Cedar evaluator in-process (Cedar Go library) for the policy gate | Policy | Same policy files as `aws` | M |
-| 10 | Rules-only risk scorer (diff size, paths, test deltas) | Risk | Replaces `-fake-risk` | S |
+| 8 | ✅ Audit sink: append-only, hash-chained Postgres table (`internal/audit/pgaudit`, `factoryd -audit=postgres`, `make audit-verify`) | Audit | Same audit event schema as `aws` | S |
+| 9 | ◐ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Built and tested; live run pending (see How step 9 works) | M |
+| 10 | ◐ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Built and unit-tested; live run blocked on a `GITHUB_TOKEN` (see How step 10 works) | S |
 | 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
 | 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
@@ -72,7 +76,7 @@ In order. Each step should be demoable on its own.
 - Trust boundary: git metadata lives in the `gitdata` volume (factoryd only). The agent's tree has no `.git`; hooks and
   fsmonitor are disabled; the token goes per command as an HTTP header, never into a URL or git config.
 - The agent container gets an explicit env allowlist (no `GITHUB_TOKEN`); factoryd gets no model keys.
-- CI, risk and merge are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
+- Risk (unless `-risk=rules`), merge and CI (unless `-ci=container`) are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
 - Known gaps: verification commands that call git find no repo (neither the agent's tree nor the CI tree has `.git`); the diff is not checked against
   `forbidden_paths` before push (Cedar gate, step 9); tokens spent in a failed attempt are not charged to the budget; factoryd pushes every file the agent leaves, so a
   verify step that dumps the environment (holding `ANTHROPIC_API_KEY` with provider=anthropic) would be committed. Keep
@@ -100,6 +104,72 @@ In order. Each step should be demoable on its own.
   (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
 
+## How step 6 works
+- `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
+  workflow still checks the kill switch and the gate before `Land`; the Lander adds its own kill check right before the
+  merge, because queueing and re-verification can take minutes (fail closed; a hit fails the land, it does not halt).
+- **One PR at a time per repo.** The slot is a Postgres session-level advisory lock keyed by repo (lowercased) when
+  `-store=postgres` (the `make up-app` default), held on a dedicated connection for the whole land. A crashed worker
+  drops its connection and Postgres frees the slot, with no lease or heartbeat-expiry to get wrong; it also holds across
+  several factoryd. Without Postgres, an in-process mutex per repo (single worker only). Why not a Temporal per-repo
+  queue workflow: it needs signal plumbing and lease recovery for a guarantee Postgres gives for free here, and the
+  workflow stays free of new nondeterminism. Waiting polls `pg_try_advisory_lock`, so heartbeats and cancellation keep
+  working; wait is capped at 30 min (ADR-0004 p90) and then retried once. Order is not FIFO (known gap; ADR-0004 priority
+  classes would hook in here).
+- **Steps** (each repeated up to 3 rounds if the base moves under us): get the PR (closed, already merged or head not the
+  verified SHA → non-retryable) → compare says the head is behind base? → `PUT /pulls/{n}/update-branch` with
+  `expected_head_sha` (202, async: poll until the head moves) → **the head changed, so the verified SHA changed: the
+  Lander calls the CI port on the new SHA** (container CI = exact-SHA checkout, `verification_command`, Actions check
+  runs) and never merges unless it passes → kill check → `PUT /pulls/{n}/merge` with `merge_method=squash` and
+  `sha=<verified head>`. Update-branch is always done when behind, whether or not the repo requires up-to-date branches.
+- **Merge responses:** 405 naming a status check = required checks still pending (polled up to 20 min; red check runs
+  end it early); other 405 = base protection (review, signed commits, ...), non-retryable; 405/422 mentioning a conflict
+  or update-branch 422 conflict = `MergeConflict`, needs a human; 409 "Head branch was modified" = `HeadMoved`; 409
+  "Base branch was modified" = update and re-verify again. A PR already merged at the verified head (lost response on
+  retry) returns that merge SHA; merged at another head, or closed, fails with `MergedExternally` / `PRClosed`.
+- **Failures leave the PR open** for a human and fail the Work Order (`landing failed: ...`). Error types: `MergeConflict`,
+  `ChecksRedAfterUpdate`, `ChecksRed`, `ChecksTimeout`, `BaseProtection`, `HeadMoved`, `PRClosed`, `MergedExternally`,
+  `KillSwitch`, `QueueContention`, `NoVerifier`.
+- **Queue metrics (ADR-0004):** `LandResult` carries `slot_wait_ms`, `land_ms`, `branch_updated`, `rebases`; the workflow
+  records them in a `land.completed` audit event (behind `workflow.GetVersion("land-metrics")`) and the Lander logs one
+  `land` slog line per call (also on failure, with `outcome`). `Lander.Observe` is the hook where step 11 attaches the OTel
+  histograms. The `Land` activity gets its own 90 min StartToClose (queue wait + CI re-run), heartbeating every 20 s.
+- Known gaps: red checks after update-branch fail the Work Order instead of looping back to Auto-Fix; the risk score and
+  gate decision are for the pre-update SHA (the update only adds base commits; a diff-level re-gate is not built);
+  a Land retried after update-branch already moved the head fails closed (`HeadMoved`); with `-ci=fake` the re-check
+  passes anything (startup warns); squash commit title is `<work order id> (#<pr>)`.
+- Live run: pending. It truly squash-merges a sandbox PR on tmorais/factory-sandbox (intended).
+
+## How step 4 works
+- **Config (factoryd only).** `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`. If any is
+  set, all three are required (partial config fails startup instead of silently using a token) and the App wins over
+  `GITHUB_TOKEN`. Neither set keeps the old behaviour and errors. Selection lives in `cmd/factoryd/github_auth.go`; the
+  startup checks for `-agent=http`, `-ci=container` and `-risk=rules` now accept either credential, and the log line
+  names which one is in use (`github_auth=github-app|token`), never a value.
+- **Mechanics (`internal/forge/auth.go`, stdlib only).** `TokenSource` is the one seam. `StaticToken` wraps the PAT;
+  `AppTokenSource` signs an RS256 JWT (`iat` = now-60s, `exp` = now+9min, `iss` = App id; PKCS#1 or PKCS#8 PEM),
+  POSTs `/app/installations/{id}/access_tokens`, caches the installation token and refreshes it 5 minutes before
+  `expires_at`, under a mutex so concurrent activities share one exchange. `forge.GitHub`, `forge.Git`,
+  `agenthttp.Runner` and `cicontainer.CI` hold a `TokenSource` and resolve it per API call and per git command; the
+  token is never stored. 4xx from the exchange is non-retryable in Temporal; 5xx and network errors retry.
+- **git.** Unchanged and already right for installation tokens: `http.extraheader` with `x-access-token:<token>` basic
+  auth in the per-command `GIT_CONFIG_*` env, never in a URL, config file or the work tree.
+- **Key handling.** Compose: put the key at `deploy/local/secrets/github-app.pem` (git-ignored). When it exists the
+  Makefile layers `deploy/local/docker-compose.github-app.yml`, a Compose `secrets:` entry mounted read-only at
+  `/run/secrets/github-app.pem` in `factoryd` only and sets `GITHUB_APP_PRIVATE_KEY_FILE` for it. The agent and
+  ci-runner get no GitHub credential of any kind (trust boundary unchanged). Host `make run`: point
+  `GITHUB_APP_PRIVATE_KEY_FILE` at the file. Parse errors never echo key material.
+- **App permissions needed:** Contents, Pull requests (read/write), Checks (read/write), Actions (read), Metadata (read).
+- **Authorship.** Commits keep the `software-factory` author and committer set by `forge.Git`; PRs opened with an
+  installation token show the App (`<app-slug>[bot]`) as the PR author. Installation tokens expire after 1 hour.
+- Validation: JWT header/claims/signature verified against the public key; token exchange, cache, refresh margin and
+  concurrent single-flight against an `httptest` server; `GitHub` client picks up the refreshed token per call;
+  selection (neither, token, App, App over token, partial, missing file) in `cmd/factoryd`.
+- **Not done: live App run.** The private key was not present at `deploy/local/secrets/github-app.pem` when this was
+  built, so the live Work Order with the App is pending. Run
+  `FACTORY_AGENT=http FACTORY_CI=container FACTORY_RISK=rules make up-app && make store-reset && make demo-sandbox`.
+- Gaps: one installation per factoryd (no multi-repo routing); no key rotation without restart.
+
 ## How step 7 works
 - `factoryd -store=postgres` (`FACTORY_STORE=postgres`, DSN in `FACTORY_PG_DSN`) swaps the in-memory store for
   `internal/workorder/pgstore` (pgx v5, ADR-0016). Memory stays the default for `make run` and tests; `make up-app`
@@ -121,6 +191,129 @@ In order. Each step should be demoable on its own.
   `demo-create` → 409. After a full `make down`/`up-app` the record was still there (Temporal's run state was not).
 - Gaps: Temporal is still the dev server (in-memory), so a full `make down`/`up` keeps Work Orders but loses workflow
   history and `demo-get`'s live run state; no `List` yet (Console v1, step 14); forward-only migrations; no TLS (loopback only).
+
+## How step 8 works
+- `factoryd -audit=postgres` (`FACTORY_AUDIT=postgres`, same `FACTORY_PG_DSN` as the store) swaps the logging fake for
+  `internal/audit/pgaudit` (pgx, ADR-0016). The fake stays the default for `make run` and tests; `make up-app` turns
+  Postgres on. If Postgres is unreachable at startup factoryd exits; it never falls back to the fake.
+- One table, `audit_events`, with its own embedded migrations (`audit_schema_migrations`, own advisory lock). Each row:
+  `seq` (1, 2, …, no gaps), `event` = the `playbook.AuditEvent` JSON with `at` in UTC, stored as `text` so the hashed
+  bytes survive, `event_id` = hex(sha256(event)), `prev_hash` = previous row's hash (64 zeros for seq 1) and
+  `hash` = hex(sha256(prev_hash ‖ event)). Work Order ID, type and SHA are generated columns for queries.
+  Recompute in psql: `encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex')`.
+- **One global chain**, not one per Work Order: a single head to anchor, and dropping every event of one Work Order
+  still breaks the chain. Cost: appends are serialized (one advisory lock), fine at local volume.
+- Appends run at READ COMMITTED under `pg_advisory_xact_lock`: read tail, insert `seq+1`. Concurrent workers each
+  link to the committed tail (tested with four pools).
+- **Idempotent.** The workflow retries `EmitAudit` without limit, so a lost ack re-sends the same event. `event_id` is
+  the dedupe key: the same event already stored is a no-op, even after later events were appended. Retries carry the
+  same `workflow.Now` timestamp; distinct audits differ in type, SHA, attrs or time.
+- **Append-only in the database.** Row triggers refuse `UPDATE`/`DELETE`, a statement trigger refuses `TRUNCATE`, both
+  `ENABLE ALWAYS` so `session_replication_role = replica` does not skip them. (`REVOKE` would do nothing here: the
+  Compose `factory` role owns the table.) `make store-reset` leaves the audit table alone, so the chain grows across
+  demo reruns.
+- **Verify.** `make audit-verify` (`cmd/auditverify`, honours `PG_DSN`) walks the chain by `seq` and checks for each row:
+  contiguous `seq`, `prev_hash` = previous hash, hash recomputes, `event_id` recomputes. It prints the head (seq, hash)
+  or the first broken seq and why, exiting 1. Tests disable the triggers (as the owner could) and edit an event, edit a
+  hash, rewrite a whole row consistently, delete a middle row and append a forged row; each names the exact seq.
+- Schema: the stored document is exactly `AuditEvent` (`work_order_id`, `type`, `sha`, `at`, `attrs`), the same event the
+  `aws` sink (Firehose → S3 Object Lock) will receive.
+- Trust boundary: same `store` network as step 7 (factoryd only; the agent and ci-runner cannot reach Postgres).
+- Smoke (containerized, fakes): `make up-app`, `make demo-create` → `landed`; `make demo-audit` showed the 8-event chain
+  for `wo-2026-000123` (started → agent → checks.failed → autofix → checks.passed → risk → green lane → landed), every
+  `hash_ok` true; `make audit-verify` → `audit chain OK: 8 events`; `DELETE FROM audit_events` → refused.
+- Gaps: the table owner can still `DISABLE TRIGGER`, rewrite every hash from a point on, or truncate the tail and
+  drop the table; Verify catches edits but not a consistent rewrite of the tail without an external anchor of the head
+  hash (aws: S3 Object Lock). No retention. P09-D02 fields `evidence_hashes`, `decision`, `trace_id` are not in
+  `AuditEvent` yet. One serialized writer lock (per-Work-Order chains if volume grows).
+
+## How step 10 works
+- `factoryd -risk=rules` (`FACTORY_RISK=rules`, requires `-agent=http` and GitHub credentials: App or `GITHUB_TOKEN`) swaps the fake for
+  `internal/risk/rules`. `-risk=fake` (default) keeps `-fake-risk=low|medium|high`.
+- **Diff source: GitHub compare API** (`GET /repos/{repo}/compare/{base_branch}...{head_sha}`, paged 50 at a time via
+  `forge.GitHub.Compare`), not a local git diff. Compare is keyed by the exact SHA CI verified, needs no PR number (the
+  `RiskRequest` carries none) and no clone on the scorer's side, so the same scorer runs unchanged next to the AWS risk
+  service. Cost: GitHub lists at most 300 files; at that cap the scorer fails closed (high, "cannot be scored"). Patches
+  are missing for binary or huge files, so test-removal counting skips those; deleted or net-shrunk test files are still
+  caught from the file status and line counts.
+- **Rules** (all in `rules.DefaultConfig()`, one place to tune). The level is the maximum severity of any finding; every
+  finding becomes a reason string (`high: ...`, `medium: ...`), highest first; a clean diff still gets a `low:` summary reason.
+
+| Rule | Default | Level |
+|---|---|---|
+| Files changed | >= 10 / >= 30 | medium / high |
+| Lines changed (additions + deletions) | >= 200 / >= 800 | medium / high |
+| Path matches the Work Order's `forbidden_paths` (checked on the new and the previous name; matching is as lax as the agent's `fnmatch`, never stricter) | any | high |
+| CI config (`.github/**`, `.buildkite/**`, `.gitlab-ci.yml`, `Jenkinsfile`), factory policy (`.factory/**`, `CODEOWNERS`), secrets (`.env*`, `*.pem`, `*.key`) | any | high |
+| Auth/security dirs, Dockerfiles and Compose files, Terraform/Helm/k8s | any | medium |
+| Migration dirs (exempt for `migration` work) | any | medium |
+| Dependency manifests and lockfiles (exempt for `dependency-upgrade`, `cve-patch`) | any | medium |
+| Test file deleted, net-shrunk (more lines removed than added), a test declaration removed (net), or a skip marker added (invariant 7) | any | high |
+| Source changed with no test file changed (`feature`, `bugfix` only) | any | medium |
+| Truncated or empty diff | | high / medium |
+
+- Green lane stays as before (`GreenLaneEligible`, invariant 5): only `low` within the ceiling lands without a human.
+  Because a medium finding already blocks A3 landing, a `feature` Work Order (ceiling A2) always waits for a human anyway.
+- Reasons reach the evidence chain: `risk.scored` now carries `attrs.reasons` (joined with ` | `) next to `level` and
+  `score`; `make demo-audit` has a `risk_reasons` column for them. No workflow step moved (`RiskResult.Reasons`
+  already existed), so no `GetVersion`.
+- Defense in depth: the forbidden-path check here is a second line after the agent's workspace sandbox, before the step-9
+  Cedar gate exists. It is a heuristic on paths and line counts, not a semantic review: blast radius, mutation score
+  and history (P07-D01) are not in v1.
+- Validation (2026-12-11): table tests for every rule and glob form; `TestRiskReasonsReachAuditEvent` drives the workflow;
+  `forge` tests cover compare pagination and the 300-file cap. The scorer was also run against the real GitHub compare
+  responses of `tmorais/factory-sandbox` PRs #1 and #2 (`requirements.txt` only, +1/-1 and +2/-2): `low`, reason
+  `low: 1 files, N lines changed; no sensitive, forbidden or test-weakening changes`.
+- **Not done: full live Work Order.** The Compose `factoryd` exited at startup with `-agent=http needs AGENT_URL and
+  GITHUB_TOKEN` because no `GITHUB_TOKEN` reached it from `deploy/local/.env`. Re-run with the token set:
+  `FACTORY_AGENT=http FACTORY_CI=container FACTORY_RISK=rules make up-app && make store-reset && make demo-sandbox`,
+  then `make demo-get` and `make demo-audit ID=wo-2026-900001`.
+- Gaps: thresholds are repo-agnostic constants (no per-repo override); no generated-file detection; test-declaration
+  patterns cover Go, Python, JS/TS and JUnit only; a scorer error fails the workflow (`risk scoring failed`) instead of
+  escalating to a human.
+
+## How step 9 works
+- Decision: ADR-0018. The policy gate is now a port, `playbook.PolicyGate` (`Evaluate(GateRequest) -> GateDecision`), run by
+  the `EvaluateGate` activity right after `risk.scored`. `factoryd -policy=legacy` (`FACTORY_POLICY`, default) keeps the Go
+  rule (`workorder.GreenLaneEligible`); `-policy=cedar` evaluates the Cedar files with `cedar-go` v1.9.4, in process.
+- **Single source of truth:** `policies/landing.cedar` (+ `landing.cedarschema`), embedded into the binary
+  (`policies.FS`). The `aws` profile loads the same files into Verified Permissions / AgentCore Policy (noted, not built).
+- **Request shape:** principal `Factory::Approver::"green-lane"`, action `Factory::Action::"approve_land"`, resource
+  `Factory::Change::"<work-order-id>@<sha>"` with attributes `autonomy_rank`, `max_autonomy_rank` (from
+  `workorder.MaxAutonomy`, so charter.go stays the only home of ceilings), `risk_rank`, `risk_ceiling_rank`,
+  `forbidden_hit_count`, `tests_weakened_count`, `verification_changed`.
+- **Policies (default deny):**
+
+  | `@id` | Effect | Fires when | Outcome |
+  |---|---|---|---|
+  | `green-lane` | permit | autonomy >= A3, within the class ceiling, risk `low`, risk <= Work Order ceiling | `allow-land` |
+  | `forbidden-paths` | forbid | a changed path (new or previous name) matches `forbidden_paths` | `deny` |
+  | `tests-weakened` | forbid | test file deleted/shrunk, test removed, skip marker added | `deny` |
+  | `verification-changed` | forbid | a CI/verification definition changed (`ci-config` path rule) | `deny` |
+
+  A permit with no forbid lands; a forbid always wins; nothing firing means `require-human`. `deny` finishes the Work
+  Order `rejected` (`denied by policy <ids>: ...`); no human signal can override it.
+- **Facts come from the risk scorer** (`RiskResult.Facts`, filled by `-risk=rules`): Cedar cannot glob against attribute
+  values, so path matching stays in Go (the scorer's fnmatch-lax matcher, unchanged) and Cedar decides on the result.
+  With `-risk=fake` there are no facts: startup warns, and only the green-lane/human split works.
+- **Evidence (P09):** one `gate.decided` audit event with `attrs.outcome`, `engine` (`cedar-go` or `go`), `policy_ids`
+  (determining policies, comma separated), `policy_version` (12-hex hash of the policy files) and `reason`;
+  `gate.green-lane` is still emitted on allow. `make demo-audit` has `gate_outcome`, `policy_ids`, `policy_version` columns.
+- **Fail closed:** a Cedar evaluation error, a gate error or an unknown outcome yields `require-human` (never allow), with
+  the cause in `attrs.reason`. Unparseable policy files fail factoryd startup. The kill switch is still checked
+  separately before land (invariant 3).
+- **Workflow versioning (invariant 6):** the gate call is behind `workflow.GetVersion("policy-gate-port")`; runs started
+  before keep the inline rule and emit no `gate.decided`.
+- **Parity:** `TestGreenLaneParityWithGoRule` checks Cedar == `GreenLaneEligible` over the full autonomy x risk x ceiling x
+  work-class matrix (valid combinations). Cedar is intentionally stricter in one place: autonomy above the class ceiling
+  (e.g. a feature at A3, which the API rejects at creation anyway) requires a human.
+- **Closes the step 3 gap partially:** forbidden paths, test weakening and CI-definition changes now hard-deny landing
+  on the exact SHA. The branch is still pushed before the gate runs (the check is at land, not at push), so a denied
+  change leaves an open PR/branch for a human to look at; a pre-push check remains a gap.
+- Gaps: "verification command changed" is approximated by a changed CI definition (the Work Order's own
+  `verification_command` cannot be altered by the agent, invariant 7, and the scorer does not parse Makefiles);
+  the Cedar schema is not machine-validated in process (cedar-go validates syntax only; AVP / the Cedar CLI will);
+  no per-repo or per-class policy overrides; policy changes need a factoryd restart.
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no

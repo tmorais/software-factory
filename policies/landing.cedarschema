@@ -1,0 +1,18 @@
+// Schema for landing.cedar, in Cedar's human-readable format. Not enforced by the in-process
+// evaluator (Cedar Go validates syntax only); it is the contract the `aws` profile uploads to
+// Verified Permissions with the same policy file. Keep it in step with internal/policy/cedar.
+namespace Factory {
+  entity Approver;
+  entity Change = {
+    work_class: String,
+    autonomy_rank: Long,        // A0..A4 = 0..4
+    max_autonomy_rank: Long,    // charter ceiling for the class (workorder.MaxAutonomy)
+    risk_rank: Long,            // assessed: low/medium/high = 0..2
+    risk_ceiling_rank: Long,    // Work Order policy.risk_ceiling
+    forbidden_hit_count: Long,  // changed paths matching forbidden_paths
+    forbidden_hits: Set<String>,
+    tests_weakened_count: Long,
+    verification_changed: Bool,
+  };
+  action approve_land appliesTo { principal: Approver, resource: Change };
+}

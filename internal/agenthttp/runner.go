@@ -32,11 +32,11 @@ import (
 
 // Runner implements playbook.AgentRunner against an HTTP agent and GitHub.
 type Runner struct {
-	AgentURL      string // e.g. http://agent-upgrader:8080
-	Token         string // GitHub token: contents + pull requests write on the target repo
-	GitHubAPI     string // default https://api.github.com
-	WorkspaceRoot string // shared with the agent, e.g. /workspace
-	GitRoot       string // factoryd only, e.g. /var/lib/factory/git
+	AgentURL      string            // e.g. http://agent-upgrader:8080
+	Tokens        forge.TokenSource // GitHub credential: contents + pull requests write on the target repo (PAT or App installation)
+	GitHubAPI     string            // default https://api.github.com
+	WorkspaceRoot string            // shared with the agent, e.g. /workspace
+	GitRoot       string            // factoryd only, e.g. /var/lib/factory/git
 	// RemoteURL maps owner/name to a fetch/push URL. Default https://github.com/<repo>.git.
 	RemoteURL func(repo string) string
 	HTTP      *http.Client
@@ -157,7 +157,7 @@ func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, bran
 			return forge.Git{}, "", fmt.Errorf("mkdir %s: %w", d, err)
 		}
 	}
-	g := forge.Git{GitDir: gitDir, WorkTree: tree, Token: r.Token, Remote: r.remote(wo.Target.Repo)}
+	g := forge.Git{GitDir: gitDir, WorkTree: tree, Tokens: r.Tokens, Remote: r.remote(wo.Target.Repo)}
 	if err := g.Init(ctx); err != nil {
 		return forge.Git{}, "", err
 	}
@@ -239,7 +239,7 @@ func (r *Runner) gh() forge.GitHub {
 	if api == "" {
 		api = "https://api.github.com"
 	}
-	return forge.GitHub{Base: api, Token: r.Token, HTTP: r.httpClient()}
+	return forge.GitHub{Base: api, Tokens: r.Tokens, HTTP: r.httpClient()}
 }
 
 func (r *Runner) httpClient() *http.Client {

@@ -1,0 +1,15 @@
+# GitHub App key for factoryd (ADR-0014, local-profile step 4). Layered on automatically by the Makefile
+# when deploy/local/secrets/github-app.pem exists (a missing secret file would fail `up` for the whole stack).
+# The key is mounted read-only into factoryd ONLY: not the agent, not ci-runner.
+# factoryd runs as uid 10001: if the bind-mounted file is 0600 on a Linux host, `chmod 644` it (the directory is git-ignored).
+services:
+  factoryd:
+    environment:
+      GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github-app.pem
+    secrets:
+      - source: github_app_key
+        target: github-app.pem
+
+secrets:
+  github_app_key:
+    file: ./secrets/github-app.pem
