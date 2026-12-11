@@ -118,7 +118,7 @@ flowchart TB
 | Models | `FACTORY_MODEL_PROVIDER=anthropic` or `ollama` (default `gemma4:latest`) | AgentCore Gateway + Bedrock, LiteLLM for others ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)) |
 | CI | `ci-runner` container + GitHub check runs | Buildkite on EKS ([ADR-0011](docs/blueprint/decisions/ADR-0011-buildkite-on-eks-with-bazel.md)) |
 | Merge | Factory serial queue | Factory queue; native queue adapter on GHEC ([ADR-0008](docs/blueprint/decisions/ADR-0008-github-enterprise-and-merge-queue.md)) |
-| Dashboard | Factory Console in factoryd ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) | Backstage run-page plugin on the same read API |
+| Dashboard | Factory Console: pages in factoryd (v0), then a web app in Compose (v1) ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) | Same Factory Console web app on EKS behind SSO, same read API |
 | Infra | `docker compose` | CDK ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md)) |
 
 Details: [`00-build-stack.md`](docs/blueprint/platform/00-build-stack.md) (`aws`) and
@@ -326,7 +326,7 @@ flowchart LR
 | **Auto-Fix** | The agent's retry on its own branch when checks fail, given the failing output |
 | **Kill switch** | flagd flags checked before every world-changing step; unreachable flagd counts as "killed" |
 | **Verification command** | The command in the Work Order that defines "done"; agents and CI run it, nobody may change it |
-| **Factory Console** | The planned local dashboard over the run read model ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) |
+| **Factory Console** | The planned dashboard over the run read model, the same in both profiles: pages in factoryd (v0), then a standalone web app (v1) ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) |
 
 ## Next slices
 
@@ -335,7 +335,7 @@ Local profile first ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aw
 1. Step 6: factory serial merge queue `Lander` (lands the sandbox PR for real).
 2. Step 4: GitHub App for the factory instead of a personal token.
 3. Steps 7–11: Postgres store, hash-chained audit, in-process Cedar gate, rules-only risk scorer, OTel Collector + Jaeger.
-4. Step 14: Factory Console v0 on today's data, v1 once steps 6, 7, 8 and 11 land ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)).
+4. Step 14: Factory Console v0 (pages in factoryd) on today's data; v1 (standalone web app) once steps 6, 7, 8 and 11 land ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)).
 5. Steps 12–13: egress allow-list and container hardening; the no-AWS CI job.
 6. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,
    Temporal; AgentCore Runtime adapter; Firehose audit; gateway spike ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)).

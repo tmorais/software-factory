@@ -42,3 +42,4 @@ EKS platform toil ≤ 15% of Factory Platform capacity; agent session cold start
 
 ## History
 - 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.
+- 2026-12-11: ADR-0015 drops Backstage; the Factory UI is the Factory Console web app on EKS. Context above keeps the original list.

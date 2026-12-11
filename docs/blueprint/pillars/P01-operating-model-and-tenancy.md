@@ -6,8 +6,8 @@
 | Responsible | Factory Platform, Developer Experience, Eng. Enablement |
 | Consulted | Product Eng leadership, Finance, HR/People |
 | Status | Proposed |
-| Version | 0.2 |
-| Last reviewed | 2026-12-10 |
+| Version | 0.3 |
+| Last reviewed | 2026-12-11 |
 | Next review | 2027-03-10 |
 | Related | P02, P12, P14, ADR-0001 |
 
@@ -79,7 +79,8 @@ repo/
 - **Isolation:** AWS Organizations OU per environment; AgentCore resource-based policies and resource control policies per
   tenant scope; KMS keys per org for memory and artefacts.
 - **Factory API:** Go service on EKS (`factory-control`) behind API Gateway; events on EventBridge (`work_order.created`, `land.approved`, …).
-- **Factory UI:** Backstage with factory plugins (Work Orders, run pages, scorecards, charter), on the same catalog as the Context Graph.
+- **Factory UI:** the Factory Console, one web app for both profiles over the Factory API `/v1` read model (Work Orders,
+  run pages, scorecards, charter); no Backstage ([ADR-0015](../decisions/ADR-0015-factory-console-and-run-read-model.md)).
 
 ## 6. Fitness functions
 
@@ -110,3 +111,4 @@ repo/
 |---|---|---|---|
 | 0.1 | 2026-12-10 | Initial baseline | D01–D05 |
 | 0.2 | 2026-12-10 | Platform build stack integrated (ADR-0006 to ADR-0012) | Factory API on EKS; Backstage UI |
+| 0.3 | 2026-12-11 | Factory UI is the Factory Console web app, not Backstage (ADR-0015) | Factory UI |

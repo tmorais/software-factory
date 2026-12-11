@@ -52,7 +52,7 @@ In order. Each step should be demoable on its own.
 | 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
 | 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
-| 14 | Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v1** after steps 6, 7, 8, 11: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
+| 14 | Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
 
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
@@ -100,8 +100,9 @@ In order. Each step should be demoable on its own.
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
 
 ## Step 14: Factory Console (planned)
-Decision: ADR-0015. The console is a thin, read-only shell over new `/v1` read endpoints that the `aws` Backstage
-run page will also use.
+Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
+Backstage). **v0**: static pages embedded in factoryd at `/console`, on today's data, throwaway. **v1**: a standalone
+Factory Console web app (own image; a Compose service on `127.0.0.1` locally, behind SSO on EKS in `aws`).
 
 | View | Shows | Data (step that unlocks it) |
 |---|---|---|

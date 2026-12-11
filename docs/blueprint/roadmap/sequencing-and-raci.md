@@ -12,7 +12,7 @@ not funded until the gate passes.
 | Wave | Window | Theme | Must-have outcomes | Exit gate (all required) |
 |---|---|---|---|---|
 | **W0 — Foundations** | Months 0–3 | Instrument and pilot | Accounts and EKS clusters per plane; Temporal on Aurora; GitHub Apps per agent; Buildkite agents on EKS; LiteLLM-behind-gateway spike; Baselines frozen (P11); model gateway with attribution (P04); agent principal model (P08); audit pipeline (P09); golden-path devpods (P03); AI-DLC pilot in 10 teams (P02); `factory validate` for top 3 stacks (P06); capacity load model (P07) | Baselines signed off; 100% pilot traffic via gateway; capacity model reviewed |
-| **W1 — Shift left & see** | Months 3–6 | Inner and PR loops, telemetry | Strands factory agent kit + H11 parity test; Backstage factory plugins; flagd kill switch; AI Review v1; Auto-Fix (babysitting); Work Order compiler; Factory API v1; run page; tiers and caps; paper-cut skill; charter v1; A0 shadow for 2 classes | CI failure rate ≤ 25% in enrolled repos; AI Review addressed ≥ 50%; 2 harnesses certified |
+| **W1 — Shift left & see** | Months 3–6 | Inner and PR loops, telemetry | Strands factory agent kit + H11 parity test; Factory Console (run read model + web app, ADR-0015); flagd kill switch; AI Review v1; Auto-Fix (babysitting); Work Order compiler; Factory API v1; run page; tiers and caps; paper-cut skill; charter v1; A0 shadow for 2 classes | CI failure rate ≤ 25% in enrolled repos; AI Review addressed ≥ 50%; 2 harnesses certified |
 | **W2 — Flow & risk** | Months 6–12 | Landing at agent speed | Argo CD + Rollouts for factory changes; submitqueue pilot on one monorepo; Bazel remote execution; Risk score (advisory → enforced); green lane on 20 projects; self-repairing main (revert); managed self-healing CI; Context Graph v1; FactoryBench v1; chargeback; first classes at A2–A3 | Merge queue p90 ≤ 30 min at measured load; H6 test running; green-lane CFR ≤ human |
 | **W3 — Autonomy** | Months 12–18 | Lights-out by class | Dependency, CVE, flaky at A4; migrations A3–A4; bugfix A3; green lane on 100+ projects; adversarial rule learning; regression gates; unified Factory API | 5 classes at target level; north-star guardrail (CFR) not worse |
 
@@ -63,7 +63,7 @@ R = Responsible · A = Accountable · C = Consulted · I = Informed
 | Security Engineering (agent security) | 3 | 5 | 5 |
 | ML Platform (gateway, benchmark) | 4 | 6 | 6 |
 | Frontier task force | 4 | 8 | 8 |
-| EKS platform ops (Temporal, Argo, flagd, Backstage, LiteLLM) | 3 | 5 | 6 |
+| EKS platform ops (Temporal, Argo, flagd, Factory Console, LiteLLM) | 3 | 5 | 6 |
 | Factory agent kit on Strands (ADR-0010) | 4 | 8 | 8 |
 | Champions (20% time) | 10 | 150 | 400+ |
 

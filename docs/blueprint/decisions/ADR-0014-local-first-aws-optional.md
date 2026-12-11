@@ -49,7 +49,7 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 | Events | EventBridge | Direct API calls and GitHub webhooks via a tunnel (optional) | n/a |
 | Identity | AgentCore Identity, IAM session tags, GitHub App per agent | GitHub App (or fine-grained token) for the local factory | Missing |
 | Isolation | AgentCore microVM | Plain Docker: no host mounts except the workspace, non-root, dropped capabilities, egress only to forge and model | Missing |
-| Run page / dashboard | Backstage run-page plugin on the `/v1` read model (ADR-0015) | Factory Console in factoryd on the same read model; links to Temporal UI, Jaeger, optional Grafana | Planned (local-profile step 14) |
+| Run page / dashboard | Factory Console v1 web app on EKS behind SSO, on the `/v1` read model (ADR-0015) | Factory Console: embedded pages in factoryd (v0), then the same web app in Compose (v1); links to Temporal UI, Jaeger, optional Grafana | Planned (local-profile step 14) |
 | Infrastructure as code | CDK recommended (ADR-0013, Proposed) | None: `docker compose` only | n/a |
 
 ### Rules
