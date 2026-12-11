@@ -2,6 +2,7 @@ package playbook
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -161,7 +162,11 @@ func (r *run) execute() (State, error) {
 		return r.finish(workorder.StatusFailed, "risk scoring failed: "+err.Error())
 	}
 	r.st.Risk = risk.Level
-	r.audit("risk.scored", map[string]string{"level": string(risk.Level), "score": fmt.Sprintf("%.2f", risk.Score)})
+	riskAttrs := map[string]string{"level": string(risk.Level), "score": fmt.Sprintf("%.2f", risk.Score)}
+	if len(risk.Reasons) > 0 {
+		riskAttrs["reasons"] = strings.Join(risk.Reasons, " | ") // why, in the evidence chain (P09)
+	}
+	r.audit("risk.scored", riskAttrs)
 
 	if workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling) {
 		r.st.Approver = "policy"

@@ -34,6 +34,7 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | Kill switch (fail-closed) | Works against local flagd |
 | Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
 | `deploy/local/.env` | Read by Compose (`env_file`) for the agent only; factoryd gets no model keys |
+| Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs `-agent=http`) |
 | Everything else | Fakes in `internal/playbook/fakes` |
 
 ## Work to reach a first real local run
@@ -50,7 +51,7 @@ In order. Each step should be demoable on its own.
 | 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
 | 8 | ✅ Audit sink: append-only, hash-chained Postgres table (`internal/audit/pgaudit`, `factoryd -audit=postgres`, `make audit-verify`) | Audit | Same audit event schema as `aws` | S |
 | 9 | Cedar evaluator in-process (Cedar Go library) for the policy gate | Policy | Same policy files as `aws` | M |
-| 10 | Rules-only risk scorer (diff size, paths, test deltas) | Risk | Replaces `-fake-risk` | S |
+| 10 | ◐ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Built and unit-tested; live run blocked on a `GITHUB_TOKEN` (see How step 10 works) | S |
 | 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
 | 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
@@ -73,7 +74,7 @@ In order. Each step should be demoable on its own.
 - Trust boundary: git metadata lives in the `gitdata` volume (factoryd only). The agent's tree has no `.git`; hooks and
   fsmonitor are disabled; the token goes per command as an HTTP header, never into a URL or git config.
 - The agent container gets an explicit env allowlist (no `GITHUB_TOKEN`); factoryd gets no model keys.
-- CI, risk and merge are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
+- Risk (unless `-risk=rules`), merge and CI (unless `-ci=container`) are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
 - Known gaps: verification commands that call git find no repo (neither the agent's tree nor the CI tree has `.git`); the diff is not checked against
   `forbidden_paths` before push (Cedar gate, step 9); tokens spent in a failed attempt are not charged to the budget; factoryd pushes every file the agent leaves, so a
   verify step that dumps the environment (holding `ANTHROPIC_API_KEY` with provider=anthropic) would be committed. Keep
@@ -157,6 +158,51 @@ In order. Each step should be demoable on its own.
   drop the table; Verify catches edits but not a consistent rewrite of the tail without an external anchor of the head
   hash (aws: S3 Object Lock). No retention. P09-D02 fields `evidence_hashes`, `decision`, `trace_id` are not in
   `AuditEvent` yet. One serialized writer lock (per-Work-Order chains if volume grows).
+
+## How step 10 works
+- `factoryd -risk=rules` (`FACTORY_RISK=rules`, requires `-agent=http` and `GITHUB_TOKEN`) swaps the fake for
+  `internal/risk/rules`. `-risk=fake` (default) keeps `-fake-risk=low|medium|high`.
+- **Diff source: GitHub compare API** (`GET /repos/{repo}/compare/{base_branch}...{head_sha}`, paged 50 at a time via
+  `forge.GitHub.Compare`), not a local git diff. Compare is keyed by the exact SHA CI verified, needs no PR number (the
+  `RiskRequest` carries none) and no clone on the scorer's side, so the same scorer runs unchanged next to the AWS risk
+  service. Cost: GitHub lists at most 300 files; at that cap the scorer fails closed (high, "cannot be scored"). Patches
+  are missing for binary or huge files, so test-removal counting skips those; deleted or net-shrunk test files are still
+  caught from the file status and line counts.
+- **Rules** (all in `rules.DefaultConfig()`, one place to tune). The level is the maximum severity of any finding; every
+  finding becomes a reason string (`high: ...`, `medium: ...`), highest first; a clean diff still gets a `low:` summary reason.
+
+| Rule | Default | Level |
+|---|---|---|
+| Files changed | >= 10 / >= 30 | medium / high |
+| Lines changed (additions + deletions) | >= 200 / >= 800 | medium / high |
+| Path matches the Work Order's `forbidden_paths` (checked on the new and the previous name; matching is as lax as the agent's `fnmatch`, never stricter) | any | high |
+| CI config (`.github/**`, `.buildkite/**`, `.gitlab-ci.yml`, `Jenkinsfile`), factory policy (`.factory/**`, `CODEOWNERS`), secrets (`.env*`, `*.pem`, `*.key`) | any | high |
+| Auth/security dirs, Dockerfiles and Compose files, Terraform/Helm/k8s | any | medium |
+| Migration dirs (exempt for `migration` work) | any | medium |
+| Dependency manifests and lockfiles (exempt for `dependency-upgrade`, `cve-patch`) | any | medium |
+| Test file deleted, net-shrunk (more lines removed than added), a test declaration removed (net), or a skip marker added (invariant 7) | any | high |
+| Source changed with no test file changed (`feature`, `bugfix` only) | any | medium |
+| Truncated or empty diff | | high / medium |
+
+- Green lane stays as before (`GreenLaneEligible`, invariant 5): only `low` within the ceiling lands without a human.
+  Because a medium finding already blocks A3 landing, a `feature` Work Order (ceiling A2) always waits for a human anyway.
+- Reasons reach the evidence chain: `risk.scored` now carries `attrs.reasons` (joined with ` | `) next to `level` and
+  `score`; `make demo-audit` has a `risk_reasons` column for them. No workflow step moved (`RiskResult.Reasons`
+  already existed), so no `GetVersion`.
+- Defense in depth: the forbidden-path check here is a second line after the agent's workspace sandbox, before the step-9
+  Cedar gate exists. It is a heuristic on paths and line counts, not a semantic review: blast radius, mutation score
+  and history (P07-D01) are not in v1.
+- Validation (2026-12-11): table tests for every rule and glob form; `TestRiskReasonsReachAuditEvent` drives the workflow;
+  `forge` tests cover compare pagination and the 300-file cap. The scorer was also run against the real GitHub compare
+  responses of `tmorais/factory-sandbox` PRs #1 and #2 (`requirements.txt` only, +1/-1 and +2/-2): `low`, reason
+  `low: 1 files, N lines changed; no sensitive, forbidden or test-weakening changes`.
+- **Not done: full live Work Order.** The Compose `factoryd` exited at startup with `-agent=http needs AGENT_URL and
+  GITHUB_TOKEN` because no `GITHUB_TOKEN` reached it from `deploy/local/.env`. Re-run with the token set:
+  `FACTORY_AGENT=http FACTORY_CI=container FACTORY_RISK=rules make up-app && make store-reset && make demo-sandbox`,
+  then `make demo-get` and `make demo-audit ID=wo-2026-900001`.
+- Gaps: thresholds are repo-agnostic constants (no per-repo override); no generated-file detection; test-declaration
+  patterns cover Go, Python, JS/TS and JUnit only; a scorer error fails the workflow (`risk scoring failed`) instead of
+  escalating to a human.
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
