@@ -59,6 +59,7 @@ services:
       GITHUB_API: ${GITHUB_API:-https://api.github.com}
       FACTORY_CI: ${FACTORY_CI:-fake}           # container = ci-runner + GitHub check runs (step 5)
       CI_URL: http://ci-runner:8080
+      FACTORY_RISK: ${FACTORY_RISK:-fake}       # rules = deterministic diff rules via GitHub compare (step 10; needs FACTORY_AGENT=http)
       FACTORY_STORE: ${FACTORY_STORE:-postgres}  # memory = in-process, lost on restart (step 7)
       FACTORY_AUDIT: ${FACTORY_AUDIT:-postgres}  # fake = log only (step 8: append-only hash-chained table)
       FACTORY_PG_DSN: postgres://factory:factory@postgres:5432/factory?sslmode=disable

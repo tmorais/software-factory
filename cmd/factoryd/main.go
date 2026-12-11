@@ -29,9 +29,11 @@ import (
 	"github.com/tmorais/software-factory/internal/api"
 	"github.com/tmorais/software-factory/internal/audit/pgaudit"
 	"github.com/tmorais/software-factory/internal/cicontainer"
+	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
+	"github.com/tmorais/software-factory/internal/risk/rules"
 	"github.com/tmorais/software-factory/internal/workorder"
 	"github.com/tmorais/software-factory/internal/workorder/pgstore"
 )
@@ -54,7 +56,8 @@ func main() {
 		ciMode       = flag.String("ci", envOr("FACTORY_CI", "fake"), "CI: fake | container (verification_command in ci-runner + GitHub check runs, ADR-0014 step 5)")
 		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for -ci=container")
 		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (-ci=container)")
-		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high")
+		riskMode     = flag.String("risk", envOr("FACTORY_RISK", "fake"), "risk scorer: fake | rules (deterministic diff rules from GitHub, ADR-0014 step 10; needs -agent=http)")
+		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high (for -risk=fake)")
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
 		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres and -audit=postgres")
 		auditMode    = flag.String("audit", envOr("FACTORY_AUDIT", "fake"), "audit sink: fake (log) | postgres (append-only hash-chained table, FACTORY_PG_DSN)")
@@ -105,6 +108,11 @@ func main() {
 		fatal(log, "ci", err)
 	}
 
+	risk, err := buildRisk(log, *riskMode, *agentMode, *githubAPI, workorder.RiskLevel(*fakeRisk))
+	if err != nil {
+		fatal(log, "risk scorer", err)
+	}
+
 	if *runWorker {
 		w := worker.New(tc, playbook.TaskQueue, worker.Options{})
 		w.RegisterWorkflow(playbook.Workflow)
@@ -112,7 +120,7 @@ func main() {
 			Kill:   killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()),
 			Agent:  agent,
 			CI:     ci,
-			Risk:   fakes.Risk{Level: workorder.RiskLevel(*fakeRisk)},
+			Risk:   risk,
 			Lander: fakes.Lander{},
 			Audit:  audit,
 			Store:  store,
@@ -198,7 +206,7 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (pla
 		if url == "" || token == "" {
 			return nil, errors.New("-agent=http needs AGENT_URL and GITHUB_TOKEN")
 		}
-		log.Warn("real agent enabled; risk and merge are still fakes (and CI unless -ci=container): the PR stays open even when the workflow reports landed",
+		log.Warn("real agent enabled; merge is still a fake (and CI unless -ci=container, risk unless -risk=rules): the PR stays open even when the workflow reports landed",
 			"agent_url", url, "github_api", ghAPI)
 		return &agenthttp.Runner{
 			AgentURL: url, Token: token, GitHubAPI: ghAPI,
@@ -206,6 +214,27 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (pla
 		}, nil
 	default:
 		return nil, errors.New("-agent must be fake or http, got " + mode)
+	}
+}
+
+// buildRisk picks the risk scorer. The fake stays the default; rules scores the real diff of the
+// head SHA, so like -ci=container it needs real commits (-agent=http).
+func buildRisk(log *slog.Logger, mode, agentMode, ghAPI string, fakeLevel workorder.RiskLevel) (playbook.RiskScorer, error) {
+	switch mode {
+	case "fake":
+		return fakes.Risk{Level: fakeLevel}, nil
+	case "rules":
+		token := os.Getenv("GITHUB_TOKEN")
+		if agentMode != "http" {
+			return nil, errors.New("-risk=rules needs -agent=http: fake agent SHAs are not real commits")
+		}
+		if token == "" {
+			return nil, errors.New("-risk=rules needs GITHUB_TOKEN")
+		}
+		log.Info("rules risk scorer enabled", "github_api", ghAPI)
+		return rules.New(rules.GitHubDiff{GH: forge.GitHub{Base: ghAPI, Token: token}}), nil
+	default:
+		return nil, errors.New("-risk must be fake or rules, got " + mode)
 	}
 }
 

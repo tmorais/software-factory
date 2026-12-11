@@ -79,7 +79,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order
@@ -95,7 +95,7 @@ demo-store: ## Show Work Order records in the Compose Postgres (FACTORY_STORE=po
 	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT id, status, run_id, updated_at, work_order->>'work_class' AS class FROM work_orders ORDER BY updated_at"
 
 demo-audit: ## Show the audit chain for Work Order $(ID) in the Compose Postgres (FACTORY_AUDIT=postgres)
-	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT seq, type, sha, left(prev_hash, 12) AS prev_hash, left(hash, 12) AS hash, hash = encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex') AS hash_ok FROM audit_events WHERE work_order_id = '$(ID)' ORDER BY seq"
+	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT seq, type, sha, left(prev_hash, 12) AS prev_hash, left(hash, 12) AS hash, hash = encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex') AS hash_ok, event::jsonb->'attrs'->>'reasons' AS risk_reasons FROM audit_events WHERE work_order_id = '$(ID)' ORDER BY seq"
 
 audit-verify: ## Walk the whole audit chain in PG_DSN; non-zero exit on the first broken link
 	go run ./cmd/auditverify -pg-dsn '$(PG_DSN)'
