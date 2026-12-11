@@ -2,14 +2,11 @@
 whose tools are bound to one Work Order's sandboxed workspace."""
 from __future__ import annotations
 
-import os
-
 from strands import Agent, tool
 
+from factory_agents.kit.models import ModelConfig, build_model
 from factory_agents.kit.workorder import WorkOrder
 from factory_agents.kit.workspace import PolicyViolation, Workspace
-
-DEFAULT_MODEL = os.environ.get("FACTORY_MODEL_ID", "")  # set per env; routed via the model gateway (ADR-0009)
 
 SYSTEM_PROMPT = """You are the factory dependency-upgrade agent.
 Work Order {id} for {repo} (base {base}). Autonomy {level}.
@@ -58,8 +55,11 @@ def system_prompt(wo: WorkOrder) -> str:
 
 
 def build_agent(wo: WorkOrder, ws: Workspace, model=None) -> Agent:
+    # Never hand Strands model=None: it silently falls back to Bedrock (ADR-0014).
+    if model is None:
+        model = build_model(ModelConfig.from_env())
     return Agent(
-        model=model or DEFAULT_MODEL or None,
+        model=model,
         system_prompt=system_prompt(wo),
         tools=build_tools(ws),
         name="dependency-upgrader",

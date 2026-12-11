@@ -1,0 +1,95 @@
+"""Model provider selection for factory agents (ADR-0009, ADR-0014).
+
+Configured from the environment, never from the Work Order:
+
+    FACTORY_MODEL_PROVIDER   anthropic | ollama | bedrock   (required, no default)
+    FACTORY_MODEL_ID         model id for that provider     (default per provider below)
+    FACTORY_MODEL_MAX_TOKENS max output tokens              (default 8192)
+    OLLAMA_HOST              Ollama server                  (default http://localhost:11434)
+    ANTHROPIC_API_KEY        read by the anthropic SDK      (local profile only, see ADR-0009 amendment)
+
+Unset or unknown provider raises ModelConfigError. Strands falls back to Bedrock when it is
+handed model=None, so we never pass None: AWS must be an explicit choice.
+
+Provider SDKs are imported lazily so each profile installs only its extra
+(`factory-agents[anthropic]`, `[ollama]`, `[aws]`).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import Mapping
+
+from factory_agents.kit.budget import Price
+
+PROVIDERS = ("anthropic", "ollama", "bedrock")
+
+# bedrock has no default: inference-profile ids vary by account and region, so FACTORY_MODEL_ID is required.
+DEFAULT_MODEL_ID = {
+    "anthropic": "claude-sonnet-5-5",
+    "ollama": "qwen3-coder:30b",
+}
+
+# Placeholder price table (P12): replace with the gateway price table once it exists.
+# Local models cost $0, but tokens are still counted so budget telemetry stays comparable.
+_PRICES = {
+    "anthropic": Price(usd_per_mtok_in=3.0, usd_per_mtok_out=15.0),
+    "bedrock": Price(usd_per_mtok_in=3.0, usd_per_mtok_out=15.0),
+    "ollama": Price(usd_per_mtok_in=0.0, usd_per_mtok_out=0.0),
+}
+
+
+class ModelConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    provider: str
+    model_id: str
+    max_tokens: int = 8192
+    ollama_host: str = "http://localhost:11434"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "ModelConfig":
+        env = os.environ if env is None else env
+        provider = env.get("FACTORY_MODEL_PROVIDER", "").strip().lower()
+        if not provider:
+            raise ModelConfigError(
+                f"FACTORY_MODEL_PROVIDER is not set; choose one of {', '.join(PROVIDERS)}"
+            )
+        if provider not in PROVIDERS:
+            raise ModelConfigError(f"unknown FACTORY_MODEL_PROVIDER {provider!r}; choose one of {', '.join(PROVIDERS)}")
+        try:
+            max_tokens = int(env.get("FACTORY_MODEL_MAX_TOKENS", "8192"))
+        except ValueError as e:
+            raise ModelConfigError(f"FACTORY_MODEL_MAX_TOKENS must be an integer: {e}") from e
+        model_id = env.get("FACTORY_MODEL_ID") or DEFAULT_MODEL_ID.get(provider, "")
+        if not model_id:
+            raise ModelConfigError(f"FACTORY_MODEL_ID is required for provider {provider!r}")
+        return cls(
+            provider=provider,
+            model_id=model_id,
+            max_tokens=max_tokens,
+            ollama_host=env.get("OLLAMA_HOST") or "http://localhost:11434",
+        )
+
+    def price(self) -> Price:
+        return _PRICES[self.provider]
+
+
+def build_model(cfg: ModelConfig):
+    """Return a Strands model for cfg. Imports the provider SDK only when selected."""
+    if cfg.provider == "anthropic":
+        from strands.models.anthropic import AnthropicModel
+
+        return AnthropicModel(model_id=cfg.model_id, max_tokens=cfg.max_tokens)
+    if cfg.provider == "ollama":
+        from strands.models.ollama import OllamaModel
+
+        return OllamaModel(cfg.ollama_host, model_id=cfg.model_id, max_tokens=cfg.max_tokens)
+    if cfg.provider == "bedrock":
+        from strands.models.bedrock import BedrockModel
+
+        return BedrockModel(model_id=cfg.model_id, max_tokens=cfg.max_tokens)
+    raise ModelConfigError(f"unknown provider {cfg.provider!r}")
