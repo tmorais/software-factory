@@ -37,7 +37,7 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 | Orchestration | Temporal on EKS, Aurora PostgreSQL (ADR-0007) | Temporal dev server in Compose; Postgres-backed Temporal when persistence matters | Dev server exists |
 | Work Order store | DynamoDB | Postgres in Compose (in-memory for tests) | In-memory only |
 | Kill switch / flags | flagd synced from S3 (ADR-0012) | flagd reading `deploy/flags/*.json` | Exists |
-| Agent runner | Strands agent on AgentCore Runtime (ADR-0006, ADR-0010) | Strands agent in a plain Docker container, HTTP entrypoint, workspace volume | Fake; HTTP entrypoint missing |
+| Agent runner | Strands agent on AgentCore Runtime (ADR-0006, ADR-0010) | Strands agent in a plain Docker container, HTTP entrypoint, workspace volume | Built: `factoryd -agent=http` → `internal/agenthttp` (clone, agent, push, PR); fake stays default |
 | Model access | AgentCore Gateway + Bedrock, LiteLLM for other providers (ADR-0009) | `FACTORY_MODEL_PROVIDER=anthropic` (API key) or `ollama` (host Ollama) | Config exists |
 | Tools / MCP | AgentCore Gateway | In-process Strands tools; MCP servers in Compose when needed | In-process tools exist |
 | CI checks | Buildkite on EKS (ADR-0011) | Runs `verification_command` in a container against the agent's commit; GitHub Actions status read when present | Fake |
@@ -90,7 +90,8 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 1. **How much open source in production?** Production is AWS and "mostly open source". Do AgentCore Runtime, AgentCore
    Gateway and Bedrock stay (ADR-0006, ADR-0009, P03-D07, P04-D01, P08-D02), or do agents run on EKS with LiteLLM and
    the Anthropic API? If AgentCore goes, ADR-0013's main argument for CDK goes with it.
-2. ~~Which Ollama model is the local default?~~ Resolved 2026-12-11: `llama3.1:8b` (~5 GB, runs on modest laptops).
+2. ~~Which Ollama model is the local default?~~ Resolved 2026-12-11: `gemma4:latest` (~6 GB). `llama3.1:8b` was tried first and dropped: in the
+   containerized smoke test it called the file tools, then reported a version that was not in the file; gemma4 answered correctly.
    Expect a lower land rate than frontier models; override with `FACTORY_MODEL_ID` for larger coder models.
 
 ## History

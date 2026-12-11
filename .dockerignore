@@ -1,0 +1,18 @@
+# Keep secrets and local state out of image build contexts (ADR-0014).
+**/.env
+**/.env.*
+!deploy/local/.env.example
+.git
+.github
+.claude
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.egg-info
+**/.DS_Store
+bin
+coverage.out
+test
+docs
+examples
+infra

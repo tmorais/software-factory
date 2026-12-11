@@ -11,7 +11,8 @@ behind an AI-DLC plan contract. Blueprint and decisions: [`docs/blueprint/`](doc
 | Playbook workflow on Temporal (kill switch, Auto-Fix, budget, green lane / human gate, land) | Built, tested (unit + real Temporal e2e) |
 | Factory API v1 (`POST /v1/workorders`, `GET /v1/workorders/{id}`, `POST …/decision`, `:validate`) | Built, tested |
 | Kill switch on OpenFeature + flagd (fail-closed) | Built, tested against real flagd |
-| Strands agent kit + dependency-upgrade agent (AgentCore entrypoint) | Skeleton, tested without model calls |
+| Strands agent kit + dependency-upgrade agent (local HTTP + AgentCore entrypoints, container image) | Skeleton, tested without model calls; smoke-tested on Ollama |
+| Real agent runner (local): clone → Strands agent → push → PR (`factoryd -agent=http`) | Built, tested offline; live run needs a sandbox token |
 | Real adapters: AgentCore Runtime, Buildkite, GitHub merge queue, risk service, Firehose audit, DynamoDB | **Fakes only** |
 | Model provider config (Anthropic API / Ollama / Bedrock, fail-closed) | Built, tested |
 | Local profile, AWS optional (ADR-0014) | Proposed; plan in `docs/blueprint/platform/01-local-profile.md` |
@@ -27,6 +28,7 @@ make doctor setup               # check the machine, one-time local setup
 make test test-e2e              # everything green before you touch anything
 make up                         # Temporal dev server (UI on :8233) + flagd
 make run                        # Factory API on :8080 + playbook worker, fakes for external systems
+# or, all in containers: make up-app   (factoryd :8080, agent :8090/ping; stop `make run` first)
 make demo-create                # submit examples/workorders/dependency-upgrade.json
 make demo-get                   # Work Order + live workflow state
 ```

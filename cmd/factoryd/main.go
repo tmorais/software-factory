@@ -21,6 +21,7 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/tmorais/software-factory/internal/agenthttp"
 	"github.com/tmorais/software-factory/internal/api"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
@@ -37,7 +38,12 @@ func main() {
 		flagdPort    = flag.Int("flagd-port", 8013, "flagd gRPC port")
 		runAPI       = flag.Bool("api", true, "serve the Factory API")
 		runWorker    = flag.Bool("worker", true, "run the playbook worker")
-		ciFailFirst  = flag.Int("fake-ci-fail-first", 1, "fake CI: fail this many check runs before passing (demo Auto-Fix)")
+		ciFailFirst  = flag.Int("fake-ci-fail-first", 1, "fake CI: fail this many check runs before passing (demo Auto-Fix); 0 by default with -agent=http")
+		agentMode    = flag.String("agent", envOr("FACTORY_AGENT", "fake"), "agent runner: fake | http (real Strands agent + GitHub, ADR-0014)")
+		agentURL     = flag.String("agent-url", envOr("AGENT_URL", "http://localhost:8090"), "agent base URL (AgentCore Runtime contract) for -agent=http")
+		githubAPI    = flag.String("github-api", envOr("GITHUB_API", "https://api.github.com"), "GitHub REST API base for -agent=http")
+		wsRoot       = flag.String("workspace-root", envOr("WORKSPACE_ROOT", "/workspace"), "work trees shared with the agent (-agent=http)")
+		gitRoot      = flag.String("git-root", envOr("GIT_ROOT", "/var/lib/factory/git"), "git metadata, never shared with the agent (-agent=http)")
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high")
 	)
 	flag.Parse()
@@ -64,12 +70,20 @@ func main() {
 
 	store := workorder.NewMemoryStore()
 
+	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot)
+	if err != nil {
+		fatal(log, "agent runner", err)
+	}
+	if *agentMode == "http" && !flagSet("fake-ci-fail-first") {
+		*ciFailFirst = 0 // a made-up CI failure would send the real agent on a pointless auto-fix
+	}
+
 	if *runWorker {
 		w := worker.New(tc, playbook.TaskQueue, worker.Options{})
 		w.RegisterWorkflow(playbook.Workflow)
 		w.RegisterActivity(&playbook.Activities{P: playbook.Ports{
 			Kill:   killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()),
-			Agent:  &fakes.Agent{CostUSD: 4.5},
+			Agent:  agent,
 			CI:     &fakes.CI{FailFirst: *ciFailFirst},
 			Risk:   fakes.Risk{Level: workorder.RiskLevel(*fakeRisk)},
 			Lander: fakes.Lander{},
@@ -105,6 +119,34 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal(log, "http", err)
 	}
+}
+
+// buildAgent picks the AgentRunner. Fakes stay the default so `make run` / `make up-app`
+// work without a GitHub token.
+func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (playbook.AgentRunner, error) {
+	switch mode {
+	case "fake":
+		return &fakes.Agent{CostUSD: 4.5}, nil
+	case "http":
+		token := os.Getenv("GITHUB_TOKEN")
+		if url == "" || token == "" {
+			return nil, errors.New("-agent=http needs AGENT_URL and GITHUB_TOKEN")
+		}
+		log.Warn("real agent enabled; CI, risk and merge are still fakes: the PR stays open even when the workflow reports landed",
+			"agent_url", url, "github_api", ghAPI)
+		return &agenthttp.Runner{
+			AgentURL: url, Token: token, GitHubAPI: ghAPI,
+			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log,
+		}, nil
+	default:
+		return nil, errors.New("-agent must be fake or http, got " + mode)
+	}
+}
+
+func flagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
 }
 
 func envOr(k, def string) string {

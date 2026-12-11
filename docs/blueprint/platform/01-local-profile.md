@@ -27,10 +27,11 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | Piece | State |
 |---|---|
 | Temporal dev server + flagd in Compose | Works (`make up`) |
-| Factory API + playbook worker | Works with fakes (`make run`), but runs on the host and needs Go installed |
+| Factory API + playbook worker | Works with fakes, on the host (`make run`) or in a container (`make up-app`) |
+| Agent container (`deploy/docker/agent.Dockerfile`) | Stdlib HTTP runtime on the AgentCore contract (`/ping`, `/invocations`), host :8090; verified against host Ollama |
 | Kill switch (fail-closed) | Works against local flagd |
 | Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
-| `deploy/local/.env.example` | Written, not wired yet |
+| `deploy/local/.env` | Read by Compose (`env_file`) for the agent only; factoryd gets no model keys |
 | Everything else | Fakes in `internal/playbook/fakes` |
 
 ## Work to reach a first real local run
@@ -38,10 +39,10 @@ In order. Each step should be demoable on its own.
 
 | # | Item | Port | Notes | Size |
 |---|---|---|---|---|
-| 1 | Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
-| 2 | HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
-| 3 | `RunAgent` HTTP adapter in Go: clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
-| 4 | GitHub App for the factory (or fine-grained token for the first run); secrets in `.env` | Identity | One App, not per agent, in `local` | S |
+| 1 | ✅ Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
+| 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
+| 3 | ✅ (code; live run pending a sandbox token) `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
+| 4 | ◐ GitHub App for the factory (or fine-grained token for the first run); secrets in `.env`. Token path built (`GITHUB_TOKEN`, factoryd only); App not yet | Identity | One App, not per agent, in `local` | S |
 | 5 | CI adapter: run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
 | 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
 | 7 | Postgres Work Order store | Store | Same `workorder.Store` interface | S |
@@ -55,11 +56,25 @@ In order. Each step should be demoable on its own.
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
 - For `FACTORY_MODEL_PROVIDER=ollama`: Ollama installed natively (GPU access is poor from inside Docker on macOS)
-  and the model pulled: `make ollama-pull` (default `llama3.1:8b`, ~5 GB). Larger coder models land more changes;
+  and the model pulled: `make ollama-pull` (default `gemma4:latest`, ~6 GB). Larger coder models land more changes;
   set `FACTORY_MODEL_ID` in `deploy/local/.env` if the machine has the RAM.
 - For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
 - A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
 - Until item 1 lands: Go 1.26+ on the host for `make run`; Python 3.12+ for agent tests.
+
+## How step 3 works
+- `factoryd -agent=http` (`FACTORY_AGENT=http`) swaps the fake agent for `internal/agenthttp.Runner`. Fakes stay the default.
+- Per attempt: fresh work tree at `/workspace/<id>` from `target.base_branch`, agent called with the task built from
+  `plan.units` (the v0 contract has no task field), then commit, force-push `factory/<id>` (`shadow/<id>` for A0), and
+  find-or-open the PR. Retries reuse the branch and the PR.
+- Trust boundary: git metadata lives in the `gitdata` volume (factoryd only). The agent's tree has no `.git`; hooks and
+  fsmonitor are disabled; the token goes per command as an HTTP header, never into a URL or git config.
+- The agent container gets an explicit env allowlist (no `GITHUB_TOKEN`); factoryd gets no model keys.
+- CI, risk and merge are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
+- Known gaps: verification commands that call git find no repo (step 5); the diff is not checked against
+  `forbidden_paths` before push (Cedar gate, step 9); tokens spent in a failed attempt are not charged to the budget; factoryd pushes every file the agent leaves, so a
+  verify step that dumps the environment (holding `ANTHROPIC_API_KEY` with provider=anthropic) would be committed. Keep
+  sandbox verification commands trivial until a pre-push file/secret check lands with the step-9 gate.
 
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.
