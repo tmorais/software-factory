@@ -51,7 +51,7 @@ make down                       # stop everything
 ```
 
 Real run against a sandbox repo (needs `FACTORY_AGENT=http`, `FACTORY_CI=container` and GitHub App credentials (or `GITHUB_TOKEN`) in
-`deploy/local/.env`; add `FACTORY_RISK=rules` for the rules-only risk scorer; see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
+`deploy/local/.env`; add `FACTORY_RISK=rules` for the rules-only risk scorer, `FACTORY_POLICY=cedar` for the Cedar policy gate; see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
 `make up-app && make demo-sandbox && make demo-get`.
 
 Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` in
@@ -343,7 +343,7 @@ Local profile first ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aw
 [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows. Steps 1–3, 5, 7 and 8 are done.
 1. Step 6: factory serial merge queue `Lander` (lands the sandbox PR for real).
 2. Step 4: GitHub App for the factory instead of a personal token.
-3. Steps 7–11: Postgres store and hash-chained audit (done), in-process Cedar gate, rules-only risk scorer, OTel Collector + Jaeger.
+3. Steps 7–11: Postgres store and hash-chained audit (done), in-process Cedar gate (built, ADR-0018), rules-only risk scorer, OTel Collector + Jaeger.
 4. Step 14: Factory Console v0 (pages in factoryd) on today's data; v1 (standalone web app) once steps 6, 7, 8 and 11 land ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)).
 5. Steps 12–13: egress allow-list and container hardening; the no-AWS CI job.
 6. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,

@@ -35,6 +35,7 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
 | `deploy/local/.env` | Read by Compose (`env_file`) for the agent only; factoryd gets no model keys |
 | Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs `-agent=http`) |
+| Policy gate | Go green-lane rule by default (`-policy=legacy`); Cedar policies in `policies/` evaluated in process with `-policy=cedar` / `FACTORY_POLICY=cedar` |
 | Everything else | Fakes in `internal/playbook/fakes` |
 
 ## Work to reach a first real local run
@@ -50,7 +51,7 @@ In order. Each step should be demoable on its own.
 | 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
 | 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
 | 8 | ✅ Audit sink: append-only, hash-chained Postgres table (`internal/audit/pgaudit`, `factoryd -audit=postgres`, `make audit-verify`) | Audit | Same audit event schema as `aws` | S |
-| 9 | Cedar evaluator in-process (Cedar Go library) for the policy gate | Policy | Same policy files as `aws` | M |
+| 9 | ◐ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Built and tested; live run pending (see How step 9 works) | M |
 | 10 | ◐ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Built and unit-tested; live run blocked on a `GITHUB_TOKEN` (see How step 10 works) | S |
 | 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
 | 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
@@ -233,6 +234,49 @@ In order. Each step should be demoable on its own.
 - Gaps: thresholds are repo-agnostic constants (no per-repo override); no generated-file detection; test-declaration
   patterns cover Go, Python, JS/TS and JUnit only; a scorer error fails the workflow (`risk scoring failed`) instead of
   escalating to a human.
+
+## How step 9 works
+- Decision: ADR-0018. The policy gate is now a port, `playbook.PolicyGate` (`Evaluate(GateRequest) -> GateDecision`), run by
+  the `EvaluateGate` activity right after `risk.scored`. `factoryd -policy=legacy` (`FACTORY_POLICY`, default) keeps the Go
+  rule (`workorder.GreenLaneEligible`); `-policy=cedar` evaluates the Cedar files with `cedar-go` v1.9.4, in process.
+- **Single source of truth:** `policies/landing.cedar` (+ `landing.cedarschema`), embedded into the binary
+  (`policies.FS`). The `aws` profile loads the same files into Verified Permissions / AgentCore Policy (noted, not built).
+- **Request shape:** principal `Factory::Approver::"green-lane"`, action `Factory::Action::"approve_land"`, resource
+  `Factory::Change::"<work-order-id>@<sha>"` with attributes `autonomy_rank`, `max_autonomy_rank` (from
+  `workorder.MaxAutonomy`, so charter.go stays the only home of ceilings), `risk_rank`, `risk_ceiling_rank`,
+  `forbidden_hit_count`, `tests_weakened_count`, `verification_changed`.
+- **Policies (default deny):**
+
+  | `@id` | Effect | Fires when | Outcome |
+  |---|---|---|---|
+  | `green-lane` | permit | autonomy >= A3, within the class ceiling, risk `low`, risk <= Work Order ceiling | `allow-land` |
+  | `forbidden-paths` | forbid | a changed path (new or previous name) matches `forbidden_paths` | `deny` |
+  | `tests-weakened` | forbid | test file deleted/shrunk, test removed, skip marker added | `deny` |
+  | `verification-changed` | forbid | a CI/verification definition changed (`ci-config` path rule) | `deny` |
+
+  A permit with no forbid lands; a forbid always wins; nothing firing means `require-human`. `deny` finishes the Work
+  Order `rejected` (`denied by policy <ids>: ...`); no human signal can override it.
+- **Facts come from the risk scorer** (`RiskResult.Facts`, filled by `-risk=rules`): Cedar cannot glob against attribute
+  values, so path matching stays in Go (the scorer's fnmatch-lax matcher, unchanged) and Cedar decides on the result.
+  With `-risk=fake` there are no facts: startup warns, and only the green-lane/human split works.
+- **Evidence (P09):** one `gate.decided` audit event with `attrs.outcome`, `engine` (`cedar-go` or `go`), `policy_ids`
+  (determining policies, comma separated), `policy_version` (12-hex hash of the policy files) and `reason`;
+  `gate.green-lane` is still emitted on allow. `make demo-audit` has `gate_outcome`, `policy_ids`, `policy_version` columns.
+- **Fail closed:** a Cedar evaluation error, a gate error or an unknown outcome yields `require-human` (never allow), with
+  the cause in `attrs.reason`. Unparseable policy files fail factoryd startup. The kill switch is still checked
+  separately before land (invariant 3).
+- **Workflow versioning (invariant 6):** the gate call is behind `workflow.GetVersion("policy-gate-port")`; runs started
+  before keep the inline rule and emit no `gate.decided`.
+- **Parity:** `TestGreenLaneParityWithGoRule` checks Cedar == `GreenLaneEligible` over the full autonomy x risk x ceiling x
+  work-class matrix (valid combinations). Cedar is intentionally stricter in one place: autonomy above the class ceiling
+  (e.g. a feature at A3, which the API rejects at creation anyway) requires a human.
+- **Closes the step 3 gap partially:** forbidden paths, test weakening and CI-definition changes now hard-deny landing
+  on the exact SHA. The branch is still pushed before the gate runs (the check is at land, not at push), so a denied
+  change leaves an open PR/branch for a human to look at; a pre-push check remains a gap.
+- Gaps: "verification command changed" is approximated by a changed CI definition (the Work Order's own
+  `verification_command` cannot be altered by the agent, invariant 7, and the scorer does not parse Makefiles);
+  the Cedar schema is not machine-validated in process (cedar-go validates syntax only; AVP / the Cedar CLI will);
+  no per-repo or per-class policy overrides; policy changes need a factoryd restart.
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no

@@ -33,9 +33,11 @@ import (
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
+	policycedar "github.com/tmorais/software-factory/internal/policy/cedar"
 	"github.com/tmorais/software-factory/internal/risk/rules"
 	"github.com/tmorais/software-factory/internal/workorder"
 	"github.com/tmorais/software-factory/internal/workorder/pgstore"
+	"github.com/tmorais/software-factory/policies"
 )
 
 func main() {
@@ -57,6 +59,7 @@ func main() {
 		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for -ci=container")
 		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (-ci=container)")
 		riskMode     = flag.String("risk", envOr("FACTORY_RISK", "fake"), "risk scorer: fake | rules (deterministic diff rules from GitHub, ADR-0014 step 10; needs -agent=http)")
+		policyMode   = flag.String("policy", envOr("FACTORY_POLICY", "legacy"), "policy gate: legacy (Go green-lane rule) | cedar (policies/*.cedar in process, ADR-0018)")
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high (for -risk=fake)")
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
 		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres and -audit=postgres")
@@ -113,6 +116,14 @@ func main() {
 		fatal(log, "risk scorer", err)
 	}
 
+	gate, err := buildGate(log, *policyMode)
+	if err != nil {
+		fatal(log, "policy gate", err)
+	}
+	if *policyMode == "cedar" && *riskMode != "rules" {
+		log.Warn("cedar gate without -risk=rules: no diff facts, so forbidden-paths, tests-weakened and verification-changed cannot fire")
+	}
+
 	if *runWorker {
 		w := worker.New(tc, playbook.TaskQueue, worker.Options{})
 		w.RegisterWorkflow(playbook.Workflow)
@@ -124,6 +135,7 @@ func main() {
 			Lander: fakes.Lander{},
 			Audit:  audit,
 			Store:  store,
+			Gate:   gate,
 		}})
 		if err := w.Start(); err != nil {
 			fatal(log, "worker start", err)
@@ -241,6 +253,24 @@ func buildRisk(log *slog.Logger, mode, agentMode, ghAPI string, fakeLevel workor
 		return rules.New(rules.GitHubDiff{GH: forge.GitHub{Base: ghAPI, Tokens: tokens}}), nil
 	default:
 		return nil, errors.New("-risk must be fake or rules, got " + mode)
+	}
+}
+
+// buildGate picks the policy gate. legacy (the in-code rule) stays the default; cedar evaluates the
+// policy files embedded from /policies and fails startup if they do not parse.
+func buildGate(log *slog.Logger, mode string) (playbook.PolicyGate, error) {
+	switch mode {
+	case "legacy":
+		return playbook.LegacyGate{}, nil
+	case "cedar":
+		g, err := policycedar.New(policies.FS)
+		if err != nil {
+			return nil, err
+		}
+		log.Info("cedar policy gate enabled", "engine", policycedar.Engine)
+		return g, nil
+	default:
+		return nil, errors.New("-policy must be legacy or cedar, got " + mode)
 	}
 }
 
