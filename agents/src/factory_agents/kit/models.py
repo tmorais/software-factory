@@ -27,15 +27,26 @@ PROVIDERS = ("anthropic", "ollama", "bedrock")
 # bedrock has no default: inference-profile ids vary by account and region, so FACTORY_MODEL_ID is required.
 DEFAULT_MODEL_ID = {
     "anthropic": "claude-sonnet-5-5",
-    "ollama": "gemma4:latest",  # ~6 GB, tool use verified in the local smoke test; llama3.1:8b misread tool output
+    # ~17 GB. Landed the live sandbox run (2026-12-11); gemma4 dropped a trailing newline and its Auto-Fix
+    # changed nothing; llama3.1:8b misread tool output. Override with FACTORY_MODEL_ID.
+    "ollama": "qwen3.8:27b",
 }
 
 # Placeholder price table (P12): replace with the gateway price table once it exists.
 # Local models cost $0, but tokens are still counted so budget telemetry stays comparable.
 _PRICES = {
-    "anthropic": Price(usd_per_mtok_in=3.0, usd_per_mtok_out=15.0),
+    # Unknown Anthropic ids are priced at the most expensive listed model: budget errs toward stopping early.
+    "anthropic": Price(usd_per_mtok_in=4.0, usd_per_mtok_out=20.0),
     "bedrock": Price(usd_per_mtok_in=3.0, usd_per_mtok_out=15.0),
     "ollama": Price(usd_per_mtok_in=0.0, usd_per_mtok_out=0.0),
+}
+
+
+# Per-model list prices (USD per 1M tokens, first-party API). FACTORY_MODEL_ID picks one; the default is Sonnet.
+_MODEL_PRICES = {
+    "claude-opus-5-5": Price(usd_per_mtok_in=4.0, usd_per_mtok_out=20.0),
+    "claude-sonnet-5-5": Price(usd_per_mtok_in=2.0, usd_per_mtok_out=10.0),
+    "claude-haiku-5-5": Price(usd_per_mtok_in=0.10, usd_per_mtok_out=0.50),  # prompts up to 100K tokens
 }
 
 
@@ -75,6 +86,8 @@ class ModelConfig:
         )
 
     def price(self) -> Price:
+        if self.provider == "anthropic" and self.model_id in _MODEL_PRICES:
+            return _MODEL_PRICES[self.model_id]
         return _PRICES[self.provider]
 
 

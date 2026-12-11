@@ -36,8 +36,8 @@ setup-agents: ## Create agents/.venv with Python >= 3.12 and install agents[loca
 setup-env: ## Create deploy/local/.env from .env.example (never overwrites)
 	@test -f $(ENV) && echo "$(ENV) exists, leaving it" || (cp deploy/local/.env.example $(ENV) && echo "created $(ENV): review FACTORY_MODEL_PROVIDER")
 
-ollama-pull: ## Pull the Ollama model named in deploy/local/.env (FACTORY_MODEL_ID, default gemma4:latest)
-	@M=$$(sed -n 's/^FACTORY_MODEL_ID=//p' $(ENV) 2>/dev/null | tail -1); ollama pull $${M:-gemma4:latest}
+ollama-pull: ## Pull the Ollama model named in deploy/local/.env (FACTORY_MODEL_ID, default qwen3.8:27b, ~17 GB)
+	@M=$$(sed -n 's/^FACTORY_MODEL_ID=//p' $(ENV) 2>/dev/null | tail -1); ollama pull $${M:-qwen3.8:27b}
 
 clean-setup: ## Remove agents/.venv (keeps .env)
 	rm -rf $(VENV)

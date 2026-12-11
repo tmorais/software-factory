@@ -94,7 +94,11 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 2. ~~Which Ollama model is the local default?~~ Resolved 2026-12-11: `gemma4:latest` (~6 GB). `llama3.1:8b` was tried first and dropped: in the
    containerized smoke test it called the file tools, then reported a version that was not in the file; gemma4 answered correctly.
    Expect a lower land rate than frontier models; override with `FACTORY_MODEL_ID` for larger coder models.
+   Revised 2026-12-11: `qwen3.8:27b` (~17 GB). In the first live end-to-end run gemma4 dropped a trailing newline and its
+   Auto-Fix changed nothing (failed closed); qwen3.8:27b landed the same Work Order. `FACTORY_MODEL_PROVIDER=anthropic`
+   stays the frontier option (`claude-sonnet-5-5` default, `claude-opus-5-5`, `claude-haiku-5-5`), priced per model.
 
 ## History
 - 2026-12-11: Proposed. Amends ADR-0001, 0002, 0003, 0005, 0006, 0007, 0009, 0010, 0011, 0012, 0013 for the
   `local` profile, and ADR-0008 (merge queue) for both profiles. ADR-0004 unchanged.
+- 2026-12-11: Local Ollama default changed from gemma4:latest to qwen3.8:27b after the first live run.

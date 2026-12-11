@@ -117,7 +117,7 @@ flowchart TB
 |---|---|---|
 | Orchestration | Temporal dev server | Temporal on EKS + Aurora ([ADR-0007](docs/blueprint/decisions/ADR-0007-temporal-durable-orchestration.md)) |
 | Agents | Strands in a plain Docker container | Strands on AgentCore Runtime microVMs ([ADR-0006](docs/blueprint/decisions/ADR-0006-hybrid-substrate-by-plane.md), [ADR-0010](docs/blueprint/decisions/ADR-0010-strands-agents-for-factory-mode.md)) |
-| Models | `FACTORY_MODEL_PROVIDER=anthropic` or `ollama` (default `gemma4:latest`) | AgentCore Gateway + Bedrock, LiteLLM for others ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)) |
+| Models | `FACTORY_MODEL_PROVIDER=ollama` (default `qwen3.8:27b`) or `anthropic` (default `claude-sonnet-5-5`; also `claude-opus-5-5`, `claude-haiku-5-5`) | AgentCore Gateway + Bedrock, LiteLLM for others ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)) |
 | CI | `ci-runner` container + GitHub check runs | Buildkite on EKS ([ADR-0011](docs/blueprint/decisions/ADR-0011-buildkite-on-eks-with-bazel.md)) |
 | Merge | Factory serial queue | Factory queue; native queue adapter on GHEC ([ADR-0008](docs/blueprint/decisions/ADR-0008-github-enterprise-and-merge-queue.md)) |
 | Dashboard | Factory Console: pages in factoryd (v0), then a web app in Compose (v1) ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) | Same Factory Console web app on EKS behind SSO, same read API |

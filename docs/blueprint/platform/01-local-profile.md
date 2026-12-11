@@ -62,7 +62,7 @@ In order. Each step should be demoable on its own.
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
 - For `FACTORY_MODEL_PROVIDER=ollama`: Ollama installed natively (GPU access is poor from inside Docker on macOS)
-  and the model pulled: `make ollama-pull` (default `gemma4:latest`, ~6 GB). Larger coder models land more changes;
+  and the model pulled: `make ollama-pull` (default `qwen3.8:27b`, ~17 GB). Larger coder models land more changes;
   set `FACTORY_MODEL_ID` in `deploy/local/.env` if the machine has the RAM.
 - For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
 - A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
@@ -326,8 +326,7 @@ GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmora
   open. The sandbox's `verify` prints nothing on failure (`test -z ...`), so the tail does not say what is wrong.
 - **qwen3.8:27b (`FACTORY_MODEL_ID=qwen3.8:27b`): landed** on the same PR (tmorais/factory-sandbox#3): agent → checks passed → risk `low`
   → Cedar `allow-land` → Lander squash-merge `9a8a77d`. `make audit-verify`: chain OK, 57 events.
-- Gaps found: gemma4 is too weak for even this one-line task (a larger default model is a separate decision); a
-  failed Work Order leaves its PR open with no comment saying why.
+- Follow-up: the Ollama default is now `qwen3.8:27b` (ADR-0014 open question 2). Gap: a failed Work Order leaves its PR open with no comment saying why.
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
