@@ -15,7 +15,7 @@ host (macOS / Linux)
 └── docker compose (deploy/local)
     ├── temporal (dev server, Postgres later)            :7233  UI :8233
     ├── flagd    (deploy/flags/*.json, hot reload)       :8013
-    ├── postgres (Work Order store; later audit, Temporal) 127.0.0.1:5432
+    ├── postgres (Work Order store, audit; later Temporal) 127.0.0.1:5432
     ├── otel-collector → jaeger                          :4317  UI :16686
     ├── factoryd (Factory API + worker + /console)       127.0.0.1:8080
     ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
@@ -28,6 +28,7 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 |---|---|
 | Temporal dev server + flagd + Postgres in Compose | Works (`make up`) |
 | Work Order store | In-memory by default; Postgres with `-store=postgres` (on in `make up-app`), survives factoryd restarts |
+| Audit sink | Logging fake by default; append-only, hash-chained Postgres table with `-audit=postgres` (on in `make up-app`), `make audit-verify` |
 | Factory API + playbook worker | Works with fakes, on the host (`make run`) or in a container (`make up-app`) |
 | Agent container (`deploy/docker/agent.Dockerfile`) | Stdlib HTTP runtime on the AgentCore contract (`/ping`, `/invocations`), host :8090; verified against host Ollama |
 | Kill switch (fail-closed) | Works against local flagd |
@@ -47,7 +48,7 @@ In order. Each step should be demoable on its own.
 | 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
 | 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
 | 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
-| 8 | Audit sink: append-only, hash-chained table (or JSONL file) | Audit | Same audit event schema as `aws` | S |
+| 8 | ✅ Audit sink: append-only, hash-chained Postgres table (`internal/audit/pgaudit`, `factoryd -audit=postgres`, `make audit-verify`) | Audit | Same audit event schema as `aws` | S |
 | 9 | Cedar evaluator in-process (Cedar Go library) for the policy gate | Policy | Same policy files as `aws` | M |
 | 10 | Rules-only risk scorer (diff size, paths, test deltas) | Risk | Replaces `-fake-risk` | S |
 | 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
@@ -121,6 +122,41 @@ In order. Each step should be demoable on its own.
   `demo-create` → 409. After a full `make down`/`up-app` the record was still there (Temporal's run state was not).
 - Gaps: Temporal is still the dev server (in-memory), so a full `make down`/`up` keeps Work Orders but loses workflow
   history and `demo-get`'s live run state; no `List` yet (Console v1, step 14); forward-only migrations; no TLS (loopback only).
+
+## How step 8 works
+- `factoryd -audit=postgres` (`FACTORY_AUDIT=postgres`, same `FACTORY_PG_DSN` as the store) swaps the logging fake for
+  `internal/audit/pgaudit` (pgx, ADR-0016). The fake stays the default for `make run` and tests; `make up-app` turns
+  Postgres on. If Postgres is unreachable at startup factoryd exits; it never falls back to the fake.
+- One table, `audit_events`, with its own embedded migrations (`audit_schema_migrations`, own advisory lock). Each row:
+  `seq` (1, 2, …, no gaps), `event` = the `playbook.AuditEvent` JSON with `at` in UTC, stored as `text` so the hashed
+  bytes survive, `event_id` = hex(sha256(event)), `prev_hash` = previous row's hash (64 zeros for seq 1) and
+  `hash` = hex(sha256(prev_hash ‖ event)). Work Order ID, type and SHA are generated columns for queries.
+  Recompute in psql: `encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex')`.
+- **One global chain**, not one per Work Order: a single head to anchor, and dropping every event of one Work Order
+  still breaks the chain. Cost: appends are serialized (one advisory lock), fine at local volume.
+- Appends run at READ COMMITTED under `pg_advisory_xact_lock`: read tail, insert `seq+1`. Concurrent workers each
+  link to the committed tail (tested with four pools).
+- **Idempotent.** The workflow retries `EmitAudit` without limit, so a lost ack re-sends the same event. `event_id` is
+  the dedupe key: the same event already stored is a no-op, even after later events were appended. Retries carry the
+  same `workflow.Now` timestamp; distinct audits differ in type, SHA, attrs or time.
+- **Append-only in the database.** Row triggers refuse `UPDATE`/`DELETE`, a statement trigger refuses `TRUNCATE`, both
+  `ENABLE ALWAYS` so `session_replication_role = replica` does not skip them. (`REVOKE` would do nothing here: the
+  Compose `factory` role owns the table.) `make store-reset` leaves the audit table alone, so the chain grows across
+  demo reruns.
+- **Verify.** `make audit-verify` (`cmd/auditverify`, honours `PG_DSN`) walks the chain by `seq` and checks for each row:
+  contiguous `seq`, `prev_hash` = previous hash, hash recomputes, `event_id` recomputes. It prints the head (seq, hash)
+  or the first broken seq and why, exiting 1. Tests disable the triggers (as the owner could) and edit an event, edit a
+  hash, rewrite a whole row consistently, delete a middle row and append a forged row; each names the exact seq.
+- Schema: the stored document is exactly `AuditEvent` (`work_order_id`, `type`, `sha`, `at`, `attrs`), the same event the
+  `aws` sink (Firehose → S3 Object Lock) will receive.
+- Trust boundary: same `store` network as step 7 (factoryd only; the agent and ci-runner cannot reach Postgres).
+- Smoke (containerized, fakes): `make up-app`, `make demo-create` → `landed`; `make demo-audit` showed the 8-event chain
+  for `wo-2026-000123` (started → agent → checks.failed → autofix → checks.passed → risk → green lane → landed), every
+  `hash_ok` true; `make audit-verify` → `audit chain OK: 8 events`; `DELETE FROM audit_events` → refused.
+- Gaps: the table owner can still `DISABLE TRIGGER`, rewrite every hash from a point on, or truncate the tail and
+  drop the table; Verify catches edits but not a consistent rewrite of the tail without an external anchor of the head
+  hash (aws: S3 Object Lock). No retention. P09-D02 fields `evidence_hashes`, `decision`, `trace_id` are not in
+  `AuditEvent` yet. One serialized writer lock (per-Work-Order chains if volume grows).
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no

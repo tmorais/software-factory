@@ -1,4 +1,4 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app build-images logs down run demo-create demo-sandbox demo-get demo-store store-reset kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 COMPOSE := docker compose -f deploy/local/docker-compose.yml
 WO      ?= examples/workorders/dependency-upgrade.json
@@ -57,8 +57,8 @@ test-agents: ## Strands agent kit tests
 test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
 
-test-pg: ## Postgres Work Order store contract tests against PG_DSN (make up first; CI uses a service container)
-	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/
+test-pg: ## Postgres store contract + audit chain tests against PG_DSN (make up first; CI uses a service container)
+	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/
 
 lint: ## gofmt + go vet
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
@@ -79,7 +79,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_STORE=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order
@@ -94,5 +94,11 @@ demo-get: ## Show Work Order + live workflow state
 demo-store: ## Show Work Order records in the Compose Postgres (FACTORY_STORE=postgres)
 	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT id, status, run_id, updated_at, work_order->>'work_class' AS class FROM work_orders ORDER BY updated_at"
 
-store-reset: ## Delete all Work Order records from the Compose Postgres (they survive make down; demo IDs then 409)
+demo-audit: ## Show the audit chain for Work Order $(ID) in the Compose Postgres (FACTORY_AUDIT=postgres)
+	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT seq, type, sha, left(prev_hash, 12) AS prev_hash, left(hash, 12) AS hash, hash = encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex') AS hash_ok FROM audit_events WHERE work_order_id = '$(ID)' ORDER BY seq"
+
+audit-verify: ## Walk the whole audit chain in PG_DSN; non-zero exit on the first broken link
+	go run ./cmd/auditverify -pg-dsn '$(PG_DSN)'
+
+store-reset: ## Delete all Work Order records from the Compose Postgres (they survive make down; demo IDs then 409). Audit is append-only: never reset
 	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "TRUNCATE work_orders"
