@@ -1,7 +1,8 @@
 // Command factoryd runs the Factory API and/or the playbook worker.
 //
-// Local dev runs both in one process so they share the in-memory Work Order
-// store. In AWS they run as separate deployments on the factory-control EKS
+// Local dev runs both in one process so they share the Work Order store:
+// in-memory by default, Postgres with -store=postgres (local-profile step 7).
+// In AWS they run as separate deployments on the factory-control EKS
 // cluster, sharing the DynamoDB store (not built yet).
 package main
 
@@ -9,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -28,6 +30,7 @@ import (
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
 	"github.com/tmorais/software-factory/internal/workorder"
+	"github.com/tmorais/software-factory/internal/workorder/pgstore"
 )
 
 func main() {
@@ -49,6 +52,8 @@ func main() {
 		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for -ci=container")
 		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (-ci=container)")
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high")
+		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
+		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres")
 	)
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -72,7 +77,11 @@ func main() {
 	}
 	defer tc.Close()
 
-	store := workorder.NewMemoryStore()
+	store, closeStore, err := buildStore(ctx, log, *storeMode, *pgDSN)
+	if err != nil {
+		fatal(log, "work order store", err)
+	}
+	defer closeStore()
 
 	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot)
 	if err != nil {
@@ -127,6 +136,25 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal(log, "http", err)
 	}
+}
+
+// buildStore picks the Work Order store. Memory stays the default; postgres
+// fails startup if the database is unreachable instead of falling back.
+func buildStore(ctx context.Context, log *slog.Logger, mode, dsn string) (workorder.Store, func(), error) {
+	switch mode {
+	case "memory":
+		return workorder.NewMemoryStore(), func() {}, nil
+	case "postgres":
+		octx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		s, err := pgstore.Open(octx, dsn)
+		if err != nil {
+			return nil, nil, err
+		}
+		log.Info("work order store: postgres")
+		return s, s.Close, nil
+	}
+	return nil, nil, fmt.Errorf("unknown -store %q (memory | postgres)", mode)
 }
 
 // buildAgent picks the AgentRunner. Fakes stay the default so `make run` / `make up-app`

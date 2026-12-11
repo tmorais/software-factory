@@ -35,7 +35,7 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 | Port / concern | `aws` (production) | `local` | State today |
 |---|---|---|---|
 | Orchestration | Temporal on EKS, Aurora PostgreSQL (ADR-0007) | Temporal dev server in Compose; Postgres-backed Temporal when persistence matters | Dev server exists |
-| Work Order store | DynamoDB | Postgres in Compose (in-memory for tests) | In-memory only |
+| Work Order store | DynamoDB | Postgres in Compose (in-memory for tests) | Built: `factoryd -store=postgres` → `internal/workorder/pgstore` (pgx, ADR-0016); in-memory stays default |
 | Kill switch / flags | flagd synced from S3 (ADR-0012) | flagd reading `deploy/flags/*.json` | Exists |
 | Agent runner | Strands agent on AgentCore Runtime (ADR-0006, ADR-0010) | Strands agent in a plain Docker container, HTTP entrypoint, workspace volume | Built: `factoryd -agent=http` → `internal/agenthttp` (clone, agent, push, PR); fake stays default |
 | Model access | AgentCore Gateway + Bedrock, LiteLLM for other providers (ADR-0009) | `FACTORY_MODEL_PROVIDER=anthropic` (API key) or `ollama` (host Ollama) | Config exists |

@@ -10,6 +10,17 @@ permissions:
 jobs:
   go:
     runs-on: ubuntu-latest
+    services:
+      postgres:                                 # Work Order store contract tests (local-profile step 7)
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: factory
+          POSTGRES_PASSWORD: factory
+          POSTGRES_DB: factory
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U factory -d factory"
+          --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -17,6 +28,11 @@ jobs:
           go-version-file: go.mod
       - run: make lint
       - run: make test-go
+      - name: Postgres store contract (must run, not skip)
+        shell: bash                             # -eo pipefail: a failing test fails the step through tee
+        run: |
+          make test-pg | tee pg.log
+          grep -q -- '--- PASS: TestPostgresStoreContract/CreateThenGet ' pg.log || { echo "Postgres contract suite did not run"; exit 1; }
       - run: make test-e2e
   agents:
     runs-on: ubuntu-latest

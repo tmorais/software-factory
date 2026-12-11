@@ -15,7 +15,7 @@ host (macOS / Linux)
 └── docker compose (deploy/local)
     ├── temporal (dev server, Postgres later)            :7233  UI :8233
     ├── flagd    (deploy/flags/*.json, hot reload)       :8013
-    ├── postgres (Work Order store, audit, Temporal)     :5432
+    ├── postgres (Work Order store; later audit, Temporal) 127.0.0.1:5432
     ├── otel-collector → jaeger                          :4317  UI :16686
     ├── factoryd (Factory API + worker + /console)       127.0.0.1:8080
     ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
@@ -26,7 +26,8 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 ## What exists today
 | Piece | State |
 |---|---|
-| Temporal dev server + flagd in Compose | Works (`make up`) |
+| Temporal dev server + flagd + Postgres in Compose | Works (`make up`) |
+| Work Order store | In-memory by default; Postgres with `-store=postgres` (on in `make up-app`), survives factoryd restarts |
 | Factory API + playbook worker | Works with fakes, on the host (`make run`) or in a container (`make up-app`) |
 | Agent container (`deploy/docker/agent.Dockerfile`) | Stdlib HTTP runtime on the AgentCore contract (`/ping`, `/invocations`), host :8090; verified against host Ollama |
 | Kill switch (fail-closed) | Works against local flagd |
@@ -45,7 +46,7 @@ In order. Each step should be demoable on its own.
 | 4 | ◐ GitHub App for the factory (or fine-grained token for the first run); secrets in `.env`. Token path built (`GITHUB_TOKEN`, factoryd only); App not yet | Identity | One App, not per agent, in `local` | S |
 | 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
 | 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
-| 7 | Postgres Work Order store | Store | Same `workorder.Store` interface | S |
+| 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
 | 8 | Audit sink: append-only, hash-chained table (or JSONL file) | Audit | Same audit event schema as `aws` | S |
 | 9 | Cedar evaluator in-process (Cedar Go library) for the policy gate | Policy | Same policy files as `aws` | M |
 | 10 | Rules-only risk scorer (diff size, paths, test deltas) | Risk | Replaces `-fake-risk` | S |
@@ -98,6 +99,28 @@ In order. Each step should be demoable on its own.
 - Gaps: verify commands that download dependencies fail until the step-12 egress allow-list; commit statuses
   (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
+
+## How step 7 works
+- `factoryd -store=postgres` (`FACTORY_STORE=postgres`, DSN in `FACTORY_PG_DSN`) swaps the in-memory store for
+  `internal/workorder/pgstore` (pgx v5, ADR-0016). Memory stays the default for `make run` and tests; `make up-app`
+  turns Postgres on. If Postgres is unreachable at startup factoryd exits; it never falls back to memory.
+- One table, `work_orders` (`id` primary key, Work Order as `jsonb`, `status`, `run_id`, `updated_at`). Embedded SQL
+  migrations run at every start in one transaction under `pg_advisory_xact_lock`, recorded in `schema_migrations`, so
+  API and worker processes can start together.
+- Same semantics as the memory store, held by one contract suite (`internal/workorder/storetest`) that both run:
+  `Create` is `INSERT … ON CONFLICT DO NOTHING` (no row → `ErrConflict`, existing record untouched); `SetStatus` on a
+  missing ID → `ErrNotFound`, an empty run ID keeps the previous one; timestamps are UTC, microsecond precision.
+  `make test-pg` runs the Postgres variant against `PG_DSN` (default: the Compose database); CI runs it on a service
+  container and fails if it skips.
+- Trust boundary: `postgres` sits on its own `store` network that only factoryd joins (the agent and ci-runner cannot
+  resolve it), and its host port binds to `127.0.0.1` (`FACTORY_PG_PORT`, default 5432). The `factory`/`factory`
+  password is local-only. Data lives in the `pgdata` volume, which `make down` keeps: re-running `make demo-create`
+  after a restart returns 409 for the same ID. `make store-reset` truncates the table.
+- `make demo-store` prints the rows. Smoke (2026-12-11): `make up-app` → `demo-create` → workflow `landed` → row in
+  Postgres → `docker compose restart factoryd` → `demo-get` returns the same record and live run; a second
+  `demo-create` → 409. After a full `make down`/`up-app` the record was still there (Temporal's run state was not).
+- Gaps: Temporal is still the dev server (in-memory), so a full `make down`/`up` keeps Work Orders but loses workflow
+  history and `demo-get`'s live run state; no `List` yet (Console v1, step 14); forward-only migrations; no TLS (loopback only).
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
