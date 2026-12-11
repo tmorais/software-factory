@@ -16,10 +16,14 @@ relevant pillar or ADR before changing behavior it governs, and cite its ID in t
 | `internal/playbook/` | Temporal workflow: agent → PR loop/Auto-Fix → risk → policy gate → land |
 | `internal/playbook/fakes/` | In-memory adapters for agent, CI, risk, merge queue, audit |
 | `internal/killswitch/` | OpenFeature/flagd kill switch (fail-closed) |
+| `internal/agenthttp/` | Real agent runner (local): clone → agent over HTTP → commit/push → PR (`factoryd -agent=http`) |
+| `internal/cicontainer/` | Container CI (local): exact-SHA checkout, `ci-runner`, GitHub check runs (`factoryd -ci=container`) |
+| `internal/forge/` | The one git safety wrapper, GitHub client and activity heartbeat shared by the adapters |
 | `internal/api/` | Factory API v1 (HTTP) + Temporal runner |
 | `cmd/factoryd/` | Binary: API and/or worker |
-| `agents/` | Python Strands agents + shared kit (workspace sandbox, budget, Work Order reader) |
-| `deploy/` | Local compose stack and flagd flag definitions |
+| `agents/` | Python Strands agents, shared kit (workspace sandbox, budget, models, HTTP runtime) and the stdlib CI runner (`factory_agents.ci`) |
+| `deploy/` | Local Compose stack (`deploy/local`), images (`deploy/docker`), flagd flag definitions (`deploy/flags`) |
+| `scripts/` | `doctor.sh` (machine check) and helpers used by `make setup` |
 | `test/e2e/` | Separate Go module: real in-process Temporal server end-to-end |
 | `docs/blueprint/` | Decision records. Edit PDRs/ADRs, then run `python3 docs/blueprint/scripts/build_decision_log.py` |
 

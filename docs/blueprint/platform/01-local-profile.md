@@ -17,7 +17,7 @@ host (macOS / Linux)
     ├── flagd    (deploy/flags/*.json, hot reload)       :8013
     ├── postgres (Work Order store, audit, Temporal)     :5432
     ├── otel-collector → jaeger                          :4317  UI :16686
-    ├── factoryd (Factory API + playbook worker)         :8080
+    ├── factoryd (Factory API + worker + /console)       127.0.0.1:8080
     ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
     └── ci-runner (verification_command, no secrets)     internal `ci` network only, citree volume
 external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthropic)
@@ -41,7 +41,7 @@ In order. Each step should be demoable on its own.
 |---|---|---|---|---|
 | 1 | ✅ Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
 | 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
-| 3 | ✅ (code; live run pending a sandbox token) `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
+| 3 | ✅ `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
 | 4 | ◐ GitHub App for the factory (or fine-grained token for the first run); secrets in `.env`. Token path built (`GITHUB_TOKEN`, factoryd only); App not yet | Identity | One App, not per agent, in `local` | S |
 | 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
 | 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
@@ -52,6 +52,7 @@ In order. Each step should be demoable on its own.
 | 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
 | 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
+| 14 | Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v1** after steps 6, 7, 8, 11: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
 
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
@@ -97,6 +98,20 @@ In order. Each step should be demoable on its own.
 - Gaps: verify commands that download dependencies fail until the step-12 egress allow-list; commit statuses
   (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
+
+## Step 14: Factory Console (planned)
+Decision: ADR-0015. The console is a thin, read-only shell over new `/v1` read endpoints that the `aws` Backstage
+run page will also use.
+
+| View | Shows | Data (step that unlocks it) |
+|---|---|---|
+| Fleet | Status/class counts, land and auto-fix rate, spend, Work Orders table with filters | Temporal visibility (v0); store `List` (7), audit (8) |
+| Work Order | Status, reason, branch/PR/SHA, attempts, checks verdicts with output tail, risk, approver, cost vs. budget | Store + Temporal query (v0); timeline from audit (8) |
+| Agent runs | Per invocation: model, tokens, cost, duration, tool-call names, redacted summary | OTel GenAI spans (11) |
+| Queue | Position and wait per repo | Lander (6) |
+| System | Kill-switch flags, health of Temporal, flagd, agent, ci-runner | flagd + `/ping` probes (v0) |
+
+Links out: Temporal UI for workflow history, Jaeger for traces (11), GitHub for PRs, optional Grafana for SLO panels.
 
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.

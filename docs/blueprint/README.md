@@ -28,7 +28,7 @@ and only after delivery capacity (CI, merge queue, deploy) is sized for agent-sp
 | [`00-foundations/`](00-foundations/) | Vision, tenets, the Uber × AI-DLC synthesis, hypotheses to stress-test, the VP question bank | You need the *why* |
 | [`pillars/`](pillars/) | 15 Pillar Decision Records (PDRs), one per architectural pillar | You own or challenge a pillar |
 | [`decisions/`](decisions/) | Cross-cutting ADRs, templates, and the decision log (single index of every decision ID) | You propose or change a decision |
-| [`platform/`](platform/00-build-stack.md) | The build stack: AWS-native and open-source component choices per plane, account topology, request flow | You build or operate the platform |
+| [`platform/`](platform/00-build-stack.md) | The build stack: AWS-native and open-source component choices per plane, account topology, request flow (`aws` profile); [`01-local-profile.md`](platform/01-local-profile.md): the same loop on Docker, AWS optional | You build or operate the platform |
 | [`roadmap/`](roadmap/) | Implementation waves, dependencies, RACI | You plan, fund or staff the work |
 | [`scripts/`](scripts/) | `build_decision_log.py` regenerates the decision log from pillar tables | After any decision change |
 
@@ -68,6 +68,9 @@ and only after delivery capacity (CI, merge queue, deploy) is sized for agent-sp
 | [ADR-0010](decisions/ADR-0010-strands-agents-for-factory-mode.md) | Strands Agents for every factory-mode agent (12-week parity test) | Experimental |
 | [ADR-0011](decisions/ADR-0011-buildkite-on-eks-with-bazel.md) | Buildkite agents on EKS with Bazel remote cache and execution | Proposed |
 | [ADR-0012](decisions/ADR-0012-open-source-delivery-and-kill-switch.md) | Argo CD, Argo Rollouts and OpenFeature + flagd for delivery and kill switches | Proposed |
+| [ADR-0013](decisions/ADR-0013-iac-tool.md) | AWS CDK (Go) as the IaC tool for the `aws` profile | Proposed |
+| [ADR-0014](decisions/ADR-0014-local-first-aws-optional.md) | Local-first factory: full loop on Docker and open source, AWS optional | Proposed |
+| [ADR-0015](decisions/ADR-0015-factory-console-and-run-read-model.md) | Factory Console: one run read model, a thin UI shell per profile | Proposed |
 
 ---
 

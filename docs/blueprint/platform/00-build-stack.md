@@ -106,6 +106,7 @@ component choice below stays replaceable except the three spine decisions: subst
 | New hypotheses | H11 (Strands parity), H12 (Temporal operations cost), H13 (split-gateway attribution) |
 | ADR-0014 (local-first) | This document becomes the `aws` profile. A `local` profile (Docker + open source, no AWS) implements the same ports: see [`01-local-profile.md`](01-local-profile.md). ADR-0001–0003, 0005–0013 carry a local-profile scope note |
 | Merge queue (ADR-0008) | Factory serial queue behind `Lander` is the first-run default in both profiles; native GitHub queue is an adapter for orgs on Enterprise Cloud |
+| Run page (ADR-0015) | Backstage plugin reads a `/v1` run read model on the Factory API; the local Factory Console reads the same API (P10-D06) |
 | Model access in `local` | Anthropic API or Ollama, chosen by `FACTORY_MODEL_PROVIDER`; no gateway (local-only exception to P08-D02) |
 
 ## Open platform questions
@@ -114,6 +115,7 @@ component choice below stays replaceable except the three spine decisions: subst
 2. Is Buildkite's SaaS control plane acceptable for build metadata, or do we need fully self-hosted CI later? (ADR-0011)
 3. Temporal self-hosted vs. Temporal Cloud if ops load exceeds 3 FTE? (ADR-0007)
 4. Which monorepo pilots `submitqueue`, and what speculation depth? (ADR-0008)
-5. Do we fork Backstage plugins or build a Factory UI from scratch after year one?
+5. Do we fork Backstage plugins or build a Factory UI from scratch after year one? (ADR-0015 keeps the data in a
+   shell-neutral read API, so this stays a two-way door.)
 6. How much open source in production: do AgentCore Runtime, AgentCore Gateway and Bedrock stay, or do agents run on
    EKS with LiteLLM and the Anthropic API? (ADR-0014 open question 1; reopens ADR-0006, ADR-0009, ADR-0013)

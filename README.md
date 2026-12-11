@@ -1,7 +1,19 @@
 # software-factory
 
-AWS-native software factory: Uber-style verification loops (agent → PR loop → risk → policy gate → land)
-behind an AI-DLC plan contract. Blueprint and decisions: [`docs/blueprint/`](docs/blueprint/README.md).
+A software factory: AI agents make code changes, and the factory decides whether each change is safe to land.
+It follows Uber-style verification loops (agent → PR loop with Auto-Fix → risk → policy gate → land) behind an
+AI-DLC plan contract, the **Work Order**. Production targets AWS; the whole loop also runs locally on Docker with no
+AWS account ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md)).
+
+The design lives in [`docs/blueprint/`](docs/blueprint/README.md): 15 pillars, 15 ADRs and a generated decision log.
+Rules for anyone (human or agent) changing code are in [`AGENTS.md`](AGENTS.md).
+
+- [Status](#status-w0-walking-skeleton)
+- [Quick start](#quick-start)
+- [Architecture](#architecture)
+- [Where to start reading](#where-to-start-reading)
+- [Glossary](#glossary)
+- [Next slices](#next-slices)
 
 ## Status: W0 walking skeleton
 
@@ -11,13 +23,14 @@ behind an AI-DLC plan contract. Blueprint and decisions: [`docs/blueprint/`](doc
 | Playbook workflow on Temporal (kill switch, Auto-Fix, budget, green lane / human gate, land) | Built, tested (unit + real Temporal e2e) |
 | Factory API v1 (`POST /v1/workorders`, `GET /v1/workorders/{id}`, `POST …/decision`, `:validate`) | Built, tested |
 | Kill switch on OpenFeature + flagd (fail-closed) | Built, tested against real flagd |
-| Strands agent kit + dependency-upgrade agent (local HTTP + AgentCore entrypoints, container image) | Skeleton, tested without model calls; smoke-tested on Ollama |
-| Real agent runner (local): clone → Strands agent → push → PR (`factoryd -agent=http`) | Built; live run opened tmorais/factory-sandbox#1 |
-| Container CI (local): exact-SHA checkout, `verification_command` in `ci-runner`, GitHub check runs (`factoryd -ci=container`) | Built; live run: Auto-Fix round healed a failing check (tmorais/factory-sandbox#2) |
-| Real adapters: AgentCore Runtime, Buildkite, GitHub merge queue, risk service, Firehose audit, DynamoDB | **Fakes only** |
+| Strands agent kit + dependency-upgrade agent (local HTTP + AgentCore entrypoints, container image) | Built, tested without model calls; smoke-tested on Ollama |
 | Model provider config (Anthropic API / Ollama / Bedrock, fail-closed) | Built, tested |
-| Local profile, AWS optional (ADR-0014) | Proposed; plan in `docs/blueprint/platform/01-local-profile.md` |
-| IaC / AWS accounts | Not started (ADR-0013 Proposed, `aws` profile only) |
+| Real agent runner (local): clone → Strands agent → push → PR (`factoryd -agent=http`) | Built; live run opened tmorais/factory-sandbox#1 |
+| Container CI (local): exact-SHA checkout, `verification_command` in `ci-runner`, GitHub check runs (`factoryd -ci=container`) | Built; live run: an Auto-Fix round healed a failing check (tmorais/factory-sandbox#2) |
+| Factory Console (dashboard for Work Orders, workflows, agent runs) | Planned: local-profile step 14, [ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md) |
+| Merge queue, risk service, policy (Cedar), audit store, Postgres store, telemetry | **Fakes** (local-profile steps 6–11) |
+| `aws` adapters: AgentCore Runtime, Buildkite, Firehose audit, DynamoDB | Not started |
+| IaC / AWS accounts | Not started ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) Proposed, `aws` profile only) |
 
 ## Quick start
 
@@ -29,25 +42,300 @@ make doctor setup               # check the machine, one-time local setup
 make test test-e2e              # everything green before you touch anything
 make up                         # Temporal dev server (UI on :8233) + flagd
 make run                        # Factory API on :8080 + playbook worker, fakes for external systems
-# or, all in containers: make up-app   (factoryd :8080, agent :8090/ping; stop `make run` first)
+# or, all in containers: make up-app   (factoryd :8080, agent :8090/ping, ci-runner; stop `make run` first)
 make demo-create                # submit examples/workorders/dependency-upgrade.json
 make demo-get                   # Work Order + live workflow state
+make down                       # stop everything
 ```
+
+Real run against a sandbox repo (needs `FACTORY_AGENT=http`, `FACTORY_CI=container` and `GITHUB_TOKEN` in
+`deploy/local/.env`; see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
+`make up-app && make demo-sandbox && make demo-get`.
 
 Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` in
 `deploy/flags/factory-flags.flagd.json` (flagd hot-reloads), then submit a new Work Order.
 
-Human gate demo: `go run ./cmd/factoryd -fake-risk=medium`, submit a Work Order with
-`risk_ceiling: medium`, then:
+Human gate demo: `go run ./cmd/factoryd -fake-risk=medium`, submit a Work Order with `risk_ceiling: medium`, then:
 
 ```bash
 curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"thiago"}'
 ```
 
-## Next slices (W0 order)
-Local profile first (ADR-0014, [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows.
-1. Containerize `factoryd` and the agent (HTTP entrypoint); wire `deploy/local/.env` into Compose.
-2. Real `RunAgent` (clone → Strands agent → push → PR) with Anthropic API or Ollama; GitHub App for the factory.
-3. Container CI adapter + factory serial merge queue `Lander` (ADR-0008 amendment).
-4. Postgres Work Order store, hash-chained audit, in-process Cedar gate, rules-only risk scorer, OTel Collector.
-5. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC (Proposed) → `factory-control`, EKS, Aurora, Temporal; AgentCore Runtime adapter; Firehose audit; gateway spike (ADR-0009).
+## Architecture
+
+### 1. The big picture: two layers, one contract
+
+AI-DLC owns the *why and what* (intent → approved plan). The factory owns the *how* (run agents, verify, land) and
+never edits the plan. They meet only at the versioned Work Order ([ADR-0001](docs/blueprint/decisions/ADR-0001-aidlc-as-plan-contract.md)).
+Chartered work classes (dependency upgrades, CVE patches, flaky tests) can also arrive from signals without a human plan.
+
+```mermaid
+flowchart LR
+    subgraph plan["Plan layer (AI-DLC)"]
+        intent["Intent"] --> approved["Approved plan<br/>units, contracts, verification command"]
+    end
+    signals["Signals<br/>CVE feed, flaky detector"]
+    approved -- "Work Order v0" --> api
+    signals -- "Work Order v0" --> api
+    subgraph factory["Factory control plane (this repo)"]
+        api["Factory API v1"] --> wf["Playbook workflow<br/>(Temporal)"]
+        wf --> ports["Ports: agent, CI, risk,<br/>lander, audit, store, kill switch"]
+    end
+    ports --> gh["GitHub<br/>branch, PR, checks, merge"]
+    ports --> models["Models<br/>Anthropic API, Ollama, Bedrock"]
+    ports --> evidence["Evidence<br/>audit events, traces, cost"]
+```
+
+### 2. Profiles: same ports, two sets of adapters
+
+Everything external sits behind a Go interface in [`internal/playbook/activities.go`](internal/playbook/activities.go).
+The workflow never knows which adapter it talks to.
+
+```mermaid
+flowchart TB
+    wf["Playbook workflow"] --> P{"Ports"}
+    P --> Kill["Kill switch"]
+    P --> Agent["AgentRunner"]
+    P --> CI["CI"]
+    P --> Risk["RiskScorer"]
+    P --> Lander["Lander"]
+    P --> Audit["AuditSink"]
+    P --> Store["workorder.Store"]
+
+    Kill -.- k1["flagd (all profiles)"]
+    Agent -.- a1["fake | local: agenthttp → agent container | aws: AgentCore Runtime"]
+    CI -.- c1["fake | local: cicontainer → ci-runner + GitHub checks | aws: Buildkite"]
+    Risk -.- r1["fake | local: rules scorer (step 10) | aws: risk service"]
+    Lander -.- l1["fake | factory serial queue (step 6) | native GitHub queue (GHEC)"]
+    Audit -.- au1["fake (log) | local: hash-chained table (step 8) | aws: Firehose → S3 Object Lock"]
+    Store -.- s1["memory | local: Postgres (step 7) | aws: DynamoDB"]
+```
+
+| Concern | `local` (Docker, no AWS) | `aws` (production) |
+|---|---|---|
+| Orchestration | Temporal dev server | Temporal on EKS + Aurora ([ADR-0007](docs/blueprint/decisions/ADR-0007-temporal-durable-orchestration.md)) |
+| Agents | Strands in a plain Docker container | Strands on AgentCore Runtime microVMs ([ADR-0006](docs/blueprint/decisions/ADR-0006-hybrid-substrate-by-plane.md), [ADR-0010](docs/blueprint/decisions/ADR-0010-strands-agents-for-factory-mode.md)) |
+| Models | `FACTORY_MODEL_PROVIDER=anthropic` or `ollama` (default `gemma4:latest`) | AgentCore Gateway + Bedrock, LiteLLM for others ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)) |
+| CI | `ci-runner` container + GitHub check runs | Buildkite on EKS ([ADR-0011](docs/blueprint/decisions/ADR-0011-buildkite-on-eks-with-bazel.md)) |
+| Merge | Factory serial queue | Factory queue; native queue adapter on GHEC ([ADR-0008](docs/blueprint/decisions/ADR-0008-github-enterprise-and-merge-queue.md)) |
+| Dashboard | Factory Console in factoryd ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) | Backstage run-page plugin on the same read API |
+| Infra | `docker compose` | CDK ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md)) |
+
+Details: [`00-build-stack.md`](docs/blueprint/platform/00-build-stack.md) (`aws`) and
+[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md) (`local`).
+
+### 3. Local stack and trust boundaries
+
+`make up-app` starts these containers. The volumes are the trust boundaries: the agent writes `workspace`, only
+factoryd can see git metadata (`gitdata`) and the GitHub token, and the CI runner has no secrets and no network route
+out.
+
+```mermaid
+flowchart LR
+    dev(["Engineer / curl"]) -- ":8080" --> factoryd
+    subgraph host["Host"]
+        ollama["Ollama :11434"]
+        subgraph compose["docker compose (deploy/local)"]
+            temporal["temporal :7233<br/>UI :8233"]
+            flagd["flagd :8013<br/>deploy/flags"]
+            factoryd["factoryd<br/>Factory API + worker<br/>holds GITHUB_TOKEN"]
+            agent["agent-upgrader :8090<br/>Strands, holds model key"]
+            subgraph ci_net["network ci (internal: no egress)"]
+                ci["ci-runner<br/>no secrets"]
+            end
+        end
+        vws[("workspace")]
+        vci[("citree")]
+        vgit[("gitdata")]
+    end
+    factoryd --> temporal
+    factoryd --> flagd
+    factoryd -- "POST /invocations" --> agent
+    factoryd -- "POST /invocations" --> ci
+    agent -- "model calls" --> ollama
+    agent --- vws
+    factoryd --- vws
+    factoryd --- vci
+    ci --- vci
+    factoryd --- vgit
+    factoryd -- "fetch, push, PR, check runs" --> github["github.com"]
+    agent -. "if provider=anthropic" .-> anthropic["api.anthropic.com"]
+```
+
+| Container | Image | Can see | Cannot see |
+|---|---|---|---|
+| `factoryd` | `deploy/docker/factoryd.Dockerfile` (Go, Alpine + git) | GitHub token, all three volumes | Model keys |
+| `agent-upgrader` | `deploy/docker/agent.Dockerfile` target `agent` | Model provider settings, `workspace` | GitHub token, git metadata, CI tree |
+| `ci-runner` | same Dockerfile, target `ci-runner` (no strands) | `citree` only | Any secret, the internet, the agent |
+| `temporal`, `flagd` | upstream images | — | — |
+
+### 4. One Work Order, end to end
+
+The playbook is [`internal/playbook/workflow.go`](internal/playbook/workflow.go). The kill switch is checked before
+every step that changes the world, and the budget after every step that spends tokens.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Req as Requester
+    participant API as Factory API
+    participant WF as Playbook (Temporal)
+    participant KS as Kill switch (flagd)
+    participant AG as Agent runner
+    participant GH as GitHub
+    participant CI as CI
+    participant RK as Risk
+    participant LD as Lander
+
+    Req->>API: POST /v1/workorders (validate schema + charter)
+    API->>WF: start workflow (id = Work Order id)
+    API-->>Req: 202 accepted
+    WF->>KS: killed("agent")?
+    WF->>AG: RunAgent(Work Order)
+    AG->>GH: fresh tree → agent edits → commit → push factory/<id> → open PR
+    AG-->>WF: branch, head SHA, PR, cost
+    Note over WF: budget check (A0 stops here: shadow-completed)
+    loop until checks pass or max Auto-Fix attempts
+        WF->>CI: RunChecks(exact head SHA)
+        CI-->>WF: passed / failures + output tail
+        opt checks failed and autonomy ≥ A2
+            WF->>KS: killed("auto-fix")?
+            WF->>AG: AutoFix(failures, output)
+            AG->>GH: commit + push on the same branch
+        end
+    end
+    WF->>RK: ScoreRisk(head SHA)
+    alt green lane: autonomy ≥ A3 and risk low within ceiling
+        Note over WF: approver = policy
+    else otherwise
+        WF-->>Req: status awaiting-human
+        Req->>API: POST /v1/workorders/{id}/decision
+        API->>WF: signal human-decision
+    end
+    WF->>KS: killed("land")?
+    WF->>LD: Land(PR, pinned SHA)
+    WF-->>API: status landed (every step also emits an audit event)
+```
+
+### 5. Work Order status
+
+Statuses come from [`internal/workorder/workorder.go`](internal/workorder/workorder.go); transitions below are the
+ones the API and workflow actually make.
+
+```mermaid
+stateDiagram-v2
+    [*] --> accepted: POST /v1/workorders
+    accepted --> failed: workflow could not start
+    accepted --> running: workflow starts
+    running --> halted: kill switch or budget exceeded
+    running --> failed: agent, checks, risk or landing error
+    running --> shadow: autonomy A0
+    running --> awaiting: not green-lane eligible
+    awaiting --> running: approved
+    awaiting --> rejected: rejected or gate timeout (72h)
+    running --> landed: merged at pinned SHA
+    state "shadow-completed" as shadow
+    state "awaiting-human" as awaiting
+    landed --> [*]
+    failed --> [*]
+    halted --> [*]
+    rejected --> [*]
+    shadow --> [*]
+```
+
+### 6. Autonomy and the charter
+
+Each work class has a ceiling in [`internal/workorder/charter.go`](internal/workorder/charter.go) (the only place
+ceilings live; raising one needs Council approval). A Work Order's `autonomy_level` must sit at or below it.
+
+| Level | Meaning | What the playbook does |
+|---|---|---|
+| A0 Shadow | Agent works, nothing is proposed | Pushes `shadow/<id>`, no PR, stops |
+| A1 Suggest | PR opened, human reviews and lands | No Auto-Fix; human gate |
+| A2 Supervised | Self-heals CI, human approves | Auto-Fix on; human gate |
+| A3 Green lane | Lands through the policy gate | Auto-Fix on; lands without a human if risk is low |
+| A4 Lights-out | Signal to verified deploy | As A3, plus deploy (not built) |
+
+| Work class | Ceiling |
+|---|---|
+| `feature`, `refactor` | A2 (go through AI-DLC human gates, [ADR-0003](docs/blueprint/decisions/ADR-0003-policy-gates-for-lights-out.md)) |
+| `bugfix` | A3 |
+| `dependency-upgrade`, `cve-patch`, `flaky-test`, `migration` | A4 |
+
+### 7. Code map
+
+```mermaid
+flowchart LR
+    main["cmd/factoryd"] --> api["internal/api"]
+    main --> pb["internal/playbook"]
+    main --> ks["internal/killswitch"]
+    main --> ah["internal/agenthttp"]
+    main --> cc["internal/cicontainer"]
+    api --> pb
+    api --> wo["internal/workorder"]
+    pb --> wo
+    pb --> fakes["internal/playbook/fakes"]
+    ah --> forge["internal/forge"]
+    cc --> forge
+    wo -. "drift test" .- schema["contracts/workorder/v0"]
+    ah -- "HTTP /invocations" --> agents["agents/ (Python)<br/>dependency_upgrader, ci, kit"]
+    cc -- "HTTP /invocations" --> agents
+```
+
+| Path | What |
+|---|---|
+| `contracts/workorder/v0/` | Work Order JSON Schema; `TestSchemaMatchesGoTypes` fails on drift |
+| `internal/workorder/` | Go types, charter ceilings, validation, store |
+| `internal/playbook/` | Temporal workflow, activities and the `Ports` interfaces; `fakes/` for every port |
+| `internal/api/` | Factory API v1 and the Temporal runner |
+| `internal/killswitch/` | OpenFeature/flagd kill switch, fail-closed |
+| `internal/agenthttp/` | Real agent runner: clone, call agent, commit/push, find-or-open PR |
+| `internal/cicontainer/` | Container CI: exact-SHA checkout, `ci-runner`, GitHub check runs |
+| `internal/forge/` | The one git safety wrapper, GitHub client and heartbeat |
+| `agents/src/factory_agents/` | `dependency_upgrader` (Strands agent), `ci` (stdlib CI runner), `kit` (workspace sandbox, budget, models, HTTP runtime) |
+| `deploy/` | `local/` Compose stack, `docker/` images, `flags/` flagd definitions |
+| `test/e2e/` | Separate Go module: real in-process Temporal server |
+| `docs/blueprint/` | Pillars, ADRs, platform docs, roadmap |
+
+## Where to start reading
+
+1. This README, then [`AGENTS.md`](AGENTS.md): the invariants tests guard (contract first, kill switch fails closed,
+   budget after every step, workflow determinism, agents never weaken tests, AWS optional).
+2. [`docs/blueprint/00-foundations/`](docs/blueprint/00-foundations/) for the *why*, then
+   [ADR-0001](docs/blueprint/decisions/ADR-0001-aidlc-as-plan-contract.md) (the Work Order) and
+   [ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md) (profiles).
+3. Code, in this order: [`workorder.go`](internal/workorder/workorder.go) →
+   [`charter.go`](internal/workorder/charter.go) → [`activities.go`](internal/playbook/activities.go) (the ports) →
+   [`workflow.go`](internal/playbook/workflow.go) → [`api.go`](internal/api/api.go) →
+   [`cmd/factoryd/main.go`](cmd/factoryd/main.go) (wiring and flags).
+4. Run it: `make doctor setup test test-e2e`, then `make up-app demo-create demo-get`, and open the Temporal UI at
+   http://localhost:8233 to watch the workflow.
+5. Pick up the next step in [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md).
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **Work Order** | The versioned contract (`contracts/workorder/v0`) saying what to change, where, how to verify it, and the limits (autonomy, risk ceiling, forbidden paths, budget) |
+| **Playbook** | The Temporal workflow that runs one Work Order through agent → checks → risk → gate → land |
+| **Port / adapter** | A Go interface the playbook calls (port) and its implementation: fake, local or aws (adapter) |
+| **Profile** | `local` (Docker, open source, no AWS) or `aws` (production); same ports, different adapters |
+| **Autonomy A0–A4** | How far a Work Order may go without a human (P15 charter) |
+| **Charter ceiling** | The highest autonomy a work class may ever get, in `charter.go` |
+| **Green lane** | Landing without a human: autonomy ≥ A3 and assessed risk `low` within the ceiling |
+| **Auto-Fix** | The agent's retry on its own branch when checks fail, given the failing output |
+| **Kill switch** | flagd flags checked before every world-changing step; unreachable flagd counts as "killed" |
+| **Verification command** | The command in the Work Order that defines "done"; agents and CI run it, nobody may change it |
+| **Factory Console** | The planned local dashboard over the run read model ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) |
+
+## Next slices
+
+Local profile first ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md),
+[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows. Steps 1–3 and 5 are done.
+1. Step 6: factory serial merge queue `Lander` (lands the sandbox PR for real).
+2. Step 4: GitHub App for the factory instead of a personal token.
+3. Steps 7–11: Postgres store, hash-chained audit, in-process Cedar gate, rules-only risk scorer, OTel Collector + Jaeger.
+4. Step 14: Factory Console v0 on today's data, v1 once steps 6, 7, 8 and 11 land ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)).
+5. Steps 12–13: egress allow-list and container hardening; the no-AWS CI job.
+6. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,
+   Temporal; AgentCore Runtime adapter; Firehose audit; gateway spike ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)).

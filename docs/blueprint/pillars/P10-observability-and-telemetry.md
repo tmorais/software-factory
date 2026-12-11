@@ -6,8 +6,8 @@
 | Responsible | SRE, Factory Platform, Observability Platform |
 | Consulted | FinOps, Security Engineering |
 | Status | Proposed |
-| Version | 0.2 |
-| Last reviewed | 2026-12-10 |
+| Version | 0.3 |
+| Last reviewed | 2026-12-11 |
 | Next review | 2027-03-10 |
 | Related | P09, P11, P12, P13 |
 
@@ -38,6 +38,7 @@ factory SLOs; and how production signals flow back into Work Orders.
 | P10-D03 | Factory SLOs: availability of loops, verdict latency, queue waits; error budgets gate factory releases | Proposed | Two-way | Medium | — |
 | P10-D04 | Signal-to-Work-Order routing for chartered signals (CVE feed, flaky detector, SLO burn with known runbook) | Proposed | Two-way | Medium | False Work Orders > 10% |
 | P10-D05 | Costly-run detector with automated fix suggestions (context size, loops, retries) | Experimental | Two-way | Low | No cost reduction after 1 quarter |
+| P10-D06 | One read-only run read model on the Factory API feeds every run page and dashboard: a Factory Console in factoryd for the local profile, the Backstage plugin for aws (ADR-0015) | Proposed | Two-way | Medium | A second tool is needed to explain a Work Order in more than 20% of debugging sessions |
 
 ### P10-D03 — Factory SLOs (initial)
 
@@ -51,9 +52,11 @@ factory SLOs; and how production signals flow back into Work Orders.
 
 ## 5. Reference implementation on AWS
 - Harness hooks and services emit OTel → ADOT collector → CloudWatch / AgentCore Observability; X-Ray for service traces.
-- Run page: Backstage plugin reads traces (CloudWatch / AgentCore Observability), Temporal workflow history, audit (Athena) and cost (fleet cost + CUR + LiteLLM spend logs).
+- Run page: Backstage plugin reads the Factory API run read model (ADR-0015, P10-D06), which aggregates traces (CloudWatch / AgentCore Observability), Temporal workflow history, audit (Athena) and cost (fleet cost + CUR + LiteLLM spend logs).
 - Metrics: Amazon Managed Service for Prometheus + Amazon Managed Grafana for factory SLOs and Argo Rollouts analysis.
 - Signals: EventBridge rules from Inspector/ECR findings (CVE), CI flaky detector, CloudWatch SLO alarms → Work Order API.
+- Local profile: the same read model rendered by the Factory Console in factoryd (`/console`), linking to Temporal UI,
+  Jaeger and an optional Grafana; Prometheus `/metrics` on factoryd (ADR-0015, `platform/01-local-profile.md` step 14).
 - Incidents: AWS DevOps Agent for investigation; on-call playbook links the run page of the last changes on affected services.
 
 ## 6. Fitness functions
@@ -68,7 +71,8 @@ factory SLOs; and how production signals flow back into Work Orders.
 ## 7. Open questions
 1. Prompt and completion retention: full, sampled, or redacted only?
 2. Do tenants see other tenants' run pages (learning) or only their own (privacy)?
-3. Build vs. buy for run page (vendor LLM observability vs. in-house)?
+3. Build vs. buy for run page (vendor LLM observability vs. in-house)? ADR-0015 proposes in-house read model + thin
+   shells and keeps vendor LLM observability as a revisit option.
 
 ## 8. Sequencing and ownership
 
@@ -85,3 +89,4 @@ factory SLOs; and how production signals flow back into Work Orders.
 |---|---|---|---|
 | 0.1 | 2026-12-10 | Initial baseline | D01–D05 |
 | 0.2 | 2026-12-10 | Platform build stack integrated (ADR-0006 to ADR-0012) | Backstage run page; Managed Prometheus/Grafana |
+| 0.3 | 2026-12-11 | Run read model and local Factory Console (ADR-0015) | D06 |
