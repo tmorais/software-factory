@@ -19,7 +19,7 @@ host (macOS / Linux)
     ├── otel-collector → jaeger                          :4317  UI :16686
     ├── factoryd (Factory API + playbook worker)         :8080
     ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
-    └── ci-runner (runs verification_command in a container)
+    └── ci-runner (verification_command, no secrets)     internal `ci` network only, citree volume
 external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthropic)
 ```
 
@@ -43,7 +43,7 @@ In order. Each step should be demoable on its own.
 | 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
 | 3 | ✅ (code; live run pending a sandbox token) `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
 | 4 | ◐ GitHub App for the factory (or fine-grained token for the first run); secrets in `.env`. Token path built (`GITHUB_TOKEN`, factoryd only); App not yet | Identity | One App, not per agent, in `local` | S |
-| 5 | CI adapter: run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
+| 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
 | 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
 | 7 | Postgres Work Order store | Store | Same `workorder.Store` interface | S |
 | 8 | Audit sink: append-only, hash-chained table (or JSONL file) | Audit | Same audit event schema as `aws` | S |
@@ -71,10 +71,32 @@ In order. Each step should be demoable on its own.
   fsmonitor are disabled; the token goes per command as an HTTP header, never into a URL or git config.
 - The agent container gets an explicit env allowlist (no `GITHUB_TOKEN`); factoryd gets no model keys.
 - CI, risk and merge are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
-- Known gaps: verification commands that call git find no repo (step 5); the diff is not checked against
+- Known gaps: verification commands that call git find no repo (neither the agent's tree nor the CI tree has `.git`); the diff is not checked against
   `forbidden_paths` before push (Cedar gate, step 9); tokens spent in a failed attempt are not charged to the budget; factoryd pushes every file the agent leaves, so a
   verify step that dumps the environment (holding `ANTHROPIC_API_KEY` with provider=anthropic) would be committed. Keep
   sandbox verification commands trivial until a pre-push file/secret check lands with the step-9 gate.
+
+## How step 5 works
+- `factoryd -ci=container` (`FACTORY_CI=container`, requires `-agent=http`) swaps the fake CI for `internal/cicontainer`.
+- Per check: fetch exactly the head SHA into a fresh tree on the `citree` volume (not the agent's workspace), then the
+  `ci-runner` container runs the Work Order's `verification_command` there with `Workspace.verify`, the same code as the
+  agent's tool (shlex, no shell). A failing command is a result (`passed=false`, output tail in `ChecksResult.Details`,
+  which Auto-Fix passes to the agent); a timeout is a failure; a binary missing from the image is a non-retryable error.
+- If the repo has active GitHub Actions workflows, the SHA must also pass its check runs (success/neutral/skipped).
+  Fail closed: if no run appears within the grace period (default 2 min), the check errors (`ChecksNotTriggered`)
+  instead of passing an unverified SHA. Repos whose workflows skip pushes via path filters need an opt-out (not built).
+  If local verify already failed, GitHub is read once, not waited on. Repos with no active workflows skip this.
+- Verify runs in its own process group; everything it started is killed when it returns or times out, and
+  `init: true` reaps orphans in the long-lived containers.
+- `ci-runner` has no secrets, no strands or model SDKs, and sits on an `internal: true` network reachable only from
+  factoryd: no egress, no route to the agent.
+- Live run (2026-12-11, tmorais/factory-sandbox#2, gemma4): first commit dropped the trailing newline → local
+  `make verify` failed and the sandbox's Actions `verify` run failed on the same SHA → Auto-Fix with the output tail →
+  second commit passed both → green lane. Fetch-by-SHA from github.com and check-run polling worked with a classic
+  `repo`-scope token.
+- Gaps: verify commands that download dependencies fail until the step-12 egress allow-list; commit statuses
+  (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
+  the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
 
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.

@@ -261,7 +261,3 @@ func TestFailureClassification(t *testing.T) {
 		})
 	}
 }
-
-func TestGitErrorsRedactToken(t *testing.T) {
-	require.Equal(t, "fatal: *** bad", redact("fatal: test-token-123 bad", "test-token-123"))
-}

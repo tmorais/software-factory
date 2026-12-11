@@ -44,5 +44,11 @@ jobs:
         run: |
           out=$(docker run --rm software-factory/agent-upgrader:local 2>&1) && { echo "agent started without FACTORY_MODEL_PROVIDER"; exit 1; }
           echo "$out" | grep -q "FACTORY_MODEL_PROVIDER is not set" || { echo "agent failed for the wrong reason:"; echo "$out"; exit 1; }
+      - name: ci-runner image has no strands/model SDKs, runs non-root, and verifies
+        run: |
+          docker run --rm --entrypoint python software-factory/ci-runner:local -c \
+            "import importlib.util as u, os, sys; sys.exit(1 if any(u.find_spec(m) for m in ('strands','anthropic','ollama','boto3')) or os.getuid()==0 else 0)"
+          docker run --rm --entrypoint python -e FACTORY_CI_BASE=/tmp software-factory/ci-runner:local -c \
+            "import os; os.makedirs('/tmp/w'); from factory_agents.ci.handler import handle; r=handle({'verification_command':'true','dir':'/tmp/w'}); assert r['passed'], r"
       - name: factoryd image runs as non-root and has git
         run: docker run --rm --entrypoint sh software-factory/factoryd:local -c 'test "$(id -u)" != 0 && git --version'

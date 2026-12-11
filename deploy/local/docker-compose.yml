@@ -37,11 +37,15 @@ services:
       FACTORY_AGENT: ${FACTORY_AGENT:-fake}     # http = real agent + GitHub (local-profile step 3)
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}           # from deploy/local/.env via interpolation; factoryd only
       GITHUB_API: ${GITHUB_API:-https://api.github.com}
+      FACTORY_CI: ${FACTORY_CI:-fake}           # container = ci-runner + GitHub check runs (step 5)
+      CI_URL: http://ci-runner:8080
     ports:
       - "8080:8080"
+    networks: [default, ci]
     volumes:
       - workspace:/workspace
-      - gitdata:/var/lib/factory/git            # git metadata: never mounted into the agent (P08)
+      - citree:/ci                              # CI checkouts: factoryd + ci-runner only
+      - gitdata:/var/lib/factory/git            # git metadata: never mounted into the agent or ci-runner (P08)
     tmpfs:
       - /tmp
     depends_on:
@@ -59,7 +63,9 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/agent.Dockerfile
+      target: agent
     image: software-factory/agent-upgrader:local
+    init: true                                  # reap orphans of verify commands
     # Explicit allowlist instead of env_file: the agent must never see GITHUB_TOKEN (ADR-0014, P08).
     environment:
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}   # empty -> agent refuses to start (fail closed)
@@ -80,6 +86,34 @@ services:
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
 
+  ci-runner:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/agent.Dockerfile
+      target: ci-runner
+    image: software-factory/ci-runner:local
+    init: true                                  # reap orphans of verify commands
+    # Runs repo-controlled commands: no secrets, no egress, no access to the agent (ADR-0014 step 5).
+    environment:
+      HOME: /tmp
+    networks: [ci]                              # internal network: reachable from factoryd only
+    volumes:
+      - citree:/ci
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 2g
+
+networks:
+  ci:
+    internal: true                              # no route out: verify commands cannot download or exfiltrate
+
 volumes:
   workspace:
+  citree:
   gitdata:

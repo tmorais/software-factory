@@ -25,9 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"go.temporal.io/sdk/activity"
-	"go.temporal.io/sdk/temporal"
-
+	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -92,7 +90,7 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	if req.Shadow { // A0: push to shadow branch, never open a PR
 		return res, nil
 	}
-	res.PRNumber, err = r.gh().ensurePR(ctx, wo.Target.Repo, branch, wo.Target.BaseBranch,
+	res.PRNumber, err = r.gh().EnsurePR(ctx, wo.Target.Repo, branch, wo.Target.BaseBranch,
 		fmt.Sprintf("[factory] %s: %s", wo.WorkClass, firstLine(task)), prBody(wo, ar))
 	return res, err
 }
@@ -106,6 +104,9 @@ func (r *Runner) AutoFix(ctx context.Context, req playbook.AutoFixRequest) (play
 	}
 	fixTask := fmt.Sprintf("The checks failed on your change (auto-fix attempt %d). Failing checks: %s.\n"+
 		"Fix the cause without weakening tests. Original task: %s", req.Attempt, strings.Join(req.Checks.Failures, ", "), task)
+	if d := strings.TrimSpace(req.Checks.Details); d != "" {
+		fixTask += "\n\nCheck output (tail):\n" + truncate(d, 4000)
+	}
 	stop := r.beat(ctx)
 	defer stop()
 
@@ -136,38 +137,35 @@ func TaskFor(wo workorder.WorkOrder) (string, error) {
 		}
 	}
 	if len(units) == 0 {
-		return "", nonRetryable("EmptyPlan", fmt.Errorf("work order %s has no plan.units: nothing to tell the agent", wo.ID))
+		return "", forge.NonRetryable("EmptyPlan", fmt.Errorf("work order %s has no plan.units: nothing to tell the agent", wo.ID))
 	}
 	return strings.Join(units, "\n"), nil
 }
 
 // prepare gives a fresh work tree for this attempt: fetch `from` and check it out as `branch`.
-func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, branch string) (git, string, error) {
+func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, branch string) (forge.Git, string, error) {
 	if !safeID.MatchString(wo.ID) {
-		return git{}, "", nonRetryable("BadWorkOrderID", fmt.Errorf("work order id %q is not path-safe", wo.ID))
+		return forge.Git{}, "", forge.NonRetryable("BadWorkOrderID", fmt.Errorf("work order id %q is not path-safe", wo.ID))
 	}
 	tree := filepath.Join(r.WorkspaceRoot, wo.ID)
 	gitDir := filepath.Join(r.GitRoot, wo.ID+".git")
 	for _, d := range []string{tree, gitDir} {
 		if err := os.RemoveAll(d); err != nil {
-			return git{}, "", fmt.Errorf("reset %s: %w", d, err)
+			return forge.Git{}, "", fmt.Errorf("reset %s: %w", d, err)
 		}
 		if err := os.MkdirAll(d, 0o755); err != nil {
-			return git{}, "", fmt.Errorf("mkdir %s: %w", d, err)
+			return forge.Git{}, "", fmt.Errorf("mkdir %s: %w", d, err)
 		}
 	}
-	g := git{gitDir: gitDir, workTree: tree, token: r.Token, remote: r.remote(wo.Target.Repo)}
-	if _, err := (git{gitDir: gitDir}).run(ctx, "init", "--quiet", "--bare"); err != nil {
-		return git{}, "", err
+	g := forge.Git{GitDir: gitDir, WorkTree: tree, Token: r.Token, Remote: r.remote(wo.Target.Repo)}
+	if err := g.Init(ctx); err != nil {
+		return forge.Git{}, "", err
 	}
-	if _, err := (git{gitDir: gitDir}).run(ctx, "config", "core.bare", "false"); err != nil {
-		return git{}, "", err
+	if _, err := g.Run(ctx, "fetch", "--quiet", "--depth=50", g.Remote, "+refs/heads/"+from+":refs/remotes/origin/"+from); err != nil {
+		return forge.Git{}, "", err
 	}
-	if _, err := g.run(ctx, "fetch", "--quiet", "--depth=50", g.remote, "+refs/heads/"+from+":refs/remotes/origin/"+from); err != nil {
-		return git{}, "", err
-	}
-	if _, err := g.run(ctx, "checkout", "--quiet", "-B", branch, "refs/remotes/origin/"+from); err != nil {
-		return git{}, "", err
+	if _, err := g.Run(ctx, "checkout", "--quiet", "-B", branch, "refs/remotes/origin/"+from); err != nil {
+		return forge.Git{}, "", err
 	}
 	return g, tree, nil
 }
@@ -194,10 +192,10 @@ func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree 
 	case resp.StatusCode >= 500:
 		return ar, fmt.Errorf("agent %d: %s %s", resp.StatusCode, ar.Error, ar.Details) // retryable
 	case resp.StatusCode >= 400:
-		return ar, nonRetryable("AgentRejected", fmt.Errorf("agent %d: %s %s", resp.StatusCode, ar.Error, ar.Details))
+		return ar, forge.NonRetryable("AgentRejected", fmt.Errorf("agent %d: %s %s", resp.StatusCode, ar.Error, ar.Details))
 	}
 	if ar.Status != "completed" {
-		return ar, nonRetryable("AgentNotCompleted", fmt.Errorf("agent status %q: nothing pushed", ar.Status))
+		return ar, forge.NonRetryable("AgentNotCompleted", fmt.Errorf("agent status %q: nothing pushed", ar.Status))
 	}
 	r.log().InfoContext(ctx, "agent completed", "work_order", wo.ID, "model", ar.Model, "cost_usd", ar.CostUSD)
 	return ar, nil
@@ -205,25 +203,25 @@ func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree 
 
 // commitAndPush stages everything, refuses an empty change, commits and force-pushes the
 // fixed branch (each attempt rebuilds the branch, so force is what makes retries idempotent).
-func (r *Runner) commitAndPush(ctx context.Context, g git, branch, msg string, ar agentResponse) (string, error) {
-	if _, err := g.run(ctx, "add", "--all"); err != nil {
+func (r *Runner) commitAndPush(ctx context.Context, g forge.Git, branch, msg string, ar agentResponse) (string, error) {
+	if _, err := g.Run(ctx, "add", "--all"); err != nil {
 		return "", err
 	}
-	st, err := g.run(ctx, "status", "--porcelain")
+	st, err := g.Run(ctx, "status", "--porcelain")
 	if err != nil {
 		return "", err
 	}
 	if st == "" {
-		return "", nonRetryable("NoChanges", errors.New("agent completed but changed no files"))
+		return "", forge.NonRetryable("NoChanges", errors.New("agent completed but changed no files"))
 	}
-	if _, err := g.run(ctx, "commit", "--quiet", "--no-verify", "-m", msg, "-m", truncate(ar.Summary, 4000)); err != nil {
+	if _, err := g.Run(ctx, "commit", "--quiet", "--no-verify", "-m", msg, "-m", truncate(ar.Summary, 4000)); err != nil {
 		return "", err
 	}
-	sha, err := g.run(ctx, "rev-parse", "HEAD")
+	sha, err := g.Run(ctx, "rev-parse", "HEAD")
 	if err != nil {
 		return "", err
 	}
-	if _, err := g.run(ctx, "push", "--quiet", "--force", g.remote, "HEAD:refs/heads/"+branch); err != nil {
+	if _, err := g.Run(ctx, "push", "--quiet", "--force", g.Remote, "HEAD:refs/heads/"+branch); err != nil {
 		return "", err
 	}
 	return sha, nil
@@ -236,12 +234,12 @@ func (r *Runner) remote(repo string) string {
 	return "https://github.com/" + repo + ".git"
 }
 
-func (r *Runner) gh() github {
+func (r *Runner) gh() forge.GitHub {
 	api := r.GitHubAPI
 	if api == "" {
 		api = "https://api.github.com"
 	}
-	return github{base: api, token: r.Token, http: r.httpClient()}
+	return forge.GitHub{Base: api, Token: r.Token, HTTP: r.httpClient()}
 }
 
 func (r *Runner) httpClient() *http.Client {
@@ -258,37 +256,8 @@ func (r *Runner) log() *slog.Logger {
 	return slog.Default()
 }
 
-// beat heartbeats until stopped; RunAgent/AutoFix have a 2-minute HeartbeatTimeout.
 func (r *Runner) beat(ctx context.Context) func() {
-	hb := r.Heartbeat
-	if hb == nil {
-		hb = func(ctx context.Context) { activity.RecordHeartbeat(ctx) }
-	}
-	every := r.HeartbeatEvery
-	if every == 0 {
-		every = 20 * time.Second
-	}
-	hb(ctx)
-	done := make(chan struct{})
-	go func() {
-		t := time.NewTicker(every)
-		defer t.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				hb(ctx)
-			}
-		}
-	}()
-	return func() { close(done) }
-}
-
-func nonRetryable(typ string, err error) error {
-	return temporal.NewNonRetryableApplicationError(err.Error(), typ, err)
+	return forge.Beat(ctx, r.Heartbeat, r.HeartbeatEvery)
 }
 
 func firstLine(s string) string {

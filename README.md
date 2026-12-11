@@ -12,7 +12,8 @@ behind an AI-DLC plan contract. Blueprint and decisions: [`docs/blueprint/`](doc
 | Factory API v1 (`POST /v1/workorders`, `GET /v1/workorders/{id}`, `POST …/decision`, `:validate`) | Built, tested |
 | Kill switch on OpenFeature + flagd (fail-closed) | Built, tested against real flagd |
 | Strands agent kit + dependency-upgrade agent (local HTTP + AgentCore entrypoints, container image) | Skeleton, tested without model calls; smoke-tested on Ollama |
-| Real agent runner (local): clone → Strands agent → push → PR (`factoryd -agent=http`) | Built, tested offline; live run needs a sandbox token |
+| Real agent runner (local): clone → Strands agent → push → PR (`factoryd -agent=http`) | Built; live run opened tmorais/factory-sandbox#1 |
+| Container CI (local): exact-SHA checkout, `verification_command` in `ci-runner`, GitHub check runs (`factoryd -ci=container`) | Built; live run: Auto-Fix round healed a failing check (tmorais/factory-sandbox#2) |
 | Real adapters: AgentCore Runtime, Buildkite, GitHub merge queue, risk service, Firehose audit, DynamoDB | **Fakes only** |
 | Model provider config (Anthropic API / Ollama / Bedrock, fail-closed) | Built, tested |
 | Local profile, AWS optional (ADR-0014) | Proposed; plan in `docs/blueprint/platform/01-local-profile.md` |

@@ -4,8 +4,11 @@ policy at the landing gate re-checks the final diff."""
 from __future__ import annotations
 
 import fnmatch
+import os
 import shlex
+import signal
 import subprocess
+import tempfile
 from pathlib import Path, PurePosixPath
 
 
@@ -43,9 +46,38 @@ class Workspace:
 
     def verify(self, timeout_s: int = 1800) -> tuple[bool, str]:
         """Run the Work Order's receipt-bound verification command; the agent cannot change it."""
-        proc = subprocess.run(
-            shlex.split(self.verification_command), cwd=self.root,
-            capture_output=True, text=True, timeout=timeout_s,
-        )
-        tail = (proc.stdout + proc.stderr)[-4000:]
-        return proc.returncode == 0, tail
+        ok, tail, _ = self.verify_detailed(timeout_s)
+        return ok, tail
+
+    def verify_detailed(self, timeout_s: int = 1800) -> tuple[bool, str, int]:
+        """Like verify, plus the exit code. Shared by the agent tool and the CI runner (ADR-0014 step 5)."""
+        # Own process group: on any exit (pass, fail, timeout) kill everything the command started,
+        # so backgrounded servers or grandchildren cannot outlive it and touch later checkouts.
+        # Output goes to a temp file, not a pipe: a backgrounded child holding the pipe open would
+        # otherwise block us until it exits.
+        with tempfile.TemporaryFile(mode="w+", errors="replace") as buf:
+            proc = subprocess.Popen(
+                shlex.split(self.verification_command), cwd=self.root,
+                stdout=buf, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+            )
+            try:
+                proc.wait(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                _kill_group(proc.pid)
+                proc.wait()
+                raise subprocess.TimeoutExpired(proc.args, timeout_s, output=_tail(buf)) from None
+            finally:
+                _kill_group(proc.pid)
+            return proc.returncode == 0, _tail(buf), proc.returncode
+
+
+def _tail(buf, n: int = 4000) -> str:
+    buf.seek(0)
+    return buf.read()[-n:]
+
+
+def _kill_group(pgid: int) -> None:
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass

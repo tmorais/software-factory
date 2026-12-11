@@ -54,7 +54,8 @@ type AgentResult struct {
 type ChecksResult struct {
 	HeadSHA  string   `json:"head_sha"`
 	Passed   bool     `json:"passed"`
-	Failures []string `json:"failures,omitempty"`
+	Failures []string `json:"failures,omitempty"` // check names only (kept small for audit attrs)
+	Details  string   `json:"details,omitempty"`  // output tail for Auto-Fix (<= ~4 KB)
 }
 
 // AutoFixRequest asks the fixer agent to heal failing checks.

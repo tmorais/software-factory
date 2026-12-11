@@ -40,7 +40,7 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 | Agent runner | Strands agent on AgentCore Runtime (ADR-0006, ADR-0010) | Strands agent in a plain Docker container, HTTP entrypoint, workspace volume | Built: `factoryd -agent=http` → `internal/agenthttp` (clone, agent, push, PR); fake stays default |
 | Model access | AgentCore Gateway + Bedrock, LiteLLM for other providers (ADR-0009) | `FACTORY_MODEL_PROVIDER=anthropic` (API key) or `ollama` (host Ollama) | Config exists |
 | Tools / MCP | AgentCore Gateway | In-process Strands tools; MCP servers in Compose when needed | In-process tools exist |
-| CI checks | Buildkite on EKS (ADR-0011) | Runs `verification_command` in a container against the agent's commit; GitHub Actions status read when present | Fake |
+| CI checks | Buildkite on EKS (ADR-0011) | Runs `verification_command` in a container against the agent's commit; GitHub Actions status read when present | Built: `factoryd -ci=container` → `internal/cicontainer` + `ci-runner`; fake stays default |
 | Risk score | In-house risk service (P07) | Same service in Compose; rules-only v0 | Fake |
 | Lander / merge queue | Factory serial queue; native GitHub queue adapter where the org is on Enterprise Cloud (ADR-0008) | Factory serial queue against github.com: update branch → wait for required checks → merge | Fake |
 | Audit sink | Firehose → S3 Object Lock (P09) | Append-only JSONL file or Postgres table, hash-chained | Fake (logs) |

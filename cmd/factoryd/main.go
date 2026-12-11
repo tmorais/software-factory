@@ -23,6 +23,7 @@ import (
 
 	"github.com/tmorais/software-factory/internal/agenthttp"
 	"github.com/tmorais/software-factory/internal/api"
+	"github.com/tmorais/software-factory/internal/cicontainer"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
@@ -44,6 +45,9 @@ func main() {
 		githubAPI    = flag.String("github-api", envOr("GITHUB_API", "https://api.github.com"), "GitHub REST API base for -agent=http")
 		wsRoot       = flag.String("workspace-root", envOr("WORKSPACE_ROOT", "/workspace"), "work trees shared with the agent (-agent=http)")
 		gitRoot      = flag.String("git-root", envOr("GIT_ROOT", "/var/lib/factory/git"), "git metadata, never shared with the agent (-agent=http)")
+		ciMode       = flag.String("ci", envOr("FACTORY_CI", "fake"), "CI: fake | container (verification_command in ci-runner + GitHub check runs, ADR-0014 step 5)")
+		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for -ci=container")
+		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (-ci=container)")
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high")
 	)
 	flag.Parse()
@@ -77,6 +81,10 @@ func main() {
 	if *agentMode == "http" && !flagSet("fake-ci-fail-first") {
 		*ciFailFirst = 0 // a made-up CI failure would send the real agent on a pointless auto-fix
 	}
+	ci, err := buildCI(log, *ciMode, *agentMode, *ciURL, *githubAPI, *ciRoot, *gitRoot, *ciFailFirst)
+	if err != nil {
+		fatal(log, "ci", err)
+	}
 
 	if *runWorker {
 		w := worker.New(tc, playbook.TaskQueue, worker.Options{})
@@ -84,7 +92,7 @@ func main() {
 		w.RegisterActivity(&playbook.Activities{P: playbook.Ports{
 			Kill:   killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()),
 			Agent:  agent,
-			CI:     &fakes.CI{FailFirst: *ciFailFirst},
+			CI:     ci,
 			Risk:   fakes.Risk{Level: workorder.RiskLevel(*fakeRisk)},
 			Lander: fakes.Lander{},
 			Audit:  &fakes.Audit{Log: log},
@@ -132,7 +140,7 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (pla
 		if url == "" || token == "" {
 			return nil, errors.New("-agent=http needs AGENT_URL and GITHUB_TOKEN")
 		}
-		log.Warn("real agent enabled; CI, risk and merge are still fakes: the PR stays open even when the workflow reports landed",
+		log.Warn("real agent enabled; risk and merge are still fakes (and CI unless -ci=container): the PR stays open even when the workflow reports landed",
 			"agent_url", url, "github_api", ghAPI)
 		return &agenthttp.Runner{
 			AgentURL: url, Token: token, GitHubAPI: ghAPI,
@@ -140,6 +148,26 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (pla
 		}, nil
 	default:
 		return nil, errors.New("-agent must be fake or http, got " + mode)
+	}
+}
+
+// buildCI picks the CI port. container needs real commits, so it requires -agent=http.
+func buildCI(log *slog.Logger, mode, agentMode, url, ghAPI, ciRoot, gitRoot string, failFirst int) (playbook.CI, error) {
+	switch mode {
+	case "fake":
+		return &fakes.CI{FailFirst: failFirst}, nil
+	case "container":
+		token := os.Getenv("GITHUB_TOKEN")
+		if agentMode != "http" {
+			return nil, errors.New("-ci=container needs -agent=http: fake agent SHAs are not real commits")
+		}
+		if url == "" || token == "" {
+			return nil, errors.New("-ci=container needs CI_URL and GITHUB_TOKEN")
+		}
+		log.Info("container CI enabled", "ci_url", url)
+		return &cicontainer.CI{RunnerURL: url, Token: token, GitHubAPI: ghAPI, CIRoot: ciRoot, GitRoot: gitRoot, Log: log}, nil
+	default:
+		return nil, errors.New("-ci must be fake or container, got " + mode)
 	}
 }
 
