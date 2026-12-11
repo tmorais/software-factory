@@ -1,14 +1,19 @@
 [project]
 name = "factory-agents"
 version = "0.1.0"
-description = "Factory-mode agents on Strands Agents, deployed to AgentCore Runtime (ADR-0010)"
+description = "Factory-mode agents on Strands Agents (ADR-0010); local-first, AWS optional (ADR-0014)"
 requires-python = ">=3.12"
 dependencies = [
   "strands-agents>=1.69",
-  "bedrock-agentcore>=1.30",
 ]
 
 [project.optional-dependencies]
+# Model providers, chosen at runtime by FACTORY_MODEL_PROVIDER (kit/models.py).
+anthropic = ["strands-agents[anthropic]>=1.69"]
+ollama = ["strands-agents[ollama]>=1.69"]
+local = ["factory-agents[anthropic,ollama]"]
+# AWS profile: Bedrock models and the AgentCore Runtime entrypoint.
+aws = ["bedrock-agentcore>=1.30"]
 dev = ["pytest>=8"]
 
 [build-system]
