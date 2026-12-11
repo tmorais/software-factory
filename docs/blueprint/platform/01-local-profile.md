@@ -1,0 +1,68 @@
+# Local Profile — the full factory loop on Docker, AWS optional
+
+**Version:** 0.1 · **Owner:** Director Factory Platform · **Status:** Proposed
+**Related:** ADR-0014 (decision), `00-build-stack.md` (`aws` profile)
+
+## Goal
+Run one real Work Order end to end on a laptop: a Strands agent edits a real GitHub repo, checks run, the risk
+gate and policy decide, and the factory queue merges. No AWS account, no AWS credentials.
+
+## Target topology
+
+```
+host (macOS / Linux)
+├── ollama (native, optional: Metal/CUDA GPU)            :11434
+└── docker compose (deploy/local)
+    ├── temporal (dev server, Postgres later)            :7233  UI :8233
+    ├── flagd    (deploy/flags/*.json, hot reload)       :8013
+    ├── postgres (Work Order store, audit, Temporal)     :5432
+    ├── otel-collector → jaeger                          :4317  UI :16686
+    ├── factoryd (Factory API + playbook worker)         :8080
+    ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
+    └── ci-runner (runs verification_command in a container)
+external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthropic)
+```
+
+## What exists today
+| Piece | State |
+|---|---|
+| Temporal dev server + flagd in Compose | Works (`make up`) |
+| Factory API + playbook worker | Works with fakes (`make run`), but runs on the host and needs Go installed |
+| Kill switch (fail-closed) | Works against local flagd |
+| Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
+| `deploy/local/.env.example` | Written, not wired yet |
+| Everything else | Fakes in `internal/playbook/fakes` |
+
+## Work to reach a first real local run
+In order. Each step should be demoable on its own.
+
+| # | Item | Port | Notes | Size |
+|---|---|---|---|---|
+| 1 | Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
+| 2 | HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
+| 3 | `RunAgent` HTTP adapter in Go: clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
+| 4 | GitHub App for the factory (or fine-grained token for the first run); secrets in `.env` | Identity | One App, not per agent, in `local` | S |
+| 5 | CI adapter: run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
+| 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
+| 7 | Postgres Work Order store | Store | Same `workorder.Store` interface | S |
+| 8 | Audit sink: append-only, hash-chained table (or JSONL file) | Audit | Same audit event schema as `aws` | S |
+| 9 | Cedar evaluator in-process (Cedar Go library) for the policy gate | Policy | Same policy files as `aws` | M |
+| 10 | Rules-only risk scorer (diff size, paths, test deltas) | Risk | Replaces `-fake-risk` | S |
+| 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
+| 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
+| 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
+
+## Prerequisites on the machine
+- Docker (Docker Desktop, OrbStack or Colima).
+- For `FACTORY_MODEL_PROVIDER=ollama`: Ollama installed natively (GPU access is poor from inside Docker on macOS)
+  and the model pulled, e.g. `ollama pull qwen3-coder:30b` (~20 GB+ RAM; pick a smaller model on smaller machines).
+- For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
+- A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
+- Until item 1 lands: Go 1.26+ on the host for `make run`; Python 3.12+ for agent tests.
+
+## Known gaps vs. `aws`
+- **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.
+- **Gateway:** no central model/tool gateway; the agent holds the API key and enforces its own budget.
+- **Merge queue:** serial, no speculative batching. Fine for one developer's repos, not for monorepo load.
+- **Evidence:** audit is tamper-evident (hash chain), not tamper-proof (no Object Lock).
+- **Offline:** github.com and the Anthropic API need internet. Fully offline = Ollama + fake Lander/CI.

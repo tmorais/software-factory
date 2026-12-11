@@ -16,6 +16,9 @@
 - The harness market changes quarterly. Locking to one harness is a bet on a vendor's roadmap.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** in `local`, Tools are in-process Strands tools or MCP servers in Compose (no AgentCore Gateway), Telemetry goes to an OpenTelemetry Collector instead of CloudWatch, and Skills load from repo folders without Agent Registry. The contracts themselves are unchanged.
+
 > **Scope narrowed by ADR-0010 (2026-12-10):** harness neutrality applies to interactive mode. Factory-mode agents are built on Strands Agents and must honor the same six contracts.
 
 We will standardize six **contracts** and certify harnesses against them. Interactive mode: any certified harness.
@@ -46,3 +49,6 @@ Factory mode: a certified harness packaged as a hermetic runtime image, selected
 ## Fitness function
 - Harness-specific defects < 25% of factory defects (H9).
 - New harness certified in ≤ 6 weeks.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

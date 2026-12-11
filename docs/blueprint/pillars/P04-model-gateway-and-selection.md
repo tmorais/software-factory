@@ -36,7 +36,7 @@ and how tiers and defaults are set.
 
 | ID | Decision | Status | Door | Confidence | Revisit when |
 |---|---|---|---|---|---|
-| P04-D01 | One model entry point: AgentCore Gateway for Bedrock and tools; LiteLLM behind it only for non-Bedrock providers (ADR-0009) | Proposed | One-way | High | Non-Bedrock traffic < 5% for 2 quarters (retire LiteLLM) |
+| P04-D01 | One model entry point: AgentCore Gateway for Bedrock and tools; LiteLLM behind it only for non-Bedrock providers (ADR-0009); `aws` profile only, local calls Anthropic API or Ollama directly (ADR-0014) | Proposed | One-way | High | Non-Bedrock traffic < 5% for 2 quarters (retire LiteLLM) |
 | P04-D02 | Three interactive tiers ($/$$/$$$); tier-up via manager approval with auto-expiry | Proposed | Two-way | Medium | H8 killed |
 | P04-D03 | Factory mode: default model per work class × language from FactoryBench Pareto frontier | Proposed | Two-way | Medium | H5 killed |
 | P04-D04 | Ordered fallback chains per tier with circuit breaking; no silent downgrade below tier floor | Proposed | Two-way | High | — |

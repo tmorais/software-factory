@@ -18,6 +18,9 @@
 - Lights-out for work classes is the 18-month target.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** the policy gate evaluates the same Cedar policies with the in-house evaluator (Cedar Go library) only; AgentCore Policy is `aws` only.
+
 We will **not** bypass AI-DLC human gates globally. Instead:
 1. **Plan-heavy classes** (feature, enterprise, refactor with design impact) run through AI-DLC with human gates.
 2. **Chartered classes** (P15: dependency upgrade, CVE patch, flaky-test repair, codemod migration, reproducible bugfix) run
@@ -62,3 +65,6 @@ permit (
 ## Fitness function
 - Change failure rate of policy-approved changes ≤ human-approved baseline.
 - 100% of policy approvals reproducible from stored evidence.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

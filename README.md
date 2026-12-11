@@ -13,7 +13,9 @@ behind an AI-DLC plan contract. Blueprint and decisions: [`docs/blueprint/`](doc
 | Kill switch on OpenFeature + flagd (fail-closed) | Built, tested against real flagd |
 | Strands agent kit + dependency-upgrade agent (AgentCore entrypoint) | Skeleton, tested without model calls |
 | Real adapters: AgentCore Runtime, Buildkite, GitHub merge queue, risk service, Firehose audit, DynamoDB | **Fakes only** |
-| IaC / AWS accounts | Not started (IaC tool decision open, see `infra/`) |
+| Model provider config (Anthropic API / Ollama / Bedrock, fail-closed) | Built, tested |
+| Local profile, AWS optional (ADR-0014) | Proposed; plan in `docs/blueprint/platform/01-local-profile.md` |
+| IaC / AWS accounts | Not started (ADR-0013 Proposed, `aws` profile only) |
 
 ## Quick start
 
@@ -38,8 +40,9 @@ curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":
 ```
 
 ## Next slices (W0 order)
-1. [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC tool (drafted, Proposed: awaiting Council) → `factory-control` account, EKS, Aurora, Temporal.
-2. GitHub App per agent × org + real `Lander` on the native merge queue (ADR-0008).
-3. `RunAgent` activity → AgentCore Runtime invoking the Strands upgrader (ADR-0010); H11 parity harness.
-4. Audit sink → Firehose → S3 Object Lock (P09); DynamoDB Work Order store (P01).
-5. Gateway spike: AgentCore Gateway → LiteLLM (ADR-0009, open question 1).
+Local profile first (ADR-0014, [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows.
+1. Containerize `factoryd` and the agent (HTTP entrypoint); wire `deploy/local/.env` into Compose.
+2. Real `RunAgent` (clone → Strands agent → push → PR) with Anthropic API or Ollama; GitHub App for the factory.
+3. Container CI adapter + factory serial merge queue `Lander` (ADR-0008 amendment).
+4. Postgres Work Order store, hash-chained audit, in-process Cedar gate, rules-only risk scorer, OTel Collector.
+5. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC (Proposed) → `factory-control`, EKS, Aurora, Temporal; AgentCore Runtime adapter; Firehose audit; gateway spike (ADR-0009).

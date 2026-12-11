@@ -41,6 +41,9 @@ relevant pillar or ADR before changing behavior it governs, and cite its ID in t
 7. **Agents never weaken tests**, never touch `forbidden_paths`, and never change the verification command.
    File access goes through `kit/workspace.py`, not raw `open()`.
 8. **No production credentials** in this repo or in agents. Deploy is Argo CD pull (ADR-0012).
+9. **AWS is optional (ADR-0014).** AWS SDKs (`aws-sdk-go-v2`, `boto3`, `bedrock-agentcore`) are imported only in
+   `aws` adapter packages; the `local` profile runs with no AWS credentials. Never pass Strands `model=None`
+   (it falls back to Bedrock): use `kit/models.py`.
 
 ## Style
 - Go: stdlib first, `log/slog`, table tests, `require` from testify. Errors wrap with context.

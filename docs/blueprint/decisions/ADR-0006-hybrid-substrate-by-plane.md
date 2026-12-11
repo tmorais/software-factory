@@ -17,6 +17,9 @@
 - Running agents on EKS ourselves means building sandboxing (Firecracker/Kata), session scaling and identity — undifferentiated work.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** agents run in plain Docker containers and control services in Docker Compose; no EKS or AgentCore. Plain Docker is not a security boundary for hostile code: local runs trusted repos only until a stronger isolation option (gVisor, Kata, microVM) is added. The `aws` production design below is unchanged.
+
 We will run the **agent plane on AgentCore** and the **control, build, delivery and knowledge services on EKS** (Karpenter,
 multi-AZ), with data on AWS managed stores (Aurora, DynamoDB, Neptune, S3). Each plane lives in its own account (see
 `platform/00-build-stack.md`).
@@ -36,3 +39,6 @@ multi-AZ), with data on AWS managed stores (Aurora, DynamoDB, Neptune, S3). Each
 
 ## Fitness function
 EKS platform toil ≤ 15% of Factory Platform capacity; agent session cold start p90 < 30 s.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

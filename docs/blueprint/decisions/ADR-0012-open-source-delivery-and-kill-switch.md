@@ -15,6 +15,9 @@
   must work when the factory control plane is degraded.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** flagd reads flag files from `deploy/flags/` instead of syncing from S3. Argo CD/Rollouts are not part of `local` (the factory does not deploy locally); canary analysis on Prometheus instead of CloudWatch is the open-source path when it is added.
+
 - **Argo CD** (pull-based GitOps) in each workload account syncs from GitOps repos; the factory never holds production deploy credentials.
 - **Argo Rollouts** runs canaries with analysis templates on CloudWatch and Amazon Managed Prometheus metrics; automatic abort and rollback.
 - **OpenFeature** SDKs in Temporal workers, Strands agents and the landing evaluator read **flagd**. Flag definitions are
@@ -35,3 +38,6 @@
 
 ## Fitness function
 Kill switch effect < 2 min in drills; rollback rate ≤ 0.6%; land-to-deploy −18%.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

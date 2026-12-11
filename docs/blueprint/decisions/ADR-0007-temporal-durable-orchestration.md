@@ -18,6 +18,9 @@
 - Workflows are code our engineers will read, test and review; Go and Python SDKs match the stack.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** Temporal runs as the dev server in Compose (Postgres-backed when persistence matters) instead of EKS + Aurora. Workflow code and versioning are identical.
+
 We will run **Temporal self-hosted on EKS** in `factory-control`, with **Aurora PostgreSQL** for persistence and
 visibility, one namespace per environment, and workers per loop domain (inner/PR, review, landing, playbooks, campaigns,
 self-improvement). Workflows are versioned with the Work Order schema.
@@ -38,3 +41,6 @@ self-improvement). Workflows are versioned with the Work Order schema.
 
 ## Fitness function
 Workflow start latency p99 < 1 s; workflow availability ≥ 99.9%; Temporal ops ≤ 3 FTE.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

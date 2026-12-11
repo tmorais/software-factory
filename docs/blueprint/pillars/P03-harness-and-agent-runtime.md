@@ -42,7 +42,7 @@ and how long-running durable workflows are orchestrated.
 | P03-D04 | Devpod images per golden path, built once, used in inner loop, factory and CI | Proposed | One-way | High | — |
 | P03-D05 | Orchestration on Step Functions (standard) with EventBridge; no custom workflow engine | Superseded | Two-way | Medium | Superseded by ADR-0007 (Temporal) |
 | P03-D06 | Read-only agents (review, triage) use AgentCore Harness with `allowedTools`; write agents use packaged harnesses | Superseded | Two-way | Medium | Superseded by ADR-0010 (Strands everywhere) |
-| P03-D07 | Hybrid substrate: AgentCore for the agent plane, EKS for open-source control and build services (ADR-0006) | Proposed | One-way | High | EKS toil > 15% of Factory Platform capacity |
+| P03-D07 | Hybrid substrate: AgentCore for the agent plane, EKS for open-source control and build services (ADR-0006); `aws` profile only, local runs Docker (ADR-0014) | Proposed | One-way | High | EKS toil > 15% of Factory Platform capacity |
 | P03-D08 | Temporal on EKS orchestrates every loop, playbook and campaign (ADR-0007) | Proposed | One-way | Medium | Temporal ops > 3 FTE or availability < 99.9% |
 | P03-D09 | All factory-mode agents built on Strands Agents with a shared factory agent kit (ADR-0010) | Experimental | Two-way | Medium | H11 kill criterion |
 

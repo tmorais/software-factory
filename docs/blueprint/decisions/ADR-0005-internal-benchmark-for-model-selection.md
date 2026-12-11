@@ -17,6 +17,9 @@ apart, and the same model scores about a third lower on Java/Python than on Go. 
 model from the benchmark; interactive mode lets engineers choose tiers.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** FactoryBench runs on a local runner (containers) when AgentCore Evaluations is unavailable; results are reported per model provider (Anthropic API, Ollama, Bedrock) and never mixed.
+
 We will build **FactoryBench** from our own merged changes, per language and work class, and use its Pareto frontier
 (score vs. cost per task) to set default models per work class in factory mode. AgentCore Evaluations (batch) runs the
 suite; results feed AgentCore Gateway routing configuration.
@@ -35,3 +38,6 @@ suite; results feed AgentCore Gateway routing configuration.
 
 ## Fitness function
 Cost per landed change for factory-mode classes falls ≥20% within 2 quarters with land rate not lower.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.

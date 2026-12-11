@@ -1,7 +1,7 @@
 # Platform Build Stack — AWS-native + Open Source
 
 **Version:** 0.2 · **Owner:** Director Factory Platform · **Status:** Proposed
-**Related:** ADR-0006 to ADR-0012, all pillars
+**Related:** ADR-0006 to ADR-0014, all pillars · **Profile:** `aws` (production). Local: [`01-local-profile.md`](01-local-profile.md)
 
 ## The answer
 
@@ -104,6 +104,9 @@ component choice below stays replaceable except the three spine decisions: subst
 | P07 reference implementation | GitHub merge queue, submitqueue pilot, Argo CD/Rollouts |
 | P15 reference implementation | flagd replaces AppConfig for kill switch |
 | New hypotheses | H11 (Strands parity), H12 (Temporal operations cost), H13 (split-gateway attribution) |
+| ADR-0014 (local-first) | This document becomes the `aws` profile. A `local` profile (Docker + open source, no AWS) implements the same ports: see [`01-local-profile.md`](01-local-profile.md). ADR-0001–0003, 0005–0013 carry a local-profile scope note |
+| Merge queue (ADR-0008) | Factory serial queue behind `Lander` is the first-run default in both profiles; native GitHub queue is an adapter for orgs on Enterprise Cloud |
+| Model access in `local` | Anthropic API or Ollama, chosen by `FACTORY_MODEL_PROVIDER`; no gateway (local-only exception to P08-D02) |
 
 ## Open platform questions
 
@@ -112,3 +115,5 @@ component choice below stays replaceable except the three spine decisions: subst
 3. Temporal self-hosted vs. Temporal Cloud if ops load exceeds 3 FTE? (ADR-0007)
 4. Which monorepo pilots `submitqueue`, and what speculation depth? (ADR-0008)
 5. Do we fork Backstage plugins or build a Factory UI from scratch after year one?
+6. How much open source in production: do AgentCore Runtime, AgentCore Gateway and Bedrock stay, or do agents run on
+   EKS with LiteLLM and the Anthropic API? (ADR-0014 open question 1; reopens ADR-0006, ADR-0009, ADR-0013)

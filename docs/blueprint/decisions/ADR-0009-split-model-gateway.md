@@ -18,6 +18,9 @@
 - Two gateways create two policy and budget points unless designed otherwise.
 
 ## Decision
+
+> **Amended by ADR-0014 (2026-12-11), `local` profile:** there is no gateway. The agent calls the Anthropic API or a host Ollama directly, selected by `FACTORY_MODEL_PROVIDER` (`agents/src/factory_agents/kit/models.py`). Holding an API key in the agent's environment is an explicit local-only exception to the gateway-only rule; budgets are still enforced by the agent's budget guard after every step.
+
 **AgentCore Gateway is the single entry point** for every factory agent and harness: tools, MCP servers and Bedrock models.
 **LiteLLM on EKS** serves only non-Bedrock providers. Preferred wiring: LiteLLM sits *behind* AgentCore Gateway as a
 custom OpenAI-compatible target, so budgets, attribution and Cedar checks stay in one place. If a W0 spike shows that
@@ -38,3 +41,6 @@ reconciliation job flags drift.
 
 ## Fitness function
 ≥ 98% of model spend attributed to Work Order; zero model calls bypassing both gateways.
+
+## History
+- 2026-12-11: Amended by ADR-0014 (local-first, AWS optional): scope note added under Decision.
