@@ -58,8 +58,8 @@ test-agents: ## Strands agent kit tests
 test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
 
-test-pg: ## Postgres store contract + audit chain tests against PG_DSN (make up first; CI uses a service container)
-	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/
+test-pg: ## Postgres store contract, audit chain and lander lock tests against PG_DSN (make up first; CI uses a service container)
+	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 
 lint: ## gofmt + go vet
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
@@ -80,7 +80,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order

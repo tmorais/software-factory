@@ -97,6 +97,14 @@ func TestA3LowRiskLandsThroughGreenLane(t *testing.T) {
 	require.InDelta(t, 10.0, st.SpentUSD, 0.001)
 	require.Contains(t, h.auditTypes(), "gate.green-lane")
 	require.Contains(t, h.auditTypes(), "workorder.landed")
+	require.Contains(t, h.auditTypes(), "land.completed")
+	for _, e := range h.audit.Events {
+		if e.Type == "land.completed" {
+			require.Contains(t, e.Attrs, "slot_wait_ms")
+			require.Contains(t, e.Attrs, "land_ms")
+			require.Equal(t, st.MergeSHA, e.Attrs["merge_sha"])
+		}
+	}
 }
 
 func TestA0ShadowNeverOpensPR(t *testing.T) {

@@ -11,6 +11,17 @@ import (
 	"strings"
 )
 
+// HTTPError is a non-2xx GitHub response. Callers that must tell 405 from 409 from 422
+// (the Lander) recover it with errors.As; it survives the NonRetryable wrapper.
+type HTTPError struct {
+	Method, Path string
+	Status       int
+	Body         string
+	Msg          string
+}
+
+func (e *HTTPError) Error() string { return e.Msg }
+
 // GitHub is the minimal REST client the factory needs.
 type GitHub struct {
 	Base   string      // e.g. https://api.github.com
@@ -52,10 +63,12 @@ func (g GitHub) do(ctx context.Context, method, path string, body any, out any) 
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if resp.StatusCode >= 300 {
-		e := fmt.Errorf("github %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
+		e := error(&HTTPError{Method: method, Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw)),
+			Msg: fmt.Sprintf("github %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))})
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
 			if need := resp.Header.Get("X-Accepted-GitHub-Permissions"); need != "" {
-				e = fmt.Errorf("github %s %s: %d: token lacks permission (GitHub accepts: %s)", method, path, resp.StatusCode, need)
+				e = &HTTPError{Method: method, Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw)),
+					Msg: fmt.Sprintf("github %s %s: %d: token lacks permission (GitHub accepts: %s)", method, path, resp.StatusCode, need)}
 			}
 		}
 		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {

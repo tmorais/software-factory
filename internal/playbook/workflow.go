@@ -55,6 +55,17 @@ func (r *run) long() workflow.Context {
 	})
 }
 
+// landCtx is long() with room for the per-repo wait: the Lander may queue behind other PRs,
+// re-run CI after update-branch (up to 20 min) and poll required checks. Activity options are
+// not part of the command history, so this is replay-safe.
+func (r *run) landCtx() workflow.Context {
+	return workflow.WithActivityOptions(r.ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 90 * time.Minute,
+		HeartbeatTimeout:    2 * time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 2},
+	})
+}
+
 func (r *run) audit(typ string, attrs map[string]string) {
 	ev := AuditEvent{WorkOrderID: r.wo.ID, Type: typ, SHA: r.st.HeadSHA, At: workflow.Now(r.ctx), Attrs: attrs}
 	// Audit is required evidence (P09): retry without limit, so the run blocks
@@ -220,10 +231,18 @@ func (r *run) execute() (State, error) {
 	}
 	var landed LandResult
 	lr := LandRequest{WorkOrder: r.wo, PRNumber: r.st.PRNumber, HeadSHA: r.st.HeadSHA, Approver: r.st.Approver}
-	if err := workflow.ExecuteActivity(r.long(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
+	if err := workflow.ExecuteActivity(r.landCtx(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
 		return r.finish(workorder.StatusFailed, "landing failed: "+err.Error())
 	}
 	r.st.MergeSHA = landed.MergeSHA
+	if workflow.GetVersion(r.ctx, "land-metrics", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		// Queue metrics for ADR-0004; the OTel instruments hook in here (step 11).
+		r.audit("land.completed", map[string]string{
+			"merge_sha": landed.MergeSHA, "landed_sha": landed.LandedSHA,
+			"slot_wait_ms": fmt.Sprint(landed.SlotWaitMS), "land_ms": fmt.Sprint(landed.LandMS),
+			"branch_updated": fmt.Sprint(landed.BranchUpdated), "rebases": fmt.Sprint(landed.Rebases),
+		})
+	}
 	return r.finish(workorder.StatusLanded, "approved by "+r.st.Approver)
 }
 
