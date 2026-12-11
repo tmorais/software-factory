@@ -33,11 +33,17 @@ services:
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       FLAGD_HOST: flagd
-      AGENT_URL: http://agent-upgrader:8080   # used by the real RunAgent adapter (local-profile step 3)
+      AGENT_URL: http://agent-upgrader:8080
+      FACTORY_AGENT: ${FACTORY_AGENT:-fake}     # http = real agent + GitHub (local-profile step 3)
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}           # from deploy/local/.env via interpolation; factoryd only
+      GITHUB_API: ${GITHUB_API:-https://api.github.com}
     ports:
       - "8080:8080"
     volumes:
       - workspace:/workspace
+      - gitdata:/var/lib/factory/git            # git metadata: never mounted into the agent (P08)
+    tmpfs:
+      - /tmp
     depends_on:
       temporal:
         condition: service_healthy
@@ -54,12 +60,13 @@ services:
       context: ../..
       dockerfile: deploy/docker/agent.Dockerfile
     image: software-factory/agent-upgrader:local
-    env_file:
-      - path: .env
-        required: false
+    # Explicit allowlist instead of env_file: the agent must never see GITHUB_TOKEN (ADR-0014, P08).
     environment:
-      # FACTORY_MODEL_PROVIDER comes only from .env: no default here, so an unset provider fails closed.
+      FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}   # empty -> agent refuses to start (fail closed)
+      FACTORY_MODEL_ID: ${FACTORY_MODEL_ID:-}
+      FACTORY_MODEL_MAX_TOKENS: ${FACTORY_MODEL_MAX_TOKENS:-8192}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "8090:8080"   # AgentCore Runtime contract: GET /ping, POST /invocations
     volumes:
@@ -75,3 +82,4 @@ services:
 
 volumes:
   workspace:
+  gitdata:

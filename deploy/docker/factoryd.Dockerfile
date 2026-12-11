@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM alpine:3.25
 RUN apk add --no-cache ca-certificates git \
  && addgroup -g 10001 factory && adduser -D -u 10001 -G factory factory \
- && mkdir /workspace && chown factory:factory /workspace
+ && mkdir -p /workspace /var/lib/factory/git && chown factory:factory /workspace /var/lib/factory/git
 COPY --from=build /out/factoryd /usr/local/bin/factoryd
 # Same UID as the agent image so both can write the shared workspace volume.
 USER 10001:10001

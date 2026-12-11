@@ -1,4 +1,4 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration lint up up-app build-images logs down run demo-create demo-get kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration lint up up-app build-images logs down run demo-create demo-sandbox demo-get kill unkill
 
 COMPOSE := docker compose -f deploy/local/docker-compose.yml
 WO      ?= examples/workorders/dependency-upgrade.json
@@ -80,6 +80,9 @@ run: ## Run Factory API + worker (fakes for agent, CI, risk, merge)
 
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .
+
+demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + GITHUB_TOKEN in .env; see 01-local-profile.md)
+	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @examples/workorders/sandbox-dependency-upgrade.json | jq .
 
 demo-get: ## Show Work Order + live workflow state
 	curl -s localhost:8080/v1/workorders/$(ID) | jq .
