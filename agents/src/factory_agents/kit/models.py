@@ -27,7 +27,7 @@ PROVIDERS = ("anthropic", "ollama", "bedrock")
 # bedrock has no default: inference-profile ids vary by account and region, so FACTORY_MODEL_ID is required.
 DEFAULT_MODEL_ID = {
     "anthropic": "claude-sonnet-5-5",
-    "ollama": "llama3.1:8b",  # ~5 GB, runs on any 16 GB+ machine; override for larger coder models
+    "ollama": "gemma4:latest",  # ~6 GB, tool use verified in the local smoke test; llama3.1:8b misread tool output
 }
 
 # Placeholder price table (P12): replace with the gateway price table once it exists.

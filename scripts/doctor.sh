@@ -59,7 +59,7 @@ case "$provider" in
     host="$(env_get OLLAMA_HOST)"; host="${host:-http://localhost:11434}"
     # The .env host is for containers; probe from the host side.
     probe="${host/host.docker.internal/localhost}"
-    model="$(env_get FACTORY_MODEL_ID)"; model="${model:-llama3.1:8b}"
+    model="$(env_get FACTORY_MODEL_ID)"; model="${model:-gemma4:latest}"
     if ! command -v ollama >/dev/null; then bad ollama "missing: brew install ollama (or the Ollama app)"
     elif ! curl -sf -m 3 "$probe/api/tags" >/dev/null; then bad ollama "not reachable at $probe: start the Ollama app or 'ollama serve'"
     elif curl -sf -m 3 "$probe/api/tags" | jq -e --arg m "$model" '[.models[].name] | index($m) != null' >/dev/null; then

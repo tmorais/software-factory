@@ -1,6 +1,6 @@
-# Local dev stack: Temporal dev server + flagd. Run factoryd on the host:
-#   docker compose -f deploy/local/docker-compose.yml up -d
-#   make run
+# Local profile stack (ADR-0014, docs/blueprint/platform/01-local-profile.md).
+#   make up      -> temporal + flagd only (run factoryd on the host with `make run`)
+#   make up-app  -> everything, factoryd and the agent built from deploy/docker (profile "app")
 services:
   temporal:
     image: temporalio/temporal:latest
@@ -8,6 +8,13 @@ services:
     ports:
       - "7233:7233"   # gRPC frontend
       - "8233:8233"   # Web UI
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "localhost:7233"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
   flagd:
     image: ghcr.io/open-feature/flagd:latest
     command: ["start", "--uri", "file:/etc/flagd/factory-flags.flagd.json"]
@@ -15,3 +22,56 @@ services:
       - ../flags:/etc/flagd:ro
     ports:
       - "8013:8013"
+
+  factoryd:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/factoryd.Dockerfile
+    image: software-factory/factoryd:local
+    # No env_file: .env may hold ANTHROPIC_API_KEY, which only the agent may see (ADR-0014 rule 3).
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      FLAGD_HOST: flagd
+      AGENT_URL: http://agent-upgrader:8080   # used by the real RunAgent adapter (local-profile step 3)
+    ports:
+      - "8080:8080"
+    volumes:
+      - workspace:/workspace
+    depends_on:
+      temporal:
+        condition: service_healthy
+      flagd:
+        condition: service_started
+    restart: on-failure
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  agent-upgrader:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/agent.Dockerfile
+    image: software-factory/agent-upgrader:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # FACTORY_MODEL_PROVIDER comes only from .env: no default here, so an unset provider fails closed.
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    ports:
+      - "8090:8080"   # AgentCore Runtime contract: GET /ping, POST /invocations
+    volumes:
+      - workspace:/workspace
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach host Ollama on Linux too
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  workspace:

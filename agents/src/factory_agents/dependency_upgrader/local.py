@@ -1,0 +1,31 @@
+"""Local-profile entrypoint (ADR-0014): `python -m factory_agents.dependency_upgrader.local`.
+
+Serves the AgentCore Runtime contract (/ping, /invocations) with the stdlib, no AWS packages.
+Fails closed at startup if the model provider is not configured.
+"""
+from __future__ import annotations
+
+import logging
+import os
+
+from factory_agents.dependency_upgrader.handler import handle
+from factory_agents.kit.http_runtime import make_server
+from factory_agents.kit.models import ModelConfig
+
+
+def main() -> None:
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    cfg = ModelConfig.from_env()  # raises before binding the port: no provider, no server
+    port = int(os.environ.get("PORT", "8080"))
+    srv = make_server(handle, port=port)
+    logging.getLogger(__name__).info("dependency-upgrader listening on :%d (model %s/%s)", port, cfg.provider, cfg.model_id)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

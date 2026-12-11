@@ -1,4 +1,4 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration lint up down run demo-create demo-get kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration lint up up-app build-images logs down run demo-create demo-get kill unkill
 
 COMPOSE := docker compose -f deploy/local/docker-compose.yml
 WO      ?= examples/workorders/dependency-upgrade.json
@@ -34,8 +34,8 @@ setup-agents: ## Create agents/.venv with Python >= 3.12 and install agents[loca
 setup-env: ## Create deploy/local/.env from .env.example (never overwrites)
 	@test -f $(ENV) && echo "$(ENV) exists, leaving it" || (cp deploy/local/.env.example $(ENV) && echo "created $(ENV): review FACTORY_MODEL_PROVIDER")
 
-ollama-pull: ## Pull the Ollama model named in deploy/local/.env (FACTORY_MODEL_ID, default llama3.1:8b)
-	@M=$$(sed -n 's/^FACTORY_MODEL_ID=//p' $(ENV) 2>/dev/null | tail -1); ollama pull $${M:-llama3.1:8b}
+ollama-pull: ## Pull the Ollama model named in deploy/local/.env (FACTORY_MODEL_ID, default gemma4:latest)
+	@M=$$(sed -n 's/^FACTORY_MODEL_ID=//p' $(ENV) 2>/dev/null | tail -1); ollama pull $${M:-gemma4:latest}
 
 clean-setup: ## Remove agents/.venv (keeps .env)
 	rm -rf $(VENV)
@@ -63,8 +63,17 @@ lint: ## gofmt + go vet
 up: ## Start Temporal dev server and flagd
 	$(COMPOSE) up -d
 
-down: ## Stop the local stack
-	$(COMPOSE) down
+up-app: ## Build and start everything in containers (temporal, flagd, factoryd :8080, agent :8090); stop `make run` first
+	$(COMPOSE) --profile app up -d --build --wait
+
+build-images: ## Build the factoryd and agent images
+	$(COMPOSE) --profile app build
+
+logs: ## Tail logs of the containerized stack
+	$(COMPOSE) --profile app logs -f --tail=50
+
+down: ## Stop the local stack (all profiles)
+	$(COMPOSE) --profile app down
 
 run: ## Run Factory API + worker (fakes for agent, CI, risk, merge)
 	go run ./cmd/factoryd

@@ -27,10 +27,11 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | Piece | State |
 |---|---|
 | Temporal dev server + flagd in Compose | Works (`make up`) |
-| Factory API + playbook worker | Works with fakes (`make run`), but runs on the host and needs Go installed |
+| Factory API + playbook worker | Works with fakes, on the host (`make run`) or in a container (`make up-app`) |
+| Agent container (`deploy/docker/agent.Dockerfile`) | Stdlib HTTP runtime on the AgentCore contract (`/ping`, `/invocations`), host :8090; verified against host Ollama |
 | Kill switch (fail-closed) | Works against local flagd |
 | Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
-| `deploy/local/.env.example` | Written, not wired yet |
+| `deploy/local/.env` | Read by Compose (`env_file`) for the agent only; factoryd gets no model keys |
 | Everything else | Fakes in `internal/playbook/fakes` |
 
 ## Work to reach a first real local run
@@ -38,8 +39,8 @@ In order. Each step should be demoable on its own.
 
 | # | Item | Port | Notes | Size |
 |---|---|---|---|---|
-| 1 | Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
-| 2 | HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
+| 1 | ✅ Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
+| 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
 | 3 | `RunAgent` HTTP adapter in Go: clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
 | 4 | GitHub App for the factory (or fine-grained token for the first run); secrets in `.env` | Identity | One App, not per agent, in `local` | S |
 | 5 | CI adapter: run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
@@ -55,7 +56,7 @@ In order. Each step should be demoable on its own.
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
 - For `FACTORY_MODEL_PROVIDER=ollama`: Ollama installed natively (GPU access is poor from inside Docker on macOS)
-  and the model pulled: `make ollama-pull` (default `llama3.1:8b`, ~5 GB). Larger coder models land more changes;
+  and the model pulled: `make ollama-pull` (default `gemma4:latest`, ~6 GB). Larger coder models land more changes;
   set `FACTORY_MODEL_ID` in `deploy/local/.env` if the machine has the RAM.
 - For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
 - A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
