@@ -1,6 +1,7 @@
 .PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
-COMPOSE := docker compose -f deploy/local/docker-compose.yml
+# The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
+COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml)
 WO      ?= examples/workorders/dependency-upgrade.json
 ID      ?= wo-2026-000123
 VENV    := agents/.venv
@@ -85,7 +86,7 @@ run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_RISK
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .
 
-demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + GITHUB_TOKEN in .env; see 01-local-profile.md)
+demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + GitHub App or GITHUB_TOKEN in .env; see 01-local-profile.md)
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @examples/workorders/sandbox-dependency-upgrade.json | jq .
 
 demo-get: ## Show Work Order + live workflow state

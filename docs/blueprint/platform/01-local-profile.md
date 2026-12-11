@@ -45,7 +45,7 @@ In order. Each step should be demoable on its own.
 | 1 | ✅ Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
 | 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
 | 3 | ✅ `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
-| 4 | ◐ GitHub App for the factory (or fine-grained token for the first run); secrets in `.env`. Token path built (`GITHUB_TOKEN`, factoryd only); App not yet | Identity | One App, not per agent, in `local` | S |
+| 4 | ◐ GitHub App for the factory (`forge.AppTokenSource`; `GITHUB_TOKEN` stays the fallback); secrets in `.env` and `deploy/local/secrets/`. Built and unit-tested; live App run pending the private key | Identity | One App, not per agent, in `local`. See How step 4 works | S |
 | 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
 | 6 | Factory serial queue `Lander`: update branch → wait for required checks → squash-merge; one PR at a time per repo | Lander | Emits queue-wait metrics for ADR-0004 | M |
 | 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
@@ -101,6 +101,36 @@ In order. Each step should be demoable on its own.
 - Gaps: verify commands that download dependencies fail until the step-12 egress allow-list; commit statuses
   (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
+
+## How step 4 works
+- **Config (factoryd only).** `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`. If any is
+  set, all three are required (partial config fails startup instead of silently using a token) and the App wins over
+  `GITHUB_TOKEN`. Neither set keeps the old behaviour and errors. Selection lives in `cmd/factoryd/github_auth.go`; the
+  startup checks for `-agent=http`, `-ci=container` and `-risk=rules` now accept either credential, and the log line
+  names which one is in use (`github_auth=github-app|token`), never a value.
+- **Mechanics (`internal/forge/auth.go`, stdlib only).** `TokenSource` is the one seam. `StaticToken` wraps the PAT;
+  `AppTokenSource` signs an RS256 JWT (`iat` = now-60s, `exp` = now+9min, `iss` = App id; PKCS#1 or PKCS#8 PEM),
+  POSTs `/app/installations/{id}/access_tokens`, caches the installation token and refreshes it 5 minutes before
+  `expires_at`, under a mutex so concurrent activities share one exchange. `forge.GitHub`, `forge.Git`,
+  `agenthttp.Runner` and `cicontainer.CI` hold a `TokenSource` and resolve it per API call and per git command; the
+  token is never stored. 4xx from the exchange is non-retryable in Temporal; 5xx and network errors retry.
+- **git.** Unchanged and already right for installation tokens: `http.extraheader` with `x-access-token:<token>` basic
+  auth in the per-command `GIT_CONFIG_*` env, never in a URL, config file or the work tree.
+- **Key handling.** Compose: put the key at `deploy/local/secrets/github-app.pem` (git-ignored). When it exists the
+  Makefile layers `deploy/local/docker-compose.github-app.yml`, a Compose `secrets:` entry mounted read-only at
+  `/run/secrets/github-app.pem` in `factoryd` only and sets `GITHUB_APP_PRIVATE_KEY_FILE` for it. The agent and
+  ci-runner get no GitHub credential of any kind (trust boundary unchanged). Host `make run`: point
+  `GITHUB_APP_PRIVATE_KEY_FILE` at the file. Parse errors never echo key material.
+- **App permissions needed:** Contents, Pull requests (read/write), Checks (read/write), Actions (read), Metadata (read).
+- **Authorship.** Commits keep the `software-factory` author and committer set by `forge.Git`; PRs opened with an
+  installation token show the App (`<app-slug>[bot]`) as the PR author. Installation tokens expire after 1 hour.
+- Validation: JWT header/claims/signature verified against the public key; token exchange, cache, refresh margin and
+  concurrent single-flight against an `httptest` server; `GitHub` client picks up the refreshed token per call;
+  selection (neither, token, App, App over token, partial, missing file) in `cmd/factoryd`.
+- **Not done: live App run.** The private key was not present at `deploy/local/secrets/github-app.pem` when this was
+  built, so the live Work Order with the App is pending. Run
+  `FACTORY_AGENT=http FACTORY_CI=container FACTORY_RISK=rules make up-app && make store-reset && make demo-sandbox`.
+- Gaps: one installation per factoryd (no multi-repo routing); no key rotation without restart.
 
 ## How step 7 works
 - `factoryd -store=postgres` (`FACTORY_STORE=postgres`, DSN in `FACTORY_PG_DSN`) swaps the in-memory store for
@@ -160,7 +190,7 @@ In order. Each step should be demoable on its own.
   `AuditEvent` yet. One serialized writer lock (per-Work-Order chains if volume grows).
 
 ## How step 10 works
-- `factoryd -risk=rules` (`FACTORY_RISK=rules`, requires `-agent=http` and `GITHUB_TOKEN`) swaps the fake for
+- `factoryd -risk=rules` (`FACTORY_RISK=rules`, requires `-agent=http` and GitHub credentials: App or `GITHUB_TOKEN`) swaps the fake for
   `internal/risk/rules`. `-risk=fake` (default) keeps `-fake-risk=low|medium|high`.
 - **Diff source: GitHub compare API** (`GET /repos/{repo}/compare/{base_branch}...{head_sha}`, paged 50 at a time via
   `forge.GitHub.Compare`), not a local git diff. Compare is keyed by the exact SHA CI verified, needs no PR number (the

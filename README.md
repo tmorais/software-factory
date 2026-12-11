@@ -50,7 +50,7 @@ make demo-get                   # Work Order + live workflow state
 make down                       # stop everything
 ```
 
-Real run against a sandbox repo (needs `FACTORY_AGENT=http`, `FACTORY_CI=container` and `GITHUB_TOKEN` in
+Real run against a sandbox repo (needs `FACTORY_AGENT=http`, `FACTORY_CI=container` and GitHub App credentials (or `GITHUB_TOKEN`) in
 `deploy/local/.env`; add `FACTORY_RISK=rules` for the rules-only risk scorer; see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
 `make up-app && make demo-sandbox && make demo-get`.
 
@@ -140,7 +140,7 @@ flowchart LR
         subgraph compose["docker compose (deploy/local)"]
             temporal["temporal :7233<br/>UI :8233"]
             flagd["flagd :8013<br/>deploy/flags"]
-            factoryd["factoryd<br/>Factory API + worker<br/>holds GITHUB_TOKEN"]
+            factoryd["factoryd<br/>Factory API + worker<br/>holds GitHub App key / GITHUB_TOKEN"]
             agent["agent-upgrader :8090<br/>Strands, holds model key"]
             subgraph ci_net["network ci (internal: no egress)"]
                 ci["ci-runner<br/>no secrets"]
