@@ -168,9 +168,40 @@ func (r *run) execute() (State, error) {
 	}
 	r.audit("risk.scored", riskAttrs)
 
-	if workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling) {
+	green := false
+	if workflow.GetVersion(r.ctx, "policy-gate-port", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		// Runs started before the gate became a port keep the inline rule.
+		green = workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling)
+		if green {
+			r.audit("gate.green-lane", nil)
+		}
+	} else {
+		var gd GateDecision
+		req := GateRequest{WorkOrder: r.wo, HeadSHA: r.st.HeadSHA, Risk: risk}
+		if err := workflow.ExecuteActivity(r.short(), r.a.EvaluateGate, req).Get(r.ctx, &gd); err != nil {
+			gd = GateDecision{Outcome: GateRequireHuman, Reason: "policy gate activity failed, human required: " + err.Error()}
+		}
+		gateAttrs := map[string]string{"outcome": string(gd.Outcome), "engine": gd.Engine}
+		if len(gd.PolicyIDs) > 0 {
+			gateAttrs["policy_ids"] = strings.Join(gd.PolicyIDs, ",")
+		}
+		if gd.PolicyVersion != "" {
+			gateAttrs["policy_version"] = gd.PolicyVersion
+		}
+		if gd.Reason != "" {
+			gateAttrs["reason"] = gd.Reason
+		}
+		r.audit("gate.decided", gateAttrs)
+		switch gd.Outcome {
+		case GateDeny:
+			return r.finish(workorder.StatusRejected, fmt.Sprintf("denied by policy %s: %s", strings.Join(gd.PolicyIDs, ","), gd.Reason))
+		case GateAllowLand:
+			green = true
+			r.audit("gate.green-lane", nil)
+		}
+	}
+	if green {
 		r.st.Approver = "policy"
-		r.audit("gate.green-lane", nil)
 	} else {
 		d, ok := r.awaitHuman()
 		if !ok {

@@ -148,6 +148,7 @@ func (s *Scorer) ScoreDiff(wo workorder.WorkOrder, d Diff) playbook.RiskResult {
 
 	// Paths and tests, per file.
 	var sourceChanged, testChanged bool
+	var facts playbook.DiffFacts
 	for _, f := range d.Files {
 		paths := []string{f.Path}
 		if f.PreviousPath != "" {
@@ -156,6 +157,7 @@ func (s *Scorer) ScoreDiff(wo workorder.WorkOrder, d Diff) playbook.RiskResult {
 		for _, p := range paths {
 			if pat, ok := matchAny(wo.Policy.ForbiddenPaths, p, true); ok {
 				add(workorder.RiskHigh, "%s touches forbidden path %q", p, pat)
+				facts.ForbiddenHits = append(facts.ForbiddenHits, p)
 			}
 			for _, r := range c.Sensitive {
 				if hasClass(r.ExemptClasses, wo.WorkClass) {
@@ -163,6 +165,9 @@ func (s *Scorer) ScoreDiff(wo workorder.WorkOrder, d Diff) playbook.RiskResult {
 				}
 				if _, ok := matchAny(r.Patterns, p, false); ok {
 					add(r.Level, "%s matches sensitive path rule %s", p, r.Name)
+					if r.Name == "ci-config" {
+						facts.VerificationChanged = true // CI definitions are how the change is verified
+					}
 				}
 			}
 		}
@@ -170,6 +175,7 @@ func (s *Scorer) ScoreDiff(wo workorder.WorkOrder, d Diff) playbook.RiskResult {
 			testChanged = true
 			for _, r := range s.testWeakening(f) {
 				add(workorder.RiskHigh, "%s", r)
+				facts.TestsWeakened++
 			}
 		} else if hasExt(c.SourceExts, f.Path) {
 			sourceChanged = true
@@ -179,7 +185,9 @@ func (s *Scorer) ScoreDiff(wo workorder.WorkOrder, d Diff) playbook.RiskResult {
 		add(workorder.RiskMedium, "source changed with no test change (required for %s work)", wo.WorkClass)
 	}
 
-	return result(fs, len(d.Files), lines)
+	res := result(fs, len(d.Files), lines)
+	res.Facts = facts
+	return res
 }
 
 // testWeakening returns reasons why a changed test file looks like the tests got weaker

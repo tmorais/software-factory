@@ -199,3 +199,19 @@ func TestMatchPath(t *testing.T) {
 		require.Equal(t, tt.want, matchPath(tt.pattern, tt.path, tt.lax), "%s vs %s lax=%v", tt.pattern, tt.path, tt.lax)
 	}
 }
+
+func TestFactsForPolicyGate(t *testing.T) {
+	s := New(nil)
+	d := Diff{Files: []File{
+		mod("infra/prod/main.tf", 1, 1),
+		{Path: "a_test.go", Status: "removed", Deletions: 5},
+		mod(".github/workflows/ci.yml", 1, 0),
+	}}
+	res := s.ScoreDiff(wo(workorder.ClassBugfix, "infra/prod/**"), d)
+	require.Equal(t, []string{"infra/prod/main.tf"}, res.Facts.ForbiddenHits)
+	require.Equal(t, 1, res.Facts.TestsWeakened)
+	require.True(t, res.Facts.VerificationChanged)
+
+	clean := s.ScoreDiff(wo(workorder.ClassBugfix, "infra/prod/**"), Diff{Files: []File{mod("a.go", 1, 1), mod("a_test.go", 2, 0)}})
+	require.Equal(t, playbook.DiffFacts{}, clean.Facts)
+}
