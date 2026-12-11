@@ -1,0 +1,103 @@
+"""Model provider selection (ADR-0014). No model calls: constructors only."""
+import pytest
+
+from factory_agents.kit.models import DEFAULT_MODEL_ID, ModelConfig, ModelConfigError, build_model
+
+
+def test_unset_provider_is_an_error_not_a_silent_bedrock_fallback():
+    with pytest.raises(ModelConfigError, match="FACTORY_MODEL_PROVIDER is not set"):
+        ModelConfig.from_env({})
+
+
+def test_unknown_provider_rejected():
+    with pytest.raises(ModelConfigError, match="unknown"):
+        ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "openai"})
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "ollama"])
+def test_local_providers_have_defaults(provider):
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": provider.upper()})
+    assert cfg.provider == provider
+    assert cfg.model_id == DEFAULT_MODEL_ID[provider]
+
+
+def test_bedrock_requires_explicit_model_id():
+    with pytest.raises(ModelConfigError, match="FACTORY_MODEL_ID is required"):
+        ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "bedrock"})
+
+
+def test_overrides():
+    cfg = ModelConfig.from_env({
+        "FACTORY_MODEL_PROVIDER": "ollama",
+        "FACTORY_MODEL_ID": "llama3.3",
+        "FACTORY_MODEL_MAX_TOKENS": "2048",
+        "OLLAMA_HOST": "http://ollama:11434",
+    })
+    assert (cfg.model_id, cfg.max_tokens, cfg.ollama_host) == ("llama3.3", 2048, "http://ollama:11434")
+
+
+def test_bad_max_tokens():
+    with pytest.raises(ModelConfigError, match="integer"):
+        ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "ollama", "FACTORY_MODEL_MAX_TOKENS": "lots"})
+
+
+def test_local_models_are_free_but_priced():
+    assert ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "ollama"}).price().usd_per_mtok_out == 0.0
+    assert ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic"}).price().usd_per_mtok_out > 0.0
+
+
+def test_build_ollama_model():
+    pytest.importorskip("ollama")
+    from strands.models.ollama import OllamaModel
+
+    m = build_model(ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "ollama", "OLLAMA_HOST": "http://ollama:11434"}))
+    assert isinstance(m, OllamaModel)
+    assert m.host == "http://ollama:11434"
+    assert m.get_config()["model_id"] == DEFAULT_MODEL_ID["ollama"]
+
+
+def test_build_anthropic_model(monkeypatch):
+    pytest.importorskip("anthropic")
+    from strands.models.anthropic import AnthropicModel
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-used")
+    m = build_model(ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic"}))
+    assert isinstance(m, AnthropicModel)
+    assert m.get_config()["model_id"] == DEFAULT_MODEL_ID["anthropic"]
+
+
+# --- Agent-level guards: the Bedrock fallback lives in strands.Agent, so test the agent we build. ---
+
+def _wo_ws(tmp_path):
+    import json
+    from pathlib import Path
+
+    from factory_agents.kit.workorder import WorkOrder
+    from factory_agents.kit.workspace import Workspace
+
+    example = Path(__file__).resolve().parents[2] / "examples/workorders/dependency-upgrade.json"
+    wo = WorkOrder.from_dict(json.loads(example.read_text()))
+    return wo, Workspace(tmp_path, wo.forbidden_paths, wo.verification_command)
+
+
+def test_build_agent_without_provider_fails_closed(tmp_path, monkeypatch):
+    from factory_agents.dependency_upgrader.agent import build_agent
+
+    monkeypatch.delenv("FACTORY_MODEL_PROVIDER", raising=False)
+    with pytest.raises(ModelConfigError):
+        build_agent(*_wo_ws(tmp_path))
+
+
+def test_build_agent_with_ollama_never_touches_bedrock(tmp_path, monkeypatch):
+    # No importorskip: CI installs the `local` extra, so a packaging regression must fail here, not skip.
+    import strands.models.bedrock as bedrock
+
+    from factory_agents.dependency_upgrader.agent import build_agent
+
+    def boom(*a, **k):
+        raise AssertionError("BedrockModel constructed in a non-AWS profile")
+
+    monkeypatch.setattr(bedrock.BedrockModel, "__init__", boom)
+    monkeypatch.setenv("FACTORY_MODEL_PROVIDER", "ollama")
+    agent = build_agent(*_wo_ws(tmp_path))
+    assert type(agent.model).__name__ == "OllamaModel"
