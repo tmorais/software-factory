@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 17 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 18 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -25,6 +25,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0014 — Local-first factory: full loop on Docker and open source, AWS optional](../decisions/ADR-0014-local-first-aws-optional.md) | Proposed | Two-way | First untrusted repository run locally (isolation); or local and aws profiles diverge on a contract (Work Order, audit schema, Cedar policy) |
 | [ADR-0015 — Factory Console: one run read model, one console for both profiles (no Backstage)](../decisions/ADR-0015-factory-console-and-run-read-model.md) | Proposed | Two-way | Engineers need a second tool to answer "what happened to this Work Order" in > 20% of debugging sessions; or the console needs portal features (catalog, plugins from other teams) that a standalone web app cannot reasonably provide |
 | [ADR-0016 — pgx v5 for the local Postgres Work Order store](../decisions/ADR-0016-pgx-postgres-work-order-store.md) | Proposed | Two-way | A second Postgres-backed adapter (audit sink, step 8) needs something pgx does not give, or `database/sql` portability becomes a requirement (e.g. a non-Postgres store) |
+| [ADR-0017 — DynamoDB as the NoSQL alternative for the Work Order store and audit index](../decisions/ADR-0017-dynamodb-nosql-alternative-for-the-store.md) | Proposed | Two-way | The aws-profile milestone (first `factory-control` store provisioned); or a console filter that Postgres serves with an index but DynamoDB would need a new GSI or a scan; or a multi-Region active-active requirement for the control plane |
 | [ADR-0018 — Cedar Go as the in-process policy evaluator; policy files as single source of truth](../decisions/ADR-0018-cedar-go-in-process-policy-gate.md) | Proposed | Two-way | The `aws` profile's Verified Permissions disagrees with the in-process result on the same policy set and request; or Cedar Go lags a Cedar language feature the policies need (schema validation, `isEmpty`, extensions) |
 
 ## Pillar decisions
