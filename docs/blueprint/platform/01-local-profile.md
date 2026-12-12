@@ -60,7 +60,7 @@ In order. Each step should be demoable on its own.
 | 10 | ✅ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Live run 2026-12-11 (see How step 10 works) | S |
 | 11 | ✅ OTel Collector + Jaeger in Compose (`make up-otel`, profile `otel`); GenAI semconv from Strands; factoryd traces and metrics (ADR-0019) | Telemetry | Opt-in by `OTEL_EXPORTER_OTLP_ENDPOINT`; off by default. See How step 11 works | S |
 | 12 | ◐ Container hardening for agent and CI containers. Done: non-root (`USER 10001`), read-only root fs, `cap_drop: ALL`, `no-new-privileges`, no Docker socket (ci-runner is called over HTTP), ci-runner on an `internal: true` network (no egress). **Remaining:** egress allow-list for the agent (model endpoint / Ollama host only) and factoryd (GitHub); jaeger root fs still writable | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
-| 13 | ◐ CI job for the ADR-0014 fitness function. Done: `make lint`, `test-go`, Postgres suites, `make test-e2e`, agent tests, image checks (agent has no `bedrock_agentcore`, ci-runner has no model SDKs or `boto3`). **Remaining:** assert no AWS credentials in the job, block `*.amazonaws.com`, Go import guard (depguard: AWS SDK only in `aws` adapter packages) and Python import-linter (`boto3`/`bedrock_agentcore` only in aws modules), Compose demo (`make up-app` + `demo-create` → `landed`) | — | ADR-0014 fitness function | S |
+| 13 | ✅ CI fitness function for ADR-0014: no AWS credentials, `*.amazonaws.com` sinkholed on the runner, Go import guard (`internal/archtest`, transitive) and Python import guard (`agents/tests/test_aws_imports.py`), `compose-demo` job (fakes, no secrets → `landed` → `audit-verify`), on top of lint, Go, Postgres, e2e, agent and image checks. See How step 13 works | — | ADR-0014 fitness function | S |
 | 14 | Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
 
 ## Prerequisites on the machine
@@ -360,6 +360,55 @@ GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmora
 - **Gaps:** Jaeger is in-memory (traces vanish on restart); no logs signal; no trace id in audit events yet (P09-D02); the agent OTLP endpoint differs from
   factoryd's (HTTP vs gRPC) because the Python exporter in the image is HTTP-only; `factory.lander.*` histograms use `repo` as an attribute (fine for a few
   repos, drop it if cardinality grows); the Collector config has no sampling.
+
+## How step 13 works
+
+Decision: ADR-0014 fitness function ("AWS is optional"), invariant 9. CI proves the `local` profile needs nothing from AWS.
+No new tool, so no new ADR: the guards are a Go test, a pytest and two shell scripts, all in the repo.
+
+| Guard | Where | What it checks |
+|---|---|---|
+| Go import guard | `internal/archtest/aws_imports_test.go` (in `make test-go`) | `go list -test -deps ./...`: no package outside an `aws` path element reaches `github.com/aws/aws-sdk-go-v2/...`, directly or transitively |
+| Python import guard | `agents/tests/test_aws_imports.py` (in `make test-agents`) | `ast` walk of `agents/src`: `boto3`, `botocore`, `aioboto3`, `bedrock_agentcore`, `strands.models.bedrock` appear only in `dependency_upgrader/app.py` (AgentCore entrypoint) and `kit/models.py` (explicit `bedrock` provider branch) |
+| No credentials | `scripts/ci-no-aws-credentials.sh` | fails on any `AWS_*` variable (except `AWS_EC2_METADATA_DISABLED`, which CI sets) or a `~/.aws` directory |
+| AWS blocked | `scripts/ci-block-aws.sh` | sinkholes `<service>.<region>.amazonaws.com` (about 25 services x 12 regions plus global STS/IAM/S3) in `/etc/hosts`, then asserts `sts.amazonaws.com` and `bedrock-runtime.us-east-1.amazonaws.com` fail and GitHub, PyPI and the Go proxy still answer |
+| Compose demo | job `compose-demo` | `.env.example` (provider `ollama`, everything else fake), `make up-app`, `make demo-create`, poll until `status=landed`, `make audit-verify` |
+
+The `go`, `agents` and `compose-demo` jobs run the credential check and the block first. The workflow sets
+`AWS_EC2_METADATA_DISABLED=true` and nothing else AWS.
+
+**Why a Go test instead of depguard.** `go list -deps` also catches transitive imports (a helper that re-exports the SDK), needs no
+new binary or version pin, and runs in plain `go test ./...` on any machine. depguard would add a tool, an ADR and a config
+to answer a question the toolchain already answers. The guard is the only thing that decides what "aws adapter" means: a path
+element named exactly `aws` (so `internal/store/aws` passes, `internal/awsome` does not). The Python side uses the same idea
+with `ast` rather than import-linter, because the rule is "these roots only in these two files", which is 30 lines of stdlib.
+
+**Compose demo and the agent.** With `FACTORY_AGENT=fake` factoryd never calls the agent, but `agent-upgrader` is part of the
+`app` profile and `--wait` needs it healthy. Verified: it starts and goes healthy with `FACTORY_MODEL_PROVIDER=ollama` and no Ollama
+reachable (Ollama is only contacted on an invocation), so the demo needs no secret and no model. An empty provider makes it exit (fail closed).
+
+**Run locally.**
+```
+go test ./internal/archtest -count=1 -v
+cd agents && python -m pytest -q tests/test_aws_imports.py
+scripts/ci-no-aws-credentials.sh        # fails if your shell has AWS_* set or ~/.aws exists
+cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-create   # then poll demo-get; make audit-verify
+```
+`ci-block-aws.sh` edits `/etc/hosts` and refuses to run unless `CI=true`.
+
+**Proven to fail** (not committed): a `_ "github.com/aws/aws-sdk-go-v2/aws"` import in `internal/api` made
+`TestAWSSDKOnlyInAWSAdapters` fail naming `internal/api` and `cmd/factoryd`; `import boto3` appended to `kit/budget.py` failed
+`test_aws_imports_only_in_aws_modules` naming that file; `AWS_ACCESS_KEY_ID=x scripts/ci-no-aws-credentials.sh` exits 1.
+
+**Gaps.**
+- The `/etc/hosts` sinkhole covers the runner, not containers: Docker's resolver ignores the host's hosts file. Compose services are
+  covered by having no AWS credentials, no SDK in the images (checked in the `images` job) and the provider choice, not by a network block.
+- `/etc/hosts` has no wildcards: a service or region missing from the list is not blocked. The credential check is what makes
+  a missed call harmless (it would fail unauthenticated).
+- The Go guard sees the main module only; `test/e2e` is a separate module (Temporal pulls the SDK there as an indirect dependency
+  and nothing imports it).
+- `kit/models.py` is allowed to import the bedrock provider; the guard does not prove the import stays lazy. The `images` job's
+  `bedrock_agentcore` check and the fail-closed provider test cover the runtime side.
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
