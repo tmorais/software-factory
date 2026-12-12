@@ -47,13 +47,13 @@ In order. Each step should be demoable on its own.
 | 1 | ✅ Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
 | 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
 | 3 | ✅ `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
-| 4 | ◐ GitHub App for the factory (`forge.AppTokenSource`; `GITHUB_TOKEN` stays the fallback); secrets in `.env` and `deploy/local/secrets/`. Built and unit-tested; live App run pending the private key | Identity | One App, not per agent, in `local`. See How step 4 works | S |
+| 4 | ✅ GitHub App for the factory (`forge.AppTokenSource`; `GITHUB_TOKEN` stays the fallback); secrets in `.env` and `deploy/local/secrets/`. Live run 2026-12-11 | Identity | One App, not per agent, in `local`. See How step 4 works | S |
 | 5 | ✅ CI adapter (`internal/cicontainer`, `factoryd -ci=container`): run `verification_command` in a container on the PR head; also read GitHub check runs when the repo has Actions | CI | The command is fixed by the Work Order; agents cannot change it (invariant 7) | M |
-| 6 | ◐ Factory serial queue `Lander` (`internal/lander`, `factoryd -lander=github`): per-repo slot → update branch → re-verify a changed head → squash-merge pinned to the SHA | Lander | Emits queue-wait and land-time metrics for ADR-0004 (audit event + slog; OTel in step 11). Built and tested; live run pending (see How step 6 works) | M |
+| 6 | ✅ Factory serial queue `Lander` (`internal/lander`, `factoryd -lander=github`): per-repo slot → update branch → re-verify a changed head → squash-merge pinned to the SHA | Lander | Emits queue-wait and land-time metrics for ADR-0004 (audit event + slog; OTel in step 11). Live run 2026-12-11 (see How step 6 works) | M |
 | 7 | ✅ Postgres Work Order store (`internal/workorder/pgstore`, `factoryd -store=postgres`, ADR-0016) | Store | Same `workorder.Store` interface; one contract suite for memory and Postgres | S |
 | 8 | ✅ Audit sink: append-only, hash-chained Postgres table (`internal/audit/pgaudit`, `factoryd -audit=postgres`, `make audit-verify`) | Audit | Same audit event schema as `aws` | S |
-| 9 | ◐ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Built and tested; live run pending (see How step 9 works) | M |
-| 10 | ◐ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Built and unit-tested; live run blocked on a `GITHUB_TOKEN` (see How step 10 works) | S |
+| 9 | ✅ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Live run 2026-12-11 (see How step 9 works) | M |
+| 10 | ✅ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Live run 2026-12-11 (see How step 10 works) | S |
 | 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
 | 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
@@ -62,7 +62,7 @@ In order. Each step should be demoable on its own.
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
 - For `FACTORY_MODEL_PROVIDER=ollama`: Ollama installed natively (GPU access is poor from inside Docker on macOS)
-  and the model pulled: `make ollama-pull` (default `gemma4:latest`, ~6 GB). Larger coder models land more changes;
+  and the model pulled: `make ollama-pull` (default `qwen3.8:27b`, ~17 GB). Larger coder models land more changes;
   set `FACTORY_MODEL_ID` in `deploy/local/.env` if the machine has the RAM.
 - For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
 - A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
@@ -138,7 +138,9 @@ In order. Each step should be demoable on its own.
   gate decision are for the pre-update SHA (the update only adds base commits; a diff-level re-gate is not built);
   a Land retried after update-branch already moved the head fails closed (`HeadMoved`); with `-ci=fake` the re-check
   passes anything (startup warns); squash commit title is `<work order id> (#<pr>)`.
-- Live run: pending. It truly squash-merges a sandbox PR on tmorais/factory-sandbox (intended).
+- Live run (2026-12-11, tmorais/factory-sandbox#3, qwen3.8:27b, all real adapters): green lane → slot wait 28 ms, land 3.8 s, no
+  update-branch, squash-merged by the App as `9a8a77d`; `land.completed` and `workorder.landed` in the audit chain.
+  See "Live end-to-end run" below.
 
 ## How step 4 works
 - **Config (factoryd only).** `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`. If any is
@@ -165,9 +167,9 @@ In order. Each step should be demoable on its own.
 - Validation: JWT header/claims/signature verified against the public key; token exchange, cache, refresh margin and
   concurrent single-flight against an `httptest` server; `GitHub` client picks up the refreshed token per call;
   selection (neither, token, App, App over token, partial, missing file) in `cmd/factoryd`.
-- **Not done: live App run.** The private key was not present at `deploy/local/secrets/github-app.pem` when this was
-  built, so the live Work Order with the App is pending. Run
-  `FACTORY_AGENT=http FACTORY_CI=container FACTORY_RISK=rules make up-app && make store-reset && make demo-sandbox`.
+- Live run (2026-12-11, tmorais/factory-sandbox#3): App auth for clone/push, PR, check runs, compare and merge; the PR author and the
+  merger is `app/tmorais-software-factory`. A malformed `GITHUB_APP_ID` fails factoryd at startup (fail closed, value
+  not echoed).
 - Gaps: one installation per factoryd (no multi-repo routing); no key rotation without restart.
 
 ## How step 7 works
@@ -264,10 +266,8 @@ In order. Each step should be demoable on its own.
   `forge` tests cover compare pagination and the 300-file cap. The scorer was also run against the real GitHub compare
   responses of `tmorais/factory-sandbox` PRs #1 and #2 (`requirements.txt` only, +1/-1 and +2/-2): `low`, reason
   `low: 1 files, N lines changed; no sensitive, forbidden or test-weakening changes`.
-- **Not done: full live Work Order.** The Compose `factoryd` exited at startup with `-agent=http needs AGENT_URL and
-  GITHUB_TOKEN` because no `GITHUB_TOKEN` reached it from `deploy/local/.env`. Re-run with the token set:
-  `FACTORY_AGENT=http FACTORY_CI=container FACTORY_RISK=rules make up-app && make store-reset && make demo-sandbox`,
-  then `make demo-get` and `make demo-audit ID=wo-2026-900001`.
+- Live run (2026-12-11, tmorais/factory-sandbox#3): `requirements.txt` +2/-2 scored `low` (`low: 1 files, 2 lines changed; no
+  sensitive, forbidden or test-weakening changes`), reason in `risk.scored`.
 - Gaps: thresholds are repo-agnostic constants (no per-repo override); no generated-file detection; test-declaration
   patterns cover Go, Python, JS/TS and JUnit only; a scorer error fails the workflow (`risk scoring failed`) instead of
   escalating to a human.
@@ -310,10 +310,23 @@ In order. Each step should be demoable on its own.
 - **Closes the step 3 gap partially:** forbidden paths, test weakening and CI-definition changes now hard-deny landing
   on the exact SHA. The branch is still pushed before the gate runs (the check is at land, not at push), so a denied
   change leaves an open PR/branch for a human to look at; a pre-push check remains a gap.
+- Live run (2026-12-11, tmorais/factory-sandbox#3): `gate.decided` with `outcome=allow-land`, `engine` cedar-go, followed by
+  `gate.green-lane`; the Lander merged.
 - Gaps: "verification command changed" is approximated by a changed CI definition (the Work Order's own
   `verification_command` cannot be altered by the agent, invariant 7, and the scorer does not parse Makefiles);
   the Cedar schema is not machine-validated in process (cedar-go validates syntax only; AVP / the Cedar CLI will);
   no per-repo or per-class policy overrides; policy changes need a factoryd restart.
+
+## Live end-to-end run (2026-12-11)
+`FACTORY_AGENT=http FACTORY_CI=container FACTORY_RISK=rules FACTORY_LANDER=github FACTORY_POLICY=cedar make up-app`,
+GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmorais/factory-sandbox`.
+
+- **gemma4 (default model): failed closed.** The first commit dropped the trailing newline, `make verify` failed, and the
+  Auto-Fix attempt got the output tail but rewrote the file identically → `NoChanges` → Work Order `failed`, PR left
+  open. The sandbox's `verify` prints nothing on failure (`test -z ...`), so the tail does not say what is wrong.
+- **qwen3.8:27b (`FACTORY_MODEL_ID=qwen3.8:27b`): landed** on the same PR (tmorais/factory-sandbox#3): agent → checks passed → risk `low`
+  → Cedar `allow-land` → Lander squash-merge `9a8a77d`. `make audit-verify`: chain OK, 57 events.
+- Follow-up: the Ollama default is now `qwen3.8:27b` (ADR-0014 open question 2). Gap: a failed Work Order leaves its PR open with no comment saying why.
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no

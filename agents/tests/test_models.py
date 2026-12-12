@@ -101,3 +101,16 @@ def test_build_agent_with_ollama_never_touches_bedrock(tmp_path, monkeypatch):
     monkeypatch.setenv("FACTORY_MODEL_PROVIDER", "ollama")
     agent = build_agent(*_wo_ws(tmp_path))
     assert type(agent.model).__name__ == "OllamaModel"
+
+
+@pytest.mark.parametrize(
+    ("model_id", "out"),
+    [("claude-opus-5-5", 20.0), ("claude-sonnet-5-5", 10.0), ("claude-haiku-5-5", 0.50), ("claude-unknown", 20.0)],
+)
+def test_anthropic_models_priced_per_model(model_id, out):
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic", "FACTORY_MODEL_ID": model_id})
+    assert (cfg.model_id, cfg.price().usd_per_mtok_out) == (model_id, out)
+
+
+def test_ollama_default_is_qwen():
+    assert DEFAULT_MODEL_ID["ollama"] == "qwen3.8:27b"
