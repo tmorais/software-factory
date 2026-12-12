@@ -11,11 +11,22 @@ import (
 	"strings"
 )
 
+// HTTPError is a non-2xx GitHub response. Callers that must tell 405 from 409 from 422
+// (the Lander) recover it with errors.As; it survives the NonRetryable wrapper.
+type HTTPError struct {
+	Method, Path string
+	Status       int
+	Body         string
+	Msg          string
+}
+
+func (e *HTTPError) Error() string { return e.Msg }
+
 // GitHub is the minimal REST client the factory needs.
 type GitHub struct {
-	Base  string // e.g. https://api.github.com
-	Token string
-	HTTP  *http.Client
+	Base   string      // e.g. https://api.github.com
+	Tokens TokenSource // per-call credential (static token or GitHub App installation)
+	HTTP   *http.Client
 }
 
 func (g GitHub) do(ctx context.Context, method, path string, body any, out any) error {
@@ -33,7 +44,11 @@ func (g GitHub) do(ctx context.Context, method, path string, body any, out any) 
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("Authorization", "Bearer "+g.Token)
+	tok, err := tokenOf(ctx, g.Tokens)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -46,12 +61,14 @@ func (g GitHub) do(ctx context.Context, method, path string, body any, out any) 
 		return fmt.Errorf("github %s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if resp.StatusCode >= 300 {
-		e := fmt.Errorf("github %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
+		e := error(&HTTPError{Method: method, Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw)),
+			Msg: fmt.Sprintf("github %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))})
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
 			if need := resp.Header.Get("X-Accepted-GitHub-Permissions"); need != "" {
-				e = fmt.Errorf("github %s %s: %d: token lacks permission (GitHub accepts: %s)", method, path, resp.StatusCode, need)
+				e = &HTTPError{Method: method, Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw)),
+					Msg: fmt.Sprintf("github %s %s: %d: token lacks permission (GitHub accepts: %s)", method, path, resp.StatusCode, need)}
 			}
 		}
 		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
@@ -103,6 +120,51 @@ func (g GitHub) HasActiveWorkflows(ctx context.Context, repo string) (bool, erro
 		}
 	}
 	return false, nil
+}
+
+// CompareFile is one file in a base...head comparison.
+type CompareFile struct {
+	Filename         string `json:"filename"`
+	PreviousFilename string `json:"previous_filename"`
+	Status           string `json:"status"` // added | removed | modified | renamed | copied | changed | unchanged
+	Additions        int    `json:"additions"`
+	Deletions        int    `json:"deletions"`
+	Patch            string `json:"patch"` // absent for binary or very large files
+}
+
+// CompareResult is the file list of base...head.
+type CompareResult struct {
+	Files []CompareFile
+	// Truncated is true when GitHub's cap (compareFilesCap) was reached: files may be missing.
+	Truncated bool
+}
+
+// compareFilesCap is the most files the compare endpoint will ever list.
+const compareFilesCap = 300
+
+// Compare lists the files changed by head (a SHA) relative to the merge base with base (a branch),
+// following pagination up to GitHub's cap.
+func (g GitHub) Compare(ctx context.Context, repo, base, head string) (CompareResult, error) {
+	const perPage = 50
+	var res CompareResult
+	for page := 1; ; page++ {
+		var out struct {
+			Files []CompareFile `json:"files"`
+		}
+		path := fmt.Sprintf("/repos/%s/compare/%s...%s?per_page=%d&page=%d", repo, url.PathEscape(base), url.PathEscape(head), perPage, page)
+		if err := g.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+			return res, err
+		}
+		res.Files = append(res.Files, out.Files...)
+		if len(out.Files) < perPage {
+			break
+		}
+		if len(res.Files) >= compareFilesCap {
+			res.Truncated = true
+			break
+		}
+	}
+	return res, nil
 }
 
 // CheckRun is one GitHub check run on a commit.

@@ -22,9 +22,9 @@ import (
 //   - passes credentials per command via GIT_CONFIG_* env, never in a remote URL or config file.
 type Git struct {
 	GitDir   string
-	WorkTree string // empty for bare operations
-	Token    string // optional; sent as an http.extraheader for this command only
-	Remote   string // fetch/push URL (no credentials)
+	WorkTree string      // empty for bare operations
+	Tokens   TokenSource // optional; resolved per command, sent as an http.extraheader for that command only
+	Remote   string      // fetch/push URL (no credentials)
 }
 
 // safety flags applied to every command (P08).
@@ -44,12 +44,16 @@ func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 		full = append(full, "--work-tree="+g.WorkTree)
 	}
 	full = append(full, args...)
+	tok, err := tokenOf(ctx, g.Tokens)
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
+	}
 	cmd := exec.CommandContext(ctx, "git", full...)
-	cmd.Env = g.env()
+	cmd.Env = g.env(tok)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, Redact(strings.TrimSpace(stderr.String()), g.Token))
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, Redact(strings.TrimSpace(stderr.String()), tok))
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
@@ -63,7 +67,7 @@ func (g Git) Init(ctx context.Context) error {
 	return err
 }
 
-func (g Git) env() []string {
+func (g Git) env(token string) []string {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + os.TempDir(), // ignore any user/global config
@@ -75,8 +79,8 @@ func (g Git) env() []string {
 		"GIT_COMMITTER_NAME=software-factory",
 		"GIT_COMMITTER_EMAIL=factory@users.noreply.github.com",
 	}
-	if g.Token != "" {
-		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + g.Token))
+	if token != "" {
+		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 		env = append(env,
 			"GIT_CONFIG_COUNT=1",
 			"GIT_CONFIG_KEY_0=http.extraheader",

@@ -1,6 +1,8 @@
 package playbook_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,7 +12,9 @@ import (
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
+	policycedar "github.com/tmorais/software-factory/internal/policy/cedar"
 	"github.com/tmorais/software-factory/internal/workorder"
+	"github.com/tmorais/software-factory/policies"
 )
 
 type harness struct {
@@ -93,6 +97,14 @@ func TestA3LowRiskLandsThroughGreenLane(t *testing.T) {
 	require.InDelta(t, 10.0, st.SpentUSD, 0.001)
 	require.Contains(t, h.auditTypes(), "gate.green-lane")
 	require.Contains(t, h.auditTypes(), "workorder.landed")
+	require.Contains(t, h.auditTypes(), "land.completed")
+	for _, e := range h.audit.Events {
+		if e.Type == "land.completed" {
+			require.Contains(t, e.Attrs, "slot_wait_ms")
+			require.Contains(t, e.Attrs, "land_ms")
+			require.Equal(t, st.MergeSHA, e.Attrs["merge_sha"])
+		}
+	}
 }
 
 func TestA0ShadowNeverOpensPR(t *testing.T) {
@@ -174,4 +186,104 @@ func TestHumanGateTimesOut(t *testing.T) {
 	st := h.run(t, w)
 	require.Equal(t, workorder.StatusRejected, st.Status)
 	require.Contains(t, st.Reason, "no human decision")
+}
+
+type stubGate struct {
+	d   playbook.GateDecision
+	err error
+}
+
+func (g stubGate) Evaluate(context.Context, playbook.GateRequest) (playbook.GateDecision, error) {
+	return g.d, g.err
+}
+
+type factsRisk struct{ facts playbook.DiffFacts }
+
+func (r factsRisk) Score(context.Context, playbook.RiskRequest) (playbook.RiskResult, error) {
+	return playbook.RiskResult{Level: workorder.RiskLow, Score: 0.1, Facts: r.facts}, nil
+}
+
+func cedarGate(t *testing.T) playbook.PolicyGate {
+	t.Helper()
+	g, err := policycedar.New(policies.FS)
+	require.NoError(t, err)
+	return g
+}
+
+func gateEvent(t *testing.T, h *harness) playbook.AuditEvent {
+	t.Helper()
+	for _, e := range h.audit.Events {
+		if e.Type == "gate.decided" {
+			return e
+		}
+	}
+	require.Fail(t, "no gate.decided audit event")
+	return playbook.AuditEvent{}
+}
+
+func TestCedarGateGreenLaneRecordsPolicyIDs(t *testing.T) {
+	w := wo(workorder.A3)
+	h := newHarness(t, w, playbook.Ports{Gate: cedarGate(t)})
+	st := h.run(t, w)
+	require.Equal(t, workorder.StatusLanded, st.Status)
+	require.Equal(t, "policy", st.Approver)
+	ev := gateEvent(t, h)
+	require.Equal(t, "allow-land", ev.Attrs["outcome"])
+	require.Equal(t, "green-lane", ev.Attrs["policy_ids"])
+	require.Equal(t, "cedar-go", ev.Attrs["engine"])
+	require.NotEmpty(t, ev.Attrs["policy_version"])
+	require.Contains(t, h.auditTypes(), "gate.green-lane")
+}
+
+func TestCedarGateDeniesForbiddenPathEvenOnGreenLane(t *testing.T) {
+	w := wo(workorder.A4)
+	h := newHarness(t, w, playbook.Ports{Gate: cedarGate(t),
+		Risk: factsRisk{playbook.DiffFacts{ForbiddenHits: []string{"infra/prod/main.tf"}}}})
+	st := h.run(t, w)
+	require.Equal(t, workorder.StatusRejected, st.Status)
+	require.Contains(t, st.Reason, "forbidden-paths")
+	require.Empty(t, st.MergeSHA)
+	ev := gateEvent(t, h)
+	require.Equal(t, "deny", ev.Attrs["outcome"])
+	require.Equal(t, "forbidden-paths", ev.Attrs["policy_ids"])
+	require.NotContains(t, h.auditTypes(), "gate.green-lane")
+}
+
+func TestCedarGateRequireHumanWaitsForSignal(t *testing.T) {
+	w := wo(workorder.A2)
+	h := newHarness(t, w, playbook.Ports{Gate: cedarGate(t)})
+	h.env.RegisterDelayedCallback(func() {
+		h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: "alice"})
+	}, time.Hour)
+	st := h.run(t, w)
+	require.Equal(t, workorder.StatusLanded, st.Status)
+	require.Equal(t, "alice", st.Approver)
+	require.Equal(t, "require-human", gateEvent(t, h).Attrs["outcome"])
+}
+
+func TestGateErrorFailsClosedToHuman(t *testing.T) {
+	w := wo(workorder.A4)
+	h := newHarness(t, w, playbook.Ports{Gate: stubGate{err: errors.New("boom")}})
+	st := h.run(t, w) // no human signal: times out, never lands
+	require.Equal(t, workorder.StatusRejected, st.Status)
+	require.Contains(t, st.Reason, "no human decision")
+	ev := gateEvent(t, h)
+	require.Equal(t, "require-human", ev.Attrs["outcome"])
+	require.Contains(t, ev.Attrs["reason"], "boom")
+}
+
+func TestGateUnknownOutcomeFailsClosedToHuman(t *testing.T) {
+	w := wo(workorder.A4)
+	h := newHarness(t, w, playbook.Ports{Gate: stubGate{d: playbook.GateDecision{Outcome: "maybe"}}})
+	st := h.run(t, w)
+	require.Equal(t, workorder.StatusRejected, st.Status)
+	require.NotContains(t, h.auditTypes(), "gate.green-lane")
+}
+
+func TestDefaultGateIsLegacyRule(t *testing.T) {
+	w := wo(workorder.A3)
+	h := newHarness(t, w, playbook.Ports{}) // Gate nil
+	st := h.run(t, w)
+	require.Equal(t, workorder.StatusLanded, st.Status)
+	require.Equal(t, "go", gateEvent(t, h).Attrs["engine"])
 }

@@ -77,6 +77,42 @@ type RiskResult struct {
 	Level   workorder.RiskLevel `json:"level"`
 	Score   float64             `json:"score"`
 	Reasons []string            `json:"reasons,omitempty"`
+	// Facts are the structured diff facts behind Reasons, for the policy gate (zero when the scorer
+	// does not look at a real diff, e.g. the fake).
+	Facts DiffFacts `json:"facts"`
+}
+
+// DiffFacts is what the policy gate needs to know about the change beyond the risk level.
+type DiffFacts struct {
+	ForbiddenHits       []string `json:"forbidden_hits,omitempty"`       // changed paths matching forbidden_paths
+	TestsWeakened       int      `json:"tests_weakened,omitempty"`       // deleted/shrunk tests, removed tests, skip markers
+	VerificationChanged bool     `json:"verification_changed,omitempty"` // CI / verification definitions touched
+}
+
+// GateOutcome is the policy gate's verdict.
+type GateOutcome string
+
+const (
+	GateAllowLand    GateOutcome = "allow-land"    // green lane: land without a human
+	GateRequireHuman GateOutcome = "require-human" // wait for a human decision
+	GateDeny         GateOutcome = "deny"          // nobody may land this commit
+)
+
+// GateRequest asks the policy gate to decide on the exact SHA, with the risk assessment.
+type GateRequest struct {
+	WorkOrder workorder.WorkOrder `json:"work_order"`
+	HeadSHA   string              `json:"head_sha"`
+	Risk      RiskResult          `json:"risk"`
+}
+
+// GateDecision is the verdict plus the evidence for it (P09): the determining policy IDs and the
+// version (content hash) of the policy set that decided.
+type GateDecision struct {
+	Outcome       GateOutcome `json:"outcome"`
+	Engine        string      `json:"engine"`
+	PolicyIDs     []string    `json:"policy_ids,omitempty"`
+	PolicyVersion string      `json:"policy_version,omitempty"`
+	Reason        string      `json:"reason,omitempty"`
 }
 
 // LandRequest enqueues the PR in the merge queue at a pinned SHA.
@@ -90,6 +126,13 @@ type LandRequest struct {
 // LandResult reports the merge commit.
 type LandResult struct {
 	MergeSHA string `json:"merge_sha"`
+	// Queue metrics (ADR-0004); zero from the fake lander. The workflow records them as a
+	// land.completed audit event; OTel instruments arrive with step 11.
+	SlotWaitMS    int64  `json:"slot_wait_ms,omitempty"`   // time waiting for the per-repo slot
+	LandMS        int64  `json:"land_ms,omitempty"`        // total time inside Land, wait included
+	BranchUpdated bool   `json:"branch_updated,omitempty"` // base was merged into the PR branch
+	Rebases       int    `json:"rebases,omitempty"`        // extra update rounds after the first
+	LandedSHA     string `json:"landed_sha,omitempty"`     // the PR head that was squash-merged
 }
 
 // AuditEvent is one evidence record keyed by Work Order and SHA (P09).

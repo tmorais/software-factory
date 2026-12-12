@@ -2,6 +2,8 @@
 //
 // Local dev runs both in one process so they share the Work Order store:
 // in-memory by default, Postgres with -store=postgres (local-profile step 7).
+// Audit events go to the logging fake by default, to the hash-chained Postgres
+// table with -audit=postgres (local-profile step 8).
 // In AWS they run as separate deployments on the factory-control EKS
 // cluster, sharing the DynamoDB store (not built yet).
 package main
@@ -18,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	flagd "github.com/open-feature/go-sdk-contrib/providers/flagd/pkg"
 	"github.com/open-feature/go-sdk/openfeature"
 	"go.temporal.io/sdk/client"
@@ -25,12 +28,18 @@ import (
 
 	"github.com/tmorais/software-factory/internal/agenthttp"
 	"github.com/tmorais/software-factory/internal/api"
+	"github.com/tmorais/software-factory/internal/audit/pgaudit"
 	"github.com/tmorais/software-factory/internal/cicontainer"
+	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
+	"github.com/tmorais/software-factory/internal/lander"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
+	policycedar "github.com/tmorais/software-factory/internal/policy/cedar"
+	"github.com/tmorais/software-factory/internal/risk/rules"
 	"github.com/tmorais/software-factory/internal/workorder"
 	"github.com/tmorais/software-factory/internal/workorder/pgstore"
+	"github.com/tmorais/software-factory/policies"
 )
 
 func main() {
@@ -51,9 +60,13 @@ func main() {
 		ciMode       = flag.String("ci", envOr("FACTORY_CI", "fake"), "CI: fake | container (verification_command in ci-runner + GitHub check runs, ADR-0014 step 5)")
 		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for -ci=container")
 		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (-ci=container)")
-		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high")
+		riskMode     = flag.String("risk", envOr("FACTORY_RISK", "fake"), "risk scorer: fake | rules (deterministic diff rules from GitHub, ADR-0014 step 10; needs -agent=http)")
+		landerMode   = flag.String("lander", envOr("FACTORY_LANDER", "fake"), "merge: fake | github (serial per-repo queue: update branch, re-verify, squash-merge, ADR-0014 step 6; needs -agent=http; slot lock in Postgres with -store=postgres)")
+		policyMode   = flag.String("policy", envOr("FACTORY_POLICY", "legacy"), "policy gate: legacy (Go green-lane rule) | cedar (policies/*.cedar in process, ADR-0018)")
+		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high (for -risk=fake)")
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
-		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres")
+		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres and -audit=postgres")
+		auditMode    = flag.String("audit", envOr("FACTORY_AUDIT", "fake"), "audit sink: fake (log) | postgres (append-only hash-chained table, FACTORY_PG_DSN)")
 	)
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -83,6 +96,12 @@ func main() {
 	}
 	defer closeStore()
 
+	audit, closeAudit, err := buildAudit(ctx, log, *auditMode, *pgDSN)
+	if err != nil {
+		fatal(log, "audit sink", err)
+	}
+	defer closeAudit()
+
 	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot)
 	if err != nil {
 		fatal(log, "agent runner", err)
@@ -95,17 +114,38 @@ func main() {
 		fatal(log, "ci", err)
 	}
 
+	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient())
+	land, closeLander, err := buildLander(ctx, log, *landerMode, *agentMode, *ciMode, *githubAPI, *storeMode, *pgDSN, ci, kill)
+	if err != nil {
+		fatal(log, "lander", err)
+	}
+	defer closeLander()
+
+	risk, err := buildRisk(log, *riskMode, *agentMode, *githubAPI, workorder.RiskLevel(*fakeRisk))
+	if err != nil {
+		fatal(log, "risk scorer", err)
+	}
+
+	gate, err := buildGate(log, *policyMode)
+	if err != nil {
+		fatal(log, "policy gate", err)
+	}
+	if *policyMode == "cedar" && *riskMode != "rules" {
+		log.Warn("cedar gate without -risk=rules: no diff facts, so forbidden-paths, tests-weakened and verification-changed cannot fire")
+	}
+
 	if *runWorker {
 		w := worker.New(tc, playbook.TaskQueue, worker.Options{})
 		w.RegisterWorkflow(playbook.Workflow)
 		w.RegisterActivity(&playbook.Activities{P: playbook.Ports{
-			Kill:   killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()),
+			Kill:   kill,
 			Agent:  agent,
 			CI:     ci,
-			Risk:   fakes.Risk{Level: workorder.RiskLevel(*fakeRisk)},
-			Lander: fakes.Lander{},
-			Audit:  &fakes.Audit{Log: log},
+			Risk:   risk,
+			Lander: land,
+			Audit:  audit,
 			Store:  store,
+			Gate:   gate,
 		}})
 		if err := w.Start(); err != nil {
 			fatal(log, "worker start", err)
@@ -157,6 +197,26 @@ func buildStore(ctx context.Context, log *slog.Logger, mode, dsn string) (workor
 	return nil, nil, fmt.Errorf("unknown -store %q (memory | postgres)", mode)
 }
 
+// buildAudit picks the audit sink. The logging fake stays the default; postgres
+// fails startup if the database is unreachable instead of falling back.
+func buildAudit(ctx context.Context, log *slog.Logger, mode, dsn string) (playbook.AuditSink, func(), error) {
+	switch mode {
+	case "fake":
+		return &fakes.Audit{Log: log}, func() {}, nil
+	case "postgres":
+		octx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		s, err := pgaudit.Open(octx, dsn)
+		if err != nil {
+			return nil, nil, err
+		}
+		s.Log = log
+		log.Info("audit sink: postgres (hash-chained)")
+		return s, s.Close, nil
+	}
+	return nil, nil, fmt.Errorf("unknown -audit %q (fake | postgres)", mode)
+}
+
 // buildAgent picks the AgentRunner. Fakes stay the default so `make run` / `make up-app`
 // work without a GitHub token.
 func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (playbook.AgentRunner, error) {
@@ -164,18 +224,107 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (pla
 	case "fake":
 		return &fakes.Agent{CostUSD: 4.5}, nil
 	case "http":
-		token := os.Getenv("GITHUB_TOKEN")
-		if url == "" || token == "" {
-			return nil, errors.New("-agent=http needs AGENT_URL and GITHUB_TOKEN")
+		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+		if err != nil {
+			return nil, err
 		}
-		log.Warn("real agent enabled; risk and merge are still fakes (and CI unless -ci=container): the PR stays open even when the workflow reports landed",
-			"agent_url", url, "github_api", ghAPI)
+		if url == "" || tokens == nil {
+			return nil, errors.New("-agent=http needs AGENT_URL and " + errNeedsGitHub)
+		}
+		log.Warn("real agent enabled; merge is a fake unless -lander=github (and CI unless -ci=container, risk unless -risk=rules): the PR stays open even when the workflow reports landed",
+			"agent_url", url, "github_api", ghAPI, "github_auth", auth)
 		return &agenthttp.Runner{
-			AgentURL: url, Token: token, GitHubAPI: ghAPI,
+			AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
 			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log,
 		}, nil
 	default:
 		return nil, errors.New("-agent must be fake or http, got " + mode)
+	}
+}
+
+// buildRisk picks the risk scorer. The fake stays the default; rules scores the real diff of the
+// head SHA, so like -ci=container it needs real commits (-agent=http).
+func buildRisk(log *slog.Logger, mode, agentMode, ghAPI string, fakeLevel workorder.RiskLevel) (playbook.RiskScorer, error) {
+	switch mode {
+	case "fake":
+		return fakes.Risk{Level: fakeLevel}, nil
+	case "rules":
+		if agentMode != "http" {
+			return nil, errors.New("-risk=rules needs -agent=http: fake agent SHAs are not real commits")
+		}
+		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+		if err != nil {
+			return nil, err
+		}
+		if tokens == nil {
+			return nil, errors.New("-risk=rules needs " + errNeedsGitHub)
+		}
+		log.Info("rules risk scorer enabled", "github_api", ghAPI, "github_auth", auth)
+		return rules.New(rules.GitHubDiff{GH: forge.GitHub{Base: ghAPI, Tokens: tokens}}), nil
+	default:
+		return nil, errors.New("-risk must be fake or rules, got " + mode)
+	}
+}
+
+// buildLander picks the merge port. fake stays default. github needs real commits (-agent=http)
+// and a way to verify a head SHA that update-branch changes: with -ci=fake that re-check passes
+// anything, so it warns. The per-repo slot is a Postgres advisory lock when the store is
+// Postgres (correct across several factoryd), else an in-process mutex (single worker only).
+func buildLander(ctx context.Context, log *slog.Logger, mode, agentMode, ciMode, ghAPI, storeMode, dsn string, ci playbook.CI, kill killswitch.Checker) (playbook.Lander, func(), error) {
+	switch mode {
+	case "fake":
+		return fakes.Lander{}, func() {}, nil
+	case "github":
+		if agentMode != "http" {
+			return nil, nil, errors.New("-lander=github needs -agent=http: fake agent PRs do not exist on GitHub")
+		}
+		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+		if err != nil {
+			return nil, nil, err
+		}
+		if tokens == nil {
+			return nil, nil, errors.New("-lander=github needs " + errNeedsGitHub)
+		}
+		if ciMode != "container" {
+			log.Warn("-lander=github without -ci=container: if update-branch changes the head, the re-check is fake and passes; only GitHub's required checks guard the merge")
+		}
+		l := &lander.Lander{GitHubAPI: ghAPI, Tokens: tokens, CI: ci, Kill: kill, Log: log}
+		closeFn := func() {}
+		if storeMode == "postgres" {
+			octx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			pool, err := pgxpool.New(octx, dsn)
+			if err != nil {
+				return nil, nil, fmt.Errorf("lander lock pool: %w", err)
+			}
+			if err := pool.Ping(octx); err != nil {
+				pool.Close()
+				return nil, nil, fmt.Errorf("lander lock pool: %w", err)
+			}
+			l.Locker, closeFn = &lander.PGLocker{Pool: pool}, pool.Close
+		}
+		log.Warn("real lander enabled: green-lane PRs are squash-merged on GitHub", "github_api", ghAPI, "github_auth", auth, "slot_lock", map[bool]string{true: "postgres-advisory", false: "in-process"}[storeMode == "postgres"])
+		return l, closeFn, nil
+	default:
+		return nil, nil, errors.New("-lander must be fake or github, got " + mode)
+	}
+}
+
+// buildGate picks the policy gate. legacy (the in-code rule) stays the default; cedar evaluates the
+// policy files embedded from /policies and fails startup if they do not parse.
+func buildGate(log *slog.Logger, mode string) (playbook.PolicyGate, error) {
+	switch mode {
+	case "legacy":
+		return playbook.LegacyGate{}, nil
+	case "cedar":
+		g, err := policycedar.New(policies.FS)
+		if err != nil {
+			return nil, err
+		}
+		log.Info("cedar policy gate enabled", "engine", policycedar.Engine)
+		return g, nil
+	default:
+		return nil, errors.New("-policy must be legacy or cedar, got " + mode)
 	}
 }
 
@@ -185,15 +334,18 @@ func buildCI(log *slog.Logger, mode, agentMode, url, ghAPI, ciRoot, gitRoot stri
 	case "fake":
 		return &fakes.CI{FailFirst: failFirst}, nil
 	case "container":
-		token := os.Getenv("GITHUB_TOKEN")
 		if agentMode != "http" {
 			return nil, errors.New("-ci=container needs -agent=http: fake agent SHAs are not real commits")
 		}
-		if url == "" || token == "" {
-			return nil, errors.New("-ci=container needs CI_URL and GITHUB_TOKEN")
+		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+		if err != nil {
+			return nil, err
 		}
-		log.Info("container CI enabled", "ci_url", url)
-		return &cicontainer.CI{RunnerURL: url, Token: token, GitHubAPI: ghAPI, CIRoot: ciRoot, GitRoot: gitRoot, Log: log}, nil
+		if url == "" || tokens == nil {
+			return nil, errors.New("-ci=container needs CI_URL and " + errNeedsGitHub)
+		}
+		log.Info("container CI enabled", "ci_url", url, "github_auth", auth)
+		return &cicontainer.CI{RunnerURL: url, Tokens: tokens, GitHubAPI: ghAPI, CIRoot: ciRoot, GitRoot: gitRoot, Log: log}, nil
 	default:
 		return nil, errors.New("-ci must be fake or container, got " + mode)
 	}

@@ -18,6 +18,8 @@
 - Go has two mainstream Postgres drivers: `jackc/pgx` (native protocol, own pool, also a `database/sql` driver) and
   `lib/pq` (`database/sql` only, in maintenance mode, its README points to pgx).
 
+See also [ADR-0017](ADR-0017-dynamodb-nosql-alternative-for-the-store.md) (proposed): DynamoDB / DynamoDB Local as the NoSQL alternative.
+
 ## Decision
 We will use **pgx v5** (`github.com/jackc/pgx/v5`, MIT) with its native `pgxpool` API, imported only in
 `internal/workorder/pgstore`, and apply embedded, versioned SQL migrations at startup under a Postgres advisory lock.

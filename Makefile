@@ -1,6 +1,7 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app build-images logs down run demo-create demo-sandbox demo-get demo-store store-reset kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
-COMPOSE := docker compose -f deploy/local/docker-compose.yml
+# The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
+COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml)
 WO      ?= examples/workorders/dependency-upgrade.json
 ID      ?= wo-2026-000123
 VENV    := agents/.venv
@@ -57,8 +58,8 @@ test-agents: ## Strands agent kit tests
 test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
 
-test-pg: ## Postgres Work Order store contract tests against PG_DSN (make up first; CI uses a service container)
-	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/
+test-pg: ## Postgres store contract, audit chain and lander lock tests against PG_DSN (make up first; CI uses a service container)
+	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 
 lint: ## gofmt + go vet
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
@@ -79,13 +80,13 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_STORE=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .
 
-demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + GITHUB_TOKEN in .env; see 01-local-profile.md)
+demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + GitHub App or GITHUB_TOKEN in .env; see 01-local-profile.md)
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @examples/workorders/sandbox-dependency-upgrade.json | jq .
 
 demo-get: ## Show Work Order + live workflow state
@@ -94,5 +95,11 @@ demo-get: ## Show Work Order + live workflow state
 demo-store: ## Show Work Order records in the Compose Postgres (FACTORY_STORE=postgres)
 	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT id, status, run_id, updated_at, work_order->>'work_class' AS class FROM work_orders ORDER BY updated_at"
 
-store-reset: ## Delete all Work Order records from the Compose Postgres (they survive make down; demo IDs then 409)
+demo-audit: ## Show the audit chain for Work Order $(ID) in the Compose Postgres (FACTORY_AUDIT=postgres)
+	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT seq, type, sha, left(prev_hash, 12) AS prev_hash, left(hash, 12) AS hash, hash = encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex') AS hash_ok, event::jsonb->'attrs'->>'reasons' AS risk_reasons, event::jsonb->'attrs'->>'outcome' AS gate_outcome, event::jsonb->'attrs'->>'policy_ids' AS policy_ids, event::jsonb->'attrs'->>'policy_version' AS policy_version FROM audit_events WHERE work_order_id = '$(ID)' ORDER BY seq"
+
+audit-verify: ## Walk the whole audit chain in PG_DSN; non-zero exit on the first broken link
+	go run ./cmd/auditverify -pg-dsn '$(PG_DSN)'
+
+store-reset: ## Delete all Work Order records from the Compose Postgres (they survive make down; demo IDs then 409). Audit is append-only: never reset
 	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "TRUNCATE work_orders"

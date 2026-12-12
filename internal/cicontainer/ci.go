@@ -32,8 +32,8 @@ import (
 
 // CI implements playbook.CI.
 type CI struct {
-	RunnerURL string // ci-runner base URL, e.g. http://ci-runner:8080
-	Token     string // GitHub token (fetch + check runs)
+	RunnerURL string            // ci-runner base URL, e.g. http://ci-runner:8080
+	Tokens    forge.TokenSource // GitHub credential (fetch + check runs)
 	GitHubAPI string
 	CIRoot    string // shared with ci-runner only, e.g. /ci
 	GitRoot   string // factoryd only
@@ -122,7 +122,7 @@ func (c *CI) checkout(ctx context.Context, wo workorder.WorkOrder, sha string) (
 			return "", fmt.Errorf("mkdir %s: %w", d, err)
 		}
 	}
-	g := forge.Git{GitDir: gitDir, WorkTree: tree, Token: c.Token, Remote: c.remote(wo.Target.Repo)}
+	g := forge.Git{GitDir: gitDir, WorkTree: tree, Tokens: c.Tokens, Remote: c.remote(wo.Target.Repo)}
 	if err := g.Init(ctx); err != nil {
 		return "", err
 	}
@@ -223,7 +223,7 @@ func (c *CI) gh() forge.GitHub {
 	if api == "" {
 		api = "https://api.github.com"
 	}
-	return forge.GitHub{Base: api, Token: c.Token, HTTP: c.httpClient()}
+	return forge.GitHub{Base: api, Tokens: c.Tokens, HTTP: c.httpClient()}
 }
 
 func (c *CI) httpClient() *http.Client {

@@ -18,6 +18,24 @@ type Ports struct {
 	Lander Lander      // GitHub merge queue (ADR-0008)
 	Audit  AuditSink   // Firehose → S3 Object Lock (P09)
 	Store  workorder.Store
+	Gate   PolicyGate // policy gate (P09, ADR-0003); nil means LegacyGate (Go rules)
+}
+
+// PolicyGate decides whether a change may land without a human. Implementations must fail
+// closed: an error means the gate could not decide, and the activity then requires a human.
+type PolicyGate interface {
+	Evaluate(ctx context.Context, req GateRequest) (GateDecision, error)
+}
+
+// LegacyGate is the default gate: the in-code green-lane rule (workorder.GreenLaneEligible).
+type LegacyGate struct{}
+
+func (LegacyGate) Evaluate(_ context.Context, req GateRequest) (GateDecision, error) {
+	d := GateDecision{Engine: "go", Outcome: GateRequireHuman}
+	if workorder.GreenLaneEligible(req.WorkOrder.AutonomyLevel, req.Risk.Level, req.WorkOrder.Policy.RiskCeiling) {
+		d.Outcome = GateAllowLand
+	}
+	return d, nil
 }
 
 type AgentRunner interface {
@@ -71,6 +89,25 @@ func (a *Activities) RunChecks(ctx context.Context, wo workorder.WorkOrder, head
 
 func (a *Activities) ScoreRisk(ctx context.Context, req RiskRequest) (RiskResult, error) {
 	return a.P.Risk.Score(ctx, req)
+}
+
+// EvaluateGate runs the policy gate. It never returns an error: a gate that cannot decide yields
+// require-human (fail closed, never allow), with the cause in Reason.
+func (a *Activities) EvaluateGate(ctx context.Context, req GateRequest) (GateDecision, error) {
+	gate := a.P.Gate
+	if gate == nil {
+		gate = LegacyGate{}
+	}
+	d, err := gate.Evaluate(ctx, req)
+	if err != nil {
+		return GateDecision{Outcome: GateRequireHuman, Engine: d.Engine, Reason: "policy gate failed, human required: " + err.Error()}, nil
+	}
+	switch d.Outcome {
+	case GateAllowLand, GateRequireHuman, GateDeny:
+	default:
+		return GateDecision{Outcome: GateRequireHuman, Engine: d.Engine, Reason: fmt.Sprintf("policy gate returned unknown outcome %q, human required", d.Outcome)}, nil
+	}
+	return d, nil
 }
 
 func (a *Activities) Land(ctx context.Context, req LandRequest) (LandResult, error) {
