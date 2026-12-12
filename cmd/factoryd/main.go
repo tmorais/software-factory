@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -69,6 +70,7 @@ func main() {
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high (for -risk=fake)")
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
 		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres and -audit=postgres")
+		temporalUI   = flag.String("temporal-ui", envOr("TEMPORAL_UI_URL", "http://localhost:8233"), "Temporal UI base URL for Factory Console links (browser-facing)")
 		auditMode    = flag.String("audit", envOr("FACTORY_AUDIT", "fake"), "audit sink: fake (log) | postgres (append-only hash-chained table, FACTORY_PG_DSN)")
 	)
 	flag.Parse()
@@ -186,6 +188,9 @@ func main() {
 		Handler: (&api.Server{
 			Store: store, Log: log, Now: time.Now,
 			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
+			// Read model and Factory Console (ADR-0015, local-profile step 14).
+			Audit: auditReader(audit), Kill: kill, Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
+			TemporalUIURL: *temporalUI, Namespace: *namespace,
 		}).Handler(),
 	}
 	go func() {
@@ -374,6 +379,25 @@ func buildCI(log *slog.Logger, mode, agentMode, url, ghAPI, ciRoot, gitRoot stri
 	default:
 		return nil, errors.New("-ci must be fake or container, got " + mode)
 	}
+}
+
+// auditReader exposes the sink's read path to the console when it has one (Postgres and the fake do).
+func auditReader(a playbook.AuditSink) api.AuditReader {
+	r, _ := a.(api.AuditReader)
+	return r
+}
+
+// healthProbes lists the HTTP components worth probing for the console System view: only the ones
+// this process was configured to use, so a fake-only run does not show phantom "down" services.
+func healthProbes(agentMode, agentURL, ciMode, ciURL string) []api.Probe {
+	var ps []api.Probe
+	if agentMode == "http" && agentURL != "" {
+		ps = append(ps, api.Probe{Name: "agent", URL: strings.TrimRight(agentURL, "/") + "/ping"})
+	}
+	if ciMode == "container" && ciURL != "" {
+		ps = append(ps, api.Probe{Name: "ci-runner", URL: strings.TrimRight(ciURL, "/") + "/ping"})
+	}
+	return ps
 }
 
 func flagSet(name string) bool {

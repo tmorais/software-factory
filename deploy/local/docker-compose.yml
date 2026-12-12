@@ -71,7 +71,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_GRPC:-}   # empty = telemetry off (step 11, ADR-0019); `make up-otel` sets it
       OTEL_SERVICE_NAME: factoryd
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"   # API + Factory Console (unauthenticated, read-only): loopback only
     networks: [default, ci, store]
     volumes:
       - workspace:/workspace

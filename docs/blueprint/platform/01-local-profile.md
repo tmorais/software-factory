@@ -61,7 +61,7 @@ In order. Each step should be demoable on its own.
 | 11 | ✅ OTel Collector + Jaeger in Compose (`make up-otel`, profile `otel`); GenAI semconv from Strands; factoryd traces and metrics (ADR-0019) | Telemetry | Opt-in by `OTEL_EXPORTER_OTLP_ENDPOINT`; off by default. See How step 11 works | S |
 | 12 | ◐ Container hardening for agent and CI containers. Done: non-root (`USER 10001`), read-only root fs, `cap_drop: ALL`, `no-new-privileges`, no Docker socket (ci-runner is called over HTTP), ci-runner on an `internal: true` network (no egress). **Remaining:** egress allow-list for the agent (model endpoint / Ollama host only) and factoryd (GitHub); jaeger root fs still writable | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | ✅ CI fitness function for ADR-0014: no AWS credentials, `*.amazonaws.com` sinkholed on the runner, Go import guard (`internal/archtest`, transitive) and Python import guard (`agents/tests/test_aws_imports.py`), `compose-demo` job (fakes, no secrets → `landed` → `audit-verify`), on top of lint, Go, Postgres, e2e, agent and image checks. See How step 13 works | — | ADR-0014 fitness function | S |
-| 14 | Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
+| 14 | ◐ Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v0 done** (see v0 delivered). **Remaining: v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
 
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
@@ -196,7 +196,7 @@ In order. Each step should be demoable on its own.
   Postgres → `docker compose restart factoryd` → `demo-get` returns the same record and live run; a second
   `demo-create` → 409. After a full `make down`/`up-app` the record was still there (Temporal's run state was not).
 - Gaps: Temporal is still the dev server (in-memory), so a full `make down`/`up` keeps Work Orders but loses workflow
-  history and `demo-get`'s live run state; no `List` yet (Console v1, step 14); forward-only migrations; no TLS (loopback only).
+  history and `demo-get`'s live run state; `List` added for the Console (step 14 v0, migration `0002_list_index.sql`); forward-only migrations; no TLS (loopback only).
 
 ## How step 8 works
 - `factoryd -audit=postgres` (`FACTORY_AUDIT=postgres`, same `FACTORY_PG_DSN` as the store) swaps the logging fake for
@@ -410,7 +410,7 @@ cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-creat
 - `kit/models.py` is allowed to import the bedrock provider; the guard does not prove the import stays lazy. The `images` job's
   `bedrock_agentcore` check and the fail-closed provider test cover the runtime side.
 
-## Step 14: Factory Console (planned)
+## Step 14: Factory Console (v0 built, v1 planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
 Backstage). **v0**: static pages embedded in factoryd at `/console`, on today's data, throwaway. **v1**: a standalone
 Factory Console web app (own image; a Compose service on `127.0.0.1` locally, behind SSO on EKS in `aws`).
@@ -424,6 +424,36 @@ Factory Console web app (own image; a Compose service on `127.0.0.1` locally, be
 | System | Kill-switch flags, health of Temporal, flagd, agent, ci-runner | flagd + `/ping` probes (v0) |
 
 Links out: Temporal UI for workflow history, Jaeger for traces (11), GitHub for PRs, optional Grafana for SLO panels.
+
+### v0 delivered (ADR-0015, P10-D06)
+Status of this section: v0 is built; everything under "Not in v0" is still planned. Served by factoryd on the API port,
+read-only (GET only), no JavaScript, no external assets (CSP `default-src 'none'`). Pages are server-rendered
+`html/template` (every value escaped) with one embedded stylesheet. Compose now publishes `127.0.0.1:8080` only, because
+the API and console have no authentication.
+
+| URL | Shows |
+|---|---|
+| `/console/` | Work Orders table, filters (status, class, repo, limit), keyset "Older" paging, Temporal execution status per row |
+| `/console/workorders/{id}` | Stored record, live run state (status, reason, spend vs. budget, auto-fixes, branch, PR, head and merge SHA, risk, approver), audit timeline, links to the Temporal workflow and the GitHub PR |
+| `/console/system` | Kill-switch state per work class (flagd; unreadable flag shows as killed, fail-closed), health of flagd, Temporal and, when `-agent=http` or `-ci=container`, agent and ci-runner (`/ping`) |
+
+The same read model is exposed as JSON, so the v1 app reuses it: `GET /v1/workorders?status=&class=&repo=&since=&limit=&cursor=`
+(limit 1..200, default 50; the response carries `next_cursor` and `temporal_visibility`), `GET /v1/workorders/{id}/timeline`
+and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
+
+- **List source.** The store is the page source (`workorder.Store.List`, memory and Postgres, one contract suite; migration
+  `0002` adds the index), so filters and paging are exact. Temporal visibility (`ListWorkflow`, last 200 executions, joined
+  by workflow ID = Work Order ID) only adds execution status and times. If visibility fails, the list still renders and says so.
+- **Timeline.** `pgaudit.Sink.EventsFor` (Postgres, at most 500 events, chain order) and the same method on `fakes.Audit`.
+  Attribute values are cut at 500 characters and keys that look like prompts or secrets (`prompt`, `token`, `secret`,
+  `api_key`, ...) become `[redacted]`. Without an audit reader the page says "Audit read path unavailable".
+- **Flag.** `-temporal-ui` / `TEMPORAL_UI_URL` (browser-facing, default `http://localhost:8233`) builds the Temporal links.
+
+**Not in v0, left for v1:** the standalone web app and its image, SSE live refresh (`GET /v1/events`), `GET /v1/stats` and the
+Fleet tiles (land and auto-fix rate, spend over time, p50/p90), agent-run views from OTel GenAI spans (`/v1/runs/{id}/agent`,
+needs a trace read path), queue position and wait (needs a lander read path), Jaeger deep links per Work Order, Prometheus
+`/metrics` and Grafana panels, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
+stable for a static set; a Work Order updated between two page loads can move across pages.
 
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.

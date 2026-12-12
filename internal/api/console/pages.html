@@ -1,0 +1,86 @@
+{{define "head"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Factory Console</title><link rel="stylesheet" href="/console/style.css"></head>
+<body><header><strong>Factory Console</strong> <span class="muted">v0 · read-only</span>
+<nav><a href="/console/"{{if eq .Nav "list"}} class="on"{{end}}>Work Orders</a> <a href="/console/system"{{if eq .Nav "system"}} class="on"{{end}}>System</a></nav></header><main>{{end}}
+{{define "foot"}}</main></body></html>{{end}}
+
+{{define "error"}}{{template "head" .}}<h1>{{.Title}}</h1><p class="bad">{{.Body}}</p><p><a href="/console/">Back to Work Orders</a></p>{{template "foot"}}{{end}}
+
+{{define "list"}}{{template "head" .}}{{with .Body}}
+<h1>Work Orders</h1>
+<form method="get" action="/console/" class="filters">
+ <label>Status <select name="status"><option value="">any</option>{{$s := .Status}}{{range .Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $s}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+ <label>Class <select name="class"><option value="">any</option>{{$c := .Class}}{{range .Classes}}<option value="{{.}}"{{if eq (printf "%s" .) $c}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+ <label>Repo <input name="repo" value="{{.Repo}}" placeholder="owner/name"></label>
+ <label>Limit <input name="limit" value="{{.Limit}}" size="4" placeholder="50"></label>
+ <button type="submit">Filter</button> <a href="/console/">reset</a>
+</form>
+{{if ne .Page.TemporalVisibility "ok"}}<p class="warn">Temporal visibility: {{.Page.TemporalVisibility}} (execution status column is empty).</p>{{end}}
+{{if .Page.Items}}
+<table><thead><tr><th>Work Order</th><th>Repo</th><th>Class</th><th>Autonomy</th><th>Status</th><th>Temporal</th><th>Budget</th><th>Updated</th></tr></thead><tbody>
+{{range .Page.Items}}<tr>
+ <td><a href="/console/workorders/{{.ID}}">{{.ID}}</a></td><td>{{.Repo}}</td><td>{{.WorkClass}}</td><td>{{.Autonomy}}</td>
+ <td><span class="pill s-{{.Status}}">{{.Status}}</span></td>
+ <td>{{with .Temporal}}{{.Status}}{{end}}</td><td>{{usd .BudgetMaxUSD}}</td><td>{{when .UpdatedAt}}</td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="muted">No Work Orders match.</p>{{end}}
+{{if .NextHref}}<p><a href="{{.NextHref}}">Older &rarr;</a></p>{{end}}
+{{end}}{{template "foot"}}{{end}}
+
+{{define "workorder"}}{{template "head" .}}{{with .Body}}{{$wo := .Rec.WorkOrder}}
+<h1>{{$wo.ID}} <span class="pill s-{{.Rec.Status}}">{{.Rec.Status}}</span></h1>
+<p class="links">{{if .TemporalURL}}<a href="{{.TemporalURL}}" rel="noopener noreferrer">Temporal workflow history</a>{{end}}
+{{if .PRURL}} · <a href="{{.PRURL}}" rel="noopener noreferrer">GitHub PR #{{.Run.PRNumber}}</a>{{end}}
+· <a href="/v1/workorders/{{$wo.ID}}">JSON</a></p>
+
+<h2>Run</h2>
+{{if .Run}}<dl>
+ <dt>Status</dt><dd>{{.Run.Status}}{{if .Run.Reason}} — {{.Run.Reason}}{{end}}</dd>
+ <dt>Spend</dt><dd>{{usd .Run.SpentUSD}} of {{usd $wo.Policy.Budget.MaxUSD}} <progress max="100" value="{{.SpentPct}}"></progress></dd>
+ <dt>Auto-fixes</dt><dd>{{.Run.AutoFixes}}</dd>
+ <dt>Branch</dt><dd>{{.Run.Branch}}</dd>
+ <dt>PR</dt><dd>{{if .Run.PRNumber}}#{{.Run.PRNumber}}{{end}}</dd>
+ <dt>Head SHA</dt><dd><code>{{.Run.HeadSHA}}</code></dd>
+ <dt>Risk</dt><dd>{{.Run.Risk}}</dd>
+ <dt>Approver</dt><dd>{{.Run.Approver}}</dd>
+ <dt>Merge SHA</dt><dd><code>{{.Run.MergeSHA}}</code></dd>
+</dl>{{else}}<p class="muted">No live run state (the workflow was not found or Temporal is unreachable). Showing the stored record only.</p>{{end}}
+
+<h2>Timeline</h2>
+{{if .Timeline.Events}}<table><thead><tr><th>At</th><th>Event</th><th>SHA</th><th>Attributes</th></tr></thead><tbody>
+{{range .Timeline.Events}}<tr><td>{{when .At}}</td><td>{{.Type}}</td><td><code>{{short .SHA}}</code></td>
+ <td>{{$a := .Attrs}}{{range keys $a}}<span class="attr"><b>{{.}}</b>={{index $a .}}</span> {{end}}</td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="muted">{{if eq .Timeline.Source "audit"}}No audit events yet.{{else}}Audit read path unavailable.{{end}}</p>{{end}}
+
+<h2>Work Order</h2>
+<dl>
+ <dt>Tenant</dt><dd>{{$wo.Tenant.Org}} / {{$wo.Tenant.Team}} / {{$wo.Tenant.Project}}</dd>
+ <dt>Target</dt><dd>{{$wo.Target.Repo}} @ {{$wo.Target.BaseBranch}}</dd>
+ <dt>Class</dt><dd>{{$wo.WorkClass}}</dd>
+ <dt>Autonomy</dt><dd>{{$wo.AutonomyLevel}}</dd>
+ <dt>Risk ceiling</dt><dd>{{$wo.Policy.RiskCeiling}}</dd>
+ <dt>Budget</dt><dd>{{usd $wo.Policy.Budget.MaxUSD}}{{if $wo.Policy.Budget.Tier}} (tier {{$wo.Policy.Budget.Tier}}){{end}}</dd>
+ <dt>Forbidden paths</dt><dd>{{range $wo.Policy.ForbiddenPaths}}<code>{{.}}</code> {{end}}</dd>
+ <dt>Verification</dt><dd><code>{{$wo.Plan.VerificationCommand}}</code></dd>
+ <dt>Requested by</dt><dd>{{$wo.Provenance.RequestedBy}} · {{$wo.Provenance.Principal}}</dd>
+ <dt>Run ID</dt><dd><code>{{.Rec.RunID}}</code></dd>
+ <dt>Updated</dt><dd>{{when .Rec.UpdatedAt}}</dd>
+</dl>
+{{end}}{{template "foot"}}{{end}}
+
+{{define "system"}}{{template "head" .}}{{with .Body}}
+<h1>System</h1>
+<h2>Kill switch</h2>
+{{if .KillSwitch}}<table><thead><tr><th>Work class</th><th>State</th><th>Reason</th></tr></thead><tbody>
+{{range .KillSwitch}}<tr><td>{{.WorkClass}}</td><td>{{if .Killed}}<span class="pill s-halted">KILLED</span>{{else}}<span class="pill s-landed">running</span>{{end}}</td><td>{{.Reason}}{{.Error}}</td></tr>{{end}}
+</tbody></table>{{else}}<p class="muted">Kill-switch checker not configured.</p>{{end}}
+<h2>Components</h2>
+<table><thead><tr><th>Component</th><th>Health</th><th>Detail</th></tr></thead><tbody>
+<tr><td>factoryd</td><td><span class="pill s-landed">up</span></td><td></td></tr>
+{{range .Components}}<tr><td>{{.Name}}</td><td>{{if .OK}}<span class="pill s-landed">up</span>{{else}}<span class="pill s-failed">down</span>{{end}}</td><td>{{.Detail}}</td></tr>{{end}}
+</tbody></table>
+{{if .TemporalUI}}<p><a href="{{.TemporalUI}}" rel="noopener noreferrer">Temporal UI</a></p>{{end}}
+<p class="muted">Checked {{when .At}}. Reload to refresh.</p>
+{{end}}{{template "foot"}}{{end}}

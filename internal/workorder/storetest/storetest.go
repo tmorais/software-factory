@@ -6,6 +6,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -161,6 +162,91 @@ func Run(t *testing.T, newStore Factory) {
 		require.NoError(t, err)
 		require.Equal(t, workorder.StatusAccepted, b.Status)
 		require.Empty(t, b.RunID)
+	})
+
+	runList(t, newStore)
+}
+
+// runList is the List part of the contract.
+func runList(t *testing.T, newStore Factory) {
+	ctx := context.Background()
+	t.Run("List", func(t *testing.T) {
+		s := newStore(t)
+		mk := func(id, repo string, class workorder.WorkClass) {
+			wo := Fixture(id)
+			wo.Target.Repo = repo
+			wo.WorkClass = class
+			_, err := s.Create(ctx, wo)
+			require.NoError(t, err)
+			time.Sleep(3 * time.Millisecond)
+		}
+		mk("wo-l-a", "acme/one", workorder.ClassDependencyUpgrade)
+		mk("wo-l-b", "acme/two", workorder.ClassBugfix)
+		mk("wo-l-c", "acme/one", workorder.ClassBugfix)
+		// Touching a makes it the newest update.
+		require.NoError(t, s.SetStatus(ctx, "wo-l-a", workorder.StatusLanded, "run-a"))
+
+		ids := func(rs []workorder.Record) []string {
+			out := []string{}
+			for _, r := range rs {
+				out = append(out, r.WorkOrder.ID)
+			}
+			return out
+		}
+		all, err := s.List(ctx, workorder.ListFilter{})
+		require.NoError(t, err)
+		require.Equal(t, []string{"wo-l-a", "wo-l-c", "wo-l-b"}, ids(all))
+		require.Equal(t, workorder.StatusLanded, all[0].Status)
+		require.Equal(t, "run-a", all[0].RunID)
+		require.Equal(t, Fixture("wo-l-b").Policy, all[2].WorkOrder.Policy)
+
+		cases := []struct {
+			name string
+			f    workorder.ListFilter
+			want []string
+		}{
+			{"status", workorder.ListFilter{Status: workorder.StatusLanded}, []string{"wo-l-a"}},
+			{"class", workorder.ListFilter{WorkClass: workorder.ClassBugfix}, []string{"wo-l-c", "wo-l-b"}},
+			{"repo", workorder.ListFilter{Repo: "acme/one"}, []string{"wo-l-a", "wo-l-c"}},
+			{"since", workorder.ListFilter{Since: all[1].UpdatedAt}, []string{"wo-l-a", "wo-l-c"}},
+			{"no match", workorder.ListFilter{Status: workorder.StatusHalted}, []string{}},
+			{"combined", workorder.ListFilter{Repo: "acme/one", WorkClass: workorder.ClassBugfix}, []string{"wo-l-c"}},
+		}
+		for _, tc := range cases {
+			got, err := s.List(ctx, tc.f)
+			require.NoError(t, err, tc.name)
+			require.Equal(t, tc.want, ids(got), tc.name)
+		}
+
+		// Keyset paging walks the whole set once, in order.
+		var walked []string
+		var cur *workorder.ListCursor
+		for range 5 {
+			page, err := s.List(ctx, workorder.ListFilter{Limit: 2, After: cur})
+			require.NoError(t, err)
+			require.LessOrEqual(t, len(page), 2)
+			if len(page) == 0 {
+				break
+			}
+			walked = append(walked, ids(page)...)
+			last := page[len(page)-1]
+			cur = &workorder.ListCursor{UpdatedAt: last.UpdatedAt, ID: last.WorkOrder.ID}
+		}
+		require.Equal(t, []string{"wo-l-a", "wo-l-c", "wo-l-b"}, walked)
+	})
+
+	t.Run("ListLimitIsBounded", func(t *testing.T) {
+		s := newStore(t)
+		for i := 0; i < workorder.DefaultListLimit+3; i++ {
+			_, err := s.Create(ctx, Fixture(fmt.Sprintf("wo-n-%03d", i)))
+			require.NoError(t, err)
+		}
+		got, err := s.List(ctx, workorder.ListFilter{})
+		require.NoError(t, err)
+		require.Len(t, got, workorder.DefaultListLimit)
+		got, err = s.List(ctx, workorder.ListFilter{Limit: 1_000_000})
+		require.NoError(t, err)
+		require.Len(t, got, workorder.DefaultListLimit+3) // below MaxListLimit, so all of them
 	})
 }
 
