@@ -7,6 +7,10 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  # Nothing AWS is injected into any job. The only AWS_* variable we set keeps SDKs off the metadata endpoint;
+  # scripts/ci-no-aws-credentials.sh fails on every other one (ADR-0014).
+  AWS_EC2_METADATA_DISABLED: "true"
 jobs:
   go:
     runs-on: ubuntu-latest
@@ -23,11 +27,16 @@ jobs:
           --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - run: make lint
-      - run: make test-go
+      - name: Go tests, including the AWS import guard (internal/archtest)
+        run: make test-go
       - name: Postgres store contract and audit chain (must run, not skip)
         shell: bash                             # -eo pipefail: a failing test fails the step through tee
         run: |
@@ -39,11 +48,51 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       - run: pip install -e './agents[local,dev]'
-      - run: make test-agents
+      - name: Agent tests, including the AWS import guard (tests/test_aws_imports.py)
+        run: make test-agents
+
+  compose-demo:
+    # Whole local stack on fakes (no secrets, no model, no AWS): submit a Work Order, wait for `landed`, verify the audit chain.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Compose env from .env.example (no secrets)
+        run: |
+          cp deploy/local/.env.example deploy/local/.env
+          grep -E '^FACTORY_MODEL_PROVIDER=ollama$' deploy/local/.env
+      - name: Start the stack (fake agent, CI, risk, lander)
+        run: make up-app
+      - name: Create a Work Order and wait for landed
+        run: |
+          make demo-create
+          for i in $(seq 1 60); do
+            s=$(curl -s localhost:8080/v1/workorders/wo-2026-000123 | jq -r .status)
+            echo "status=$s"
+            [ "$s" = landed ] && exit 0
+            sleep 2
+          done
+          echo "Work Order did not land"; docker compose -f deploy/local/docker-compose.yml logs factoryd | tail -50; exit 1
+      - name: Verify the audit chain
+        run: make audit-verify
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose -f deploy/local/docker-compose.yml --profile app logs --tail 80
 
   images:
     # Build the local-profile images (ADR-0014) so a broken Dockerfile fails the PR. Build only, no push.
