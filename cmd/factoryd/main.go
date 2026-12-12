@@ -24,6 +24,8 @@ import (
 	flagd "github.com/open-feature/go-sdk-contrib/providers/flagd/pkg"
 	"github.com/open-feature/go-sdk/openfeature"
 	"go.temporal.io/sdk/client"
+	temporalotel "go.temporal.io/sdk/contrib/opentelemetry"
+	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/worker"
 
 	"github.com/tmorais/software-factory/internal/agenthttp"
@@ -37,6 +39,7 @@ import (
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
 	policycedar "github.com/tmorais/software-factory/internal/policy/cedar"
 	"github.com/tmorais/software-factory/internal/risk/rules"
+	"github.com/tmorais/software-factory/internal/telemetry"
 	"github.com/tmorais/software-factory/internal/workorder"
 	"github.com/tmorais/software-factory/internal/workorder/pgstore"
 	"github.com/tmorais/software-factory/policies"
@@ -84,7 +87,26 @@ func main() {
 	}
 	defer openfeature.Shutdown()
 
-	tc, err := client.Dial(client.Options{HostPort: *temporalAddr, Namespace: *namespace, Logger: log})
+	// OpenTelemetry is opt-in by OTEL_EXPORTER_OTLP_ENDPOINT (ADR-0019); otherwise no-op, offline.
+	shutdownOTel, err := telemetry.Setup(ctx, log)
+	if err != nil {
+		fatal(log, "telemetry", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownOTel(sctx)
+	}()
+	clientOpts := client.Options{HostPort: *temporalAddr, Namespace: *namespace, Logger: log}
+	if telemetry.Enabled() {
+		// Workflow and activity spans become children of the starter's span and of each other.
+		ti, err := temporalotel.NewTracingInterceptor(temporalotel.TracerOptions{})
+		if err != nil {
+			fatal(log, "temporal tracing interceptor", err)
+		}
+		clientOpts.Interceptors = []interceptor.ClientInterceptor{ti}
+	}
+	tc, err := client.Dial(clientOpts)
 	if err != nil {
 		fatal(log, "temporal dial", err)
 	}
@@ -146,7 +168,7 @@ func main() {
 			Audit:  audit,
 			Store:  store,
 			Gate:   gate,
-		}})
+		}, OnStatus: telemetry.WorkOrderCounter()})
 		if err := w.Start(); err != nil {
 			fatal(log, "worker start", err)
 		}
@@ -289,6 +311,9 @@ func buildLander(ctx context.Context, log *slog.Logger, mode, agentMode, ciMode,
 			log.Warn("-lander=github without -ci=container: if update-branch changes the head, the re-check is fake and passes; only GitHub's required checks guard the merge")
 		}
 		l := &lander.Lander{GitHubAPI: ghAPI, Tokens: tokens, CI: ci, Kill: kill, Log: log}
+		if telemetry.Enabled() {
+			l.Observe = telemetry.LanderObserver(l.LogMetrics) // histograms plus the default slog line
+		}
 		closeFn := func() {}
 		if storeMode == "postgres" {
 			octx, cancel := context.WithTimeout(ctx, 30*time.Second)

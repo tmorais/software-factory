@@ -5,7 +5,9 @@ Same surface as bedrock_agentcore's BedrockAgentCoreApp, so one Go adapter can c
     POST /invocations  -> 200 <handler result as JSON>
                           400 {"error": ..., "details": ...}  malformed JSON, or handler raised BadRequest
                           500 {"error": ..., "details": ...}  any other handler failure (retryable by the caller)
-Default port 8080, like AgentCore. No third-party dependencies.
+Default port 8080, like AgentCore. No hard third-party dependencies: when opentelemetry-api is installed
+the W3C `traceparent` header is extracted and the handler runs in an `agent.invocation` span, so agent
+spans join the caller's trace (ADR-0019). Without a configured SDK the spans are no-ops.
 """
 from __future__ import annotations
 
@@ -13,12 +15,35 @@ import json
 import logging
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Callable
+from contextlib import contextmanager
+from typing import Callable, Iterator, Mapping
+
+try:  # optional: the ci-runner image has no OpenTelemetry
+    from opentelemetry import context as _otel_context
+    from opentelemetry import propagate as _otel_propagate
+    from opentelemetry import trace as _otel_trace
+except ImportError:  # pragma: no cover
+    _otel_trace = None
 
 Handler = Callable[[dict], dict]
 MAX_BODY_BYTES = 10 * 1024 * 1024
 
 log = logging.getLogger("factory_agents.http")
+
+
+@contextmanager
+def invocation_span(headers: Mapping[str, str]) -> Iterator[None]:
+    """Run the body as a child of the caller's trace (W3C traceparent); a no-op without OpenTelemetry."""
+    if _otel_trace is None:
+        yield
+        return
+    carrier = {k.lower(): v for k, v in headers.items()}  # header names are case-insensitive
+    token = _otel_context.attach(_otel_propagate.extract(carrier))
+    try:
+        with _otel_trace.get_tracer("factory_agents.http").start_as_current_span("agent.invocation"):
+            yield
+    finally:
+        _otel_context.detach(token)
 
 
 class BadRequest(ValueError):
@@ -59,7 +84,8 @@ def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080) -> Th
                 self._send(400, {"error": "Invalid JSON", "details": str(e)})
                 return
             try:
-                result = handler(payload)
+                with invocation_span(self.headers):
+                    result = handler(payload)
             except BadRequest as e:
                 self._send(400, {"error": "Invalid payload", "details": str(e)})
                 return

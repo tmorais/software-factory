@@ -298,6 +298,11 @@ func (l *Lander) observe(ctx context.Context, m Metrics) {
 		l.Observe(ctx, m)
 		return
 	}
+	l.LogMetrics(ctx, m)
+}
+
+// LogMetrics is the default Observe: one slog line per Land call.
+func (l *Lander) LogMetrics(ctx context.Context, m Metrics) {
 	log := l.Log
 	if log == nil {
 		log = slog.Default()

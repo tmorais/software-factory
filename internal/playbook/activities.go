@@ -4,6 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -58,6 +63,26 @@ type AuditSink interface {
 // Activities binds Ports to Temporal activities. Register with worker.RegisterActivity(&Activities{...}).
 type Activities struct {
 	P Ports
+	// OnStatus, when set, observes every Work Order status transition (OTel counter, ADR-0019).
+	OnStatus func(ctx context.Context, status string)
+}
+
+// span starts a child of the Temporal activity span (global tracer: no-op unless telemetry is on).
+func span(ctx context.Context, name string, wo string) (context.Context, trace.Span) {
+	ctx, sp := otel.Tracer("github.com/tmorais/software-factory/playbook").Start(ctx, name)
+	if wo != "" {
+		sp.SetAttributes(attribute.String("factory.work_order", wo))
+	}
+	return ctx, sp
+}
+
+// end records err on the span and closes it.
+func end(sp trace.Span, err error) {
+	if err != nil {
+		sp.RecordError(err)
+		sp.SetStatus(codes.Error, err.Error())
+	}
+	sp.End()
 }
 
 // KillCheckResult is returned by CheckKillSwitch.
@@ -75,30 +100,41 @@ func (a *Activities) CheckKillSwitch(ctx context.Context, workClass string) (Kil
 	return KillCheckResult{Killed: killed, Reason: reason}, nil
 }
 
-func (a *Activities) RunAgent(ctx context.Context, req AgentRequest) (AgentResult, error) {
+func (a *Activities) RunAgent(ctx context.Context, req AgentRequest) (res AgentResult, err error) {
+	ctx, sp := span(ctx, "factory.agent.run", req.WorkOrder.ID)
+	defer func() { end(sp, err) }()
 	return a.P.Agent.Run(ctx, req)
 }
 
-func (a *Activities) AutoFix(ctx context.Context, req AutoFixRequest) (AgentResult, error) {
+func (a *Activities) AutoFix(ctx context.Context, req AutoFixRequest) (res AgentResult, err error) {
+	ctx, sp := span(ctx, "factory.agent.autofix", req.WorkOrder.ID)
+	defer func() { end(sp, err) }()
 	return a.P.Agent.AutoFix(ctx, req)
 }
 
-func (a *Activities) RunChecks(ctx context.Context, wo workorder.WorkOrder, headSHA string) (ChecksResult, error) {
+func (a *Activities) RunChecks(ctx context.Context, wo workorder.WorkOrder, headSHA string) (res ChecksResult, err error) {
+	ctx, sp := span(ctx, "factory.ci.checks", wo.ID)
+	defer func() { end(sp, err) }()
 	return a.P.CI.Checks(ctx, wo, headSHA)
 }
 
-func (a *Activities) ScoreRisk(ctx context.Context, req RiskRequest) (RiskResult, error) {
+func (a *Activities) ScoreRisk(ctx context.Context, req RiskRequest) (res RiskResult, err error) {
+	ctx, sp := span(ctx, "factory.risk.score", req.WorkOrder.ID)
+	defer func() { end(sp, err) }()
 	return a.P.Risk.Score(ctx, req)
 }
 
 // EvaluateGate runs the policy gate. It never returns an error: a gate that cannot decide yields
 // require-human (fail closed, never allow), with the cause in Reason.
 func (a *Activities) EvaluateGate(ctx context.Context, req GateRequest) (GateDecision, error) {
+	ctx, sp := span(ctx, "factory.gate.evaluate", req.WorkOrder.ID)
+	defer sp.End()
 	gate := a.P.Gate
 	if gate == nil {
 		gate = LegacyGate{}
 	}
 	d, err := gate.Evaluate(ctx, req)
+	sp.SetAttributes(attribute.String("factory.gate.outcome", string(d.Outcome)), attribute.String("factory.gate.engine", d.Engine))
 	if err != nil {
 		return GateDecision{Outcome: GateRequireHuman, Engine: d.Engine, Reason: "policy gate failed, human required: " + err.Error()}, nil
 	}
@@ -110,7 +146,9 @@ func (a *Activities) EvaluateGate(ctx context.Context, req GateRequest) (GateDec
 	return d, nil
 }
 
-func (a *Activities) Land(ctx context.Context, req LandRequest) (LandResult, error) {
+func (a *Activities) Land(ctx context.Context, req LandRequest) (res LandResult, err error) {
+	ctx, sp := span(ctx, "factory.land", req.WorkOrder.ID)
+	defer func() { end(sp, err) }()
 	return a.P.Lander.Land(ctx, req)
 }
 
@@ -119,5 +157,8 @@ func (a *Activities) EmitAudit(ctx context.Context, ev AuditEvent) error {
 }
 
 func (a *Activities) UpdateStatus(ctx context.Context, u StatusUpdate) error {
+	if a.OnStatus != nil {
+		a.OnStatus(ctx, string(u.Status))
+	}
 	return a.P.Store.SetStatus(ctx, u.WorkOrderID, u.Status, u.RunID)
 }

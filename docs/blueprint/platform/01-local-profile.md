@@ -16,7 +16,7 @@ host (macOS / Linux)
     ├── temporal (dev server, Postgres later)            :7233  UI :8233
     ├── flagd    (deploy/flags/*.json, hot reload)       :8013
     ├── postgres (Work Order store, audit; later Temporal) 127.0.0.1:5432
-    ├── otel-collector → jaeger                          :4317  UI :16686
+    ├── otel-collector → jaeger (optional, make up-otel)  127.0.0.1:4317  UI 127.0.0.1:16686
     ├── factoryd (Factory API + worker + /console)       127.0.0.1:8080
     ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
     └── ci-runner (verification_command, no secrets)     internal `ci` network only, citree volume
@@ -54,7 +54,7 @@ In order. Each step should be demoable on its own.
 | 8 | ✅ Audit sink: append-only, hash-chained Postgres table (`internal/audit/pgaudit`, `factoryd -audit=postgres`, `make audit-verify`) | Audit | Same audit event schema as `aws` | S |
 | 9 | ✅ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Live run 2026-12-11 (see How step 9 works) | M |
 | 10 | ✅ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Live run 2026-12-11 (see How step 10 works) | S |
-| 11 | OTel Collector + Jaeger in Compose; GenAI semconv from Strands | Telemetry | | S |
+| 11 | ✅ OTel Collector + Jaeger in Compose (`make up-otel`, profile `otel`); GenAI semconv from Strands; factoryd traces and metrics (ADR-0019) | Telemetry | Opt-in by `OTEL_EXPORTER_OTLP_ENDPOINT`; off by default. See How step 11 works | S |
 | 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
 | 14 | Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
@@ -132,7 +132,7 @@ In order. Each step should be demoable on its own.
   `KillSwitch`, `QueueContention`, `NoVerifier`.
 - **Queue metrics (ADR-0004):** `LandResult` carries `slot_wait_ms`, `land_ms`, `branch_updated`, `rebases`; the workflow
   records them in a `land.completed` audit event (behind `workflow.GetVersion("land-metrics")`) and the Lander logs one
-  `land` slog line per call (also on failure, with `outcome`). `Lander.Observe` is the hook where step 11 attaches the OTel
+  `land` slog line per call (also on failure, with `outcome`). `Lander.Observe` is the hook step 11 uses for the OTel
   histograms. The `Land` activity gets its own 90 min StartToClose (queue wait + CI re-run), heartbeating every 20 s.
 - Known gaps: red checks after update-branch fail the Work Order instead of looping back to Auto-Fix; the risk score and
   gate decision are for the pre-update SHA (the update only adds base commits; a diff-level re-gate is not built);
@@ -327,6 +327,35 @@ GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmora
 - **qwen3.8:27b (`FACTORY_MODEL_ID=qwen3.8:27b`): landed** on the same PR (tmorais/factory-sandbox#3): agent → checks passed → risk `low`
   → Cedar `allow-land` → Lander squash-merge `9a8a77d`. `make audit-verify`: chain OK, 57 events.
 - Follow-up: the Ollama default is now `qwen3.8:27b` (ADR-0014 open question 2). Gap: a failed Work Order leaves its PR open with no comment saying why.
+
+## How step 11 works
+- **Opt-in** (ADR-0019): nothing happens unless `OTEL_EXPORTER_OTLP_ENDPOINT` (or the `_TRACES_` / `_METRICS_` variant) is set. `make up-app` and
+  `make run` stay offline. `make up-otel` starts the Compose profile `otel` (`otel/opentelemetry-collector-contrib:0.167.0`, `jaegertracing/jaeger:2.23.0`
+  in-memory) and sets the variable for factoryd (`http://otel-collector:4317`, gRPC) and the agent (`http://otel-collector:4318`, OTLP/HTTP). `make jaeger` opens
+  the UI at http://localhost:16686; Collector config is `deploy/local/otel/collector.yaml`. With `make run` on the host, point at the published
+  ports: `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 make run`. Standard `OTEL_*` variables (service name, resource attributes, headers) are honoured.
+- **Traces (factoryd):** the Temporal tracing interceptor gives `StartWorkflow`, `RunWorkflow`, `StartActivity:*`, `RunActivity:*` in one trace per Work Order run;
+  the activities add `factory.agent.run`, `factory.agent.autofix`, `factory.ci.checks`, `factory.risk.score`, `factory.gate.evaluate` (attributes
+  `factory.gate.outcome`, `factory.gate.engine`) and `factory.land`, each with `factory.work_order`. No OpenTelemetry in `workflow.go`
+  (`TestWorkflowHasNoTelemetry`).
+- **Traces (agent):** `agents/src/factory_agents/kit/telemetry.py` enables Strands' built-in telemetry (GenAI semantic conventions: `invoke_agent`, `chat`
+  with model and token usage, `execute_tool` with tool name). factoryd injects `traceparent` into the agent call (`internal/agenthttp`); the HTTP runtime
+  extracts it and wraps the handler in `agent.invocation`, so the agent's spans join the Work Order trace.
+- **No content in traces.** Strands records prompts, model output and tool arguments/results (file contents) as span events by default. The agent sets
+  `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_unredacted_attributes=` before Strands starts (unless you set it), which redacts all of those; names, token counts
+  and latency stay. Setting that variable yourself, for example to allow `gen_ai.input.messages`, is the explicit way to capture content.
+- **Metrics** (Collector exposes them for Prometheus at http://localhost:8889/metrics): `factory.workorders` (counter by `status`; terminal statuses give
+  outcome counts), `factory.lander.slot_wait` and `factory.lander.land_duration` (histograms in seconds by `outcome`, `repo`; the ADR-0004 signals, only
+  recorded when the lander is on). The slog line from step 6 stays.
+- **Trust boundaries:** ci-runner keeps its `internal` network and has no telemetry variables and no route to the Collector. The agent still has an explicit
+  env allowlist (two OTEL variables added; no `GITHUB_TOKEN`). Collector and Jaeger publish only on 127.0.0.1. Exporter failures log a warning and never fail a Work Order.
+- **Smoke (2026-12-11, `FACTORY_AGENT=fake make up-otel`, `make demo-create`):** Jaeger showed one `factoryd` trace of 53 spans (workflow, every activity,
+  the seven `factory.*` spans) and `factory_workorders_total{status="running|landed"}` on :8889. A real agent call (gemma4 on host Ollama, a one-file
+  workspace, `traceparent` sent by curl) produced `invoke_agent`, `chat` (input/output tokens), `execute_tool read_file` and `agent.invocation` in the same
+  trace; the file's content did not appear anywhere in the trace, `REDACTED` did. Not run: the full `FACTORY_AGENT=http` path (needs GitHub credentials).
+- **Gaps:** Jaeger is in-memory (traces vanish on restart); no logs signal; no trace id in audit events yet (P09-D02); the agent OTLP endpoint differs from
+  factoryd's (HTTP vs gRPC) because the Python exporter in the image is HTTP-only; `factory.lander.*` histograms use `repo` as an attribute (fine for a few
+  repos, drop it if cardinality grows); the Collector config has no sampling.
 
 ## Step 14: Factory Console (planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no

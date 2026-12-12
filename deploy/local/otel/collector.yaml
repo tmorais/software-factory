@@ -1,0 +1,32 @@
+# OpenTelemetry Collector for the local profile (ADR-0019). Traces go to Jaeger, metrics to a Prometheus
+# scrape endpoint on 127.0.0.1:8889. Nothing leaves the machine. Spans carry no prompts or file contents:
+# the agent redacts them at the source (agents/src/factory_agents/kit/telemetry.py).
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317   # factoryd (Go SDK)
+      http:
+        endpoint: 0.0.0.0:4318   # agent (Python SDK)
+
+processors:
+  batch: {}
+
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+  prometheus:
+    endpoint: 0.0.0.0:8889
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/jaeger]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]

@@ -45,6 +45,7 @@ make test test-e2e              # everything green before you touch anything
 make up                         # Temporal dev server (UI on :8233) + flagd + Postgres
 make run                        # Factory API on :8080 + playbook worker, fakes for external systems
 # or, all in containers: make up-app   (factoryd :8080, agent :8090/ping, ci-runner; stop `make run` first)
+# optional telemetry: make up-otel   (adds OTel Collector + Jaeger UI on :16686; `make jaeger` opens it, ADR-0019)
 make demo-create                # submit examples/workorders/dependency-upgrade.json
 make demo-get                   # Work Order + live workflow state
 make down                       # stop everything

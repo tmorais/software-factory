@@ -1,6 +1,7 @@
 # Local profile stack (ADR-0014, docs/blueprint/platform/01-local-profile.md).
 #   make up      -> temporal + flagd + postgres (run factoryd on the host with `make run`)
 #   make up-app  -> everything, factoryd and the agent built from deploy/docker (profile "app")
+#   make up-otel -> up-app plus otel-collector and jaeger (profile "otel"), telemetry wired on (ADR-0019)
 services:
   temporal:
     image: temporalio/temporal:latest
@@ -67,6 +68,8 @@ services:
       FACTORY_STORE: ${FACTORY_STORE:-postgres}  # memory = in-process, lost on restart (step 7)
       FACTORY_AUDIT: ${FACTORY_AUDIT:-postgres}  # fake = log only (step 8: append-only hash-chained table)
       FACTORY_PG_DSN: postgres://factory:factory@postgres:5432/factory?sslmode=disable
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_GRPC:-}   # empty = telemetry off (step 11, ADR-0019); `make up-otel` sets it
+      OTEL_SERVICE_NAME: factoryd
     ports:
       - "8080:8080"
     networks: [default, ci, store]
@@ -103,6 +106,8 @@ services:
       FACTORY_MODEL_MAX_TOKENS: ${FACTORY_MODEL_MAX_TOKENS:-8192}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_HTTP:-}   # OTLP/HTTP; empty = off. Strands GenAI spans, content redacted
+      OTEL_SERVICE_NAME: factory-agent
     ports:
       - "8090:8080"   # AgentCore Runtime contract: GET /ping, POST /invocations
     volumes:
@@ -113,6 +118,33 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  otel-collector:
+    # Telemetry is opt-in (ADR-0019): only started by `make up-otel`. Receives OTLP from factoryd (gRPC) and the agent
+    # (HTTP). Not on the ci network: ci-runner has no telemetry wiring and no route to it.
+    profiles: ["otel"]
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"   # OTLP gRPC (for `make run` on the host)
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+      - "127.0.0.1:8889:8889"   # metrics, Prometheus format
+    depends_on: [jaeger]
+    restart: on-failure
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  jaeger:
+    profiles: ["otel"]
+    image: jaegertracing/jaeger:2.23.0          # all-in-one: OTLP receiver on :4317/:4318, in-memory storage
+    ports:
+      - "127.0.0.1:16686:16686"   # Jaeger UI and query API
+    restart: on-failure
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
 
