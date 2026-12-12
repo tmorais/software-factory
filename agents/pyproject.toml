@@ -11,7 +11,9 @@ dependencies = [
 # Model providers, chosen at runtime by FACTORY_MODEL_PROVIDER (kit/models.py).
 anthropic = ["strands-agents[anthropic]>=1.69"]
 ollama = ["strands-agents[ollama]>=1.69"]
-local = ["factory-agents[anthropic,ollama]"]
+# OTLP/HTTP span exporter for Strands GenAI telemetry (ADR-0019); used only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
+otel = ["opentelemetry-exporter-otlp-proto-http>=1.30,<2"]
+local = ["factory-agents[anthropic,ollama,otel]"]
 # AWS profile: Bedrock models and the AgentCore Runtime entrypoint.
 aws = ["bedrock-agentcore>=1.30"]
 dev = ["pytest>=8"]

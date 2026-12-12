@@ -25,6 +25,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
@@ -180,6 +183,8 @@ func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree 
 		return agentResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// W3C traceparent: the agent's GenAI spans join this trace (no-op unless telemetry is on).
+	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	resp, err := r.httpClient().Do(req)
 	if err != nil {
 		return agentResponse{}, fmt.Errorf("agent call: %w", err) // retryable
