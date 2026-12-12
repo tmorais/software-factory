@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Egress check for the local Compose stack (ADR-0020, local-profile step 12). Needs `make up-app` first.
+# Proves from INSIDE the containers that:
+#   agent       has no direct route out; through its proxy it reaches the model endpoint only (not example.com,
+#               *.amazonaws.com, GitHub, the metadata address, other host ports) and cannot see temporal/flagd/postgres
+#   factoryd    has no direct route out; through its proxy it reaches GitHub only
+#   ci-runner   has no route out and no proxy to ask
+# Needs no secrets. The positive model check needs Ollama on the host (provider=ollama) or network access
+# (provider=anthropic); set EGRESS_CHECK_SKIP_MODEL=1 (CI) to check the denials only.
+set -u
+cd "$(dirname "$0")/.."
+COMPOSE=${COMPOSE:-docker compose -f deploy/local/docker-compose.yml}
+fail=0
+say() { printf '%s\n' "$*"; }
+ok() { say "  PASS  $*"; }
+bad() { say "  FAIL  $*"; fail=1; }
+
+# Python probe, run inside agent and ci-runner. Prints "PASS|FAIL|INFO <text>" lines.
+PROBE=$(cat <<'PY'
+import os, socket, sys
+
+role = sys.argv[1]
+proxy = os.environ.get("HTTPS_PROXY", "")
+
+def direct(host, port):
+    try:
+        socket.create_connection((host, port), timeout=4).close()
+        return True
+    except OSError:
+        return False
+
+def resolves(name):
+    try:
+        socket.gethostbyname(name)
+        return True
+    except OSError:
+        return False
+
+def connect(target):
+    """HTTP status of CONNECT target through the container's proxy."""
+    h, p = proxy.split("//", 1)[1].rsplit(":", 1)
+    s = socket.create_connection((h, int(p)), timeout=15)
+    s.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+    line = s.makefile("rb").readline().decode().strip()
+    s.close()
+    return int(line.split()[1])
+
+def get(url):
+    import urllib.request
+    try:
+        return urllib.request.urlopen(url, timeout=15).status
+    except Exception as e:  # noqa: BLE001
+        return getattr(e, "code", str(e))
+
+def check(ok, text):
+    print(("PASS " if ok else "FAIL ") + text)
+
+for host, port in (("1.1.1.1", 443), ("93.184.216.34", 80), ("host.docker.internal", 11434), ("example.com", 443)):
+    check(not direct(host, port), f"{role}: direct connect to {host}:{port} fails")
+
+if role == "ci-runner":
+    check(not proxy and not os.environ.get("HTTP_PROXY"), "ci-runner: no proxy configured")
+    for n in ("egress-agent", "egress-factoryd", "temporal", "flagd", "postgres", "agent-upgrader"):
+        check(not resolves(n), f"ci-runner: cannot resolve {n}")
+else:
+    for n in ("temporal", "flagd", "postgres", "egress-factoryd", "ci-runner"):
+        check(not resolves(n), f"agent: cannot resolve {n}")
+    denied = ["example.com:443", "sts.us-east-1.amazonaws.com:443", "bedrock-runtime.us-east-1.amazonaws.com:443",
+              "s3.amazonaws.com:443", "api.github.com:443", "github.com:443", "169.254.169.254:80",
+              "host.docker.internal:22", "host.docker.internal:8080"]
+    provider = os.environ.get("FACTORY_MODEL_PROVIDER", "")
+    if provider == "anthropic":
+        denied = [d for d in denied if d != "api.anthropic.com:443"]
+    else:
+        denied.append("api.anthropic.com:443")
+    if provider == "ollama":
+        denied.append("host.docker.internal:5432")
+    for d in denied:
+        st = connect(d)
+        check(st == 403, f"agent: proxy denies {d} (HTTP {st})")
+    if os.environ.get("EGRESS_CHECK_SKIP_MODEL"):
+        print("INFO model endpoint check skipped (EGRESS_CHECK_SKIP_MODEL)")
+    elif provider == "ollama":
+        host = os.environ.get("OLLAMA_HOST", "http://host.docker.internal:11434")
+        st = get(host.rstrip("/") + "/api/version")
+        check(st == 200, f"agent: model endpoint {host} reachable through the proxy (HTTP {st})")
+    elif provider == "anthropic":
+        st = connect("api.anthropic.com:443")
+        check(st == 200, f"agent: api.anthropic.com:443 reachable through the proxy (HTTP {st})")
+    else:
+        print("INFO FACTORY_MODEL_PROVIDER unset: proxy allows no model endpoint")
+PY
+)
+
+run_probe() { # service role
+  local out
+  out=$($COMPOSE exec -T -e EGRESS_CHECK_SKIP_MODEL="${EGRESS_CHECK_SKIP_MODEL:-}" "$1" python - "$2" <<<"$PROBE" 2>&1) || true
+  [ -n "$out" ] || { bad "$2: probe produced no output (is the stack up? make up-app)"; return; }
+  while IFS= read -r l; do
+    case "$l" in
+      "PASS "*) ok "${l#PASS }" ;;
+      "FAIL "*) bad "${l#FAIL }" ;;
+      "INFO "*) say "  INFO  ${l#INFO }" ;;
+      *) bad "$2: unexpected probe output: $l" ;;
+    esac
+  done <<<"$out"
+}
+
+say "agent-upgrader"
+run_probe agent-upgrader agent
+
+say "ci-runner"
+run_probe ci-runner ci-runner
+
+say "factoryd"
+# factoryd is alpine: busybox nc. Direct connects must fail; CONNECT through egress-factoryd decides by status line.
+fd() { $COMPOSE exec -T factoryd sh -c "$1" 2>&1; }
+for t in 1.1.1.1:443 93.184.216.34:80 api.github.com:443; do
+  if fd "nc -z -w4 ${t%:*} ${t#*:}" >/dev/null; then bad "factoryd: direct connect to $t works"; else ok "factoryd: direct connect to $t fails"; fi
+done
+connect_status() { fd "printf 'CONNECT $1 HTTP/1.1\r\nHost: $1\r\n\r\n' | nc -w10 egress-factoryd 3128 | head -1" | awk '{print $2}'; }
+for t in example.com:443 sts.us-east-1.amazonaws.com:443 api.anthropic.com:443 169.254.169.254:80 host.docker.internal:11434 github.com:22; do
+  st=$(connect_status "$t")
+  [ "$st" = 403 ] && ok "factoryd: proxy denies $t (HTTP $st)" || bad "factoryd: proxy denies $t (HTTP ${st:-none})"
+done
+for t in github.com:443 api.github.com:443; do
+  st=$(connect_status "$t")
+  [ "$st" = 200 ] && ok "factoryd: proxy allows $t (HTTP $st)" || bad "factoryd: proxy allows $t (HTTP ${st:-none}; needs internet)"
+done
+
+echo
+if [ "$fail" = 0 ]; then say "egress-check: all checks passed"; else say "egress-check: FAILED"; fi
+exit "$fail"

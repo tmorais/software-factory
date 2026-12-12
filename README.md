@@ -44,7 +44,7 @@ make doctor setup               # check the machine, one-time local setup
 make test test-e2e              # everything green before you touch anything
 make up                         # Temporal dev server (UI on :8233) + flagd + Postgres
 make run                        # Factory API on :8080 + playbook worker, fakes for external systems
-# or, all in containers: make up-app   (factoryd :8080, agent :8090/ping, ci-runner; stop `make run` first)
+# or, all in containers: make up-app   (factoryd :8080, agent :8090/ping, ci-runner, egress proxies; stop `make run` first; `make egress-check` proves the egress allow-list)
 # optional telemetry: make up-otel   (adds OTel Collector + Jaeger UI on :16686; `make jaeger` opens it, ADR-0019)
 make demo-create                # submit examples/workorders/dependency-upgrade.json
 make demo-get                   # Work Order + live workflow state
@@ -178,6 +178,8 @@ flowchart LR
 | `ci-runner` | same Dockerfile, target `ci-runner` (no strands) | `citree` only | Any secret, the internet, the agent |
 | `temporal`, `flagd` | upstream images | — | — |
 | `postgres` | `postgres:17-alpine` (`pgdata` volume) | — | Reachable only from factoryd and host loopback |
+| `egress-agent`, `egress-factoryd` | `deploy/docker/egress.Dockerfile` (Squid, deny by default) | The only exit of the agent (model endpoint) and of factoryd (`github.com`, `api.github.com`); `make egress-check` proves it ([ADR-0020](docs/blueprint/decisions/ADR-0020-egress-allow-list-proxy-local.md)) | Any other host |
+| `host-edge` | same image, socat relay | Publishes `127.0.0.1:8080` and `:8090` for the containers on internal networks | — |
 
 ### 4. One Work Order, end to end
 
