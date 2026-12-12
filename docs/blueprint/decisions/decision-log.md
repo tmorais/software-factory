@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 19 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 20 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -28,6 +28,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0017 — DynamoDB as the NoSQL alternative for the Work Order store and audit index](../decisions/ADR-0017-dynamodb-nosql-alternative-for-the-store.md) | Proposed | Two-way | The aws-profile milestone (first `factory-control` store provisioned); or a console filter that Postgres serves with an index but DynamoDB would need a new GSI or a scan; or a multi-Region active-active requirement for the control plane |
 | [ADR-0018 — Cedar Go as the in-process policy evaluator; policy files as single source of truth](../decisions/ADR-0018-cedar-go-in-process-policy-gate.md) | Proposed | Two-way | The `aws` profile's Verified Permissions disagrees with the in-process result on the same policy set and request; or Cedar Go lags a Cedar language feature the policies need (schema validation, `isEmpty`, extensions) |
 | [ADR-0019 — OpenTelemetry SDKs, Collector and Jaeger as the local-profile telemetry stack, opt-in by environment](../decisions/ADR-0019-opentelemetry-collector-and-jaeger-local.md) | Proposed | Two-way | Jaeger in-memory storage loses traces someone needs after a restart (add a durable store or Grafana Tempo); or the OTel Go or Python SDKs add more than one major version of churn per quarter |
+| [ADR-0020 — Egress allow-list for the local profile: internal networks plus Squid forward proxies](../decisions/ADR-0020-egress-allow-list-proxy-local.md) | Proposed | Two-way | The local profile adopts a runtime with native per-host egress rules (gVisor, Kata, Cilium), a verification step needs hosts outside the allow-list more than once a week, or a client in the agent image stops honouring `HTTPS_PROXY` |
 
 ## Pillar decisions
 

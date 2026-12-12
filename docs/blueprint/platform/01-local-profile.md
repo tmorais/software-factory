@@ -59,7 +59,7 @@ In order. Each step should be demoable on its own.
 | 9 | ✅ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Live run 2026-12-11 (see How step 9 works) | M |
 | 10 | ✅ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Live run 2026-12-11 (see How step 10 works) | S |
 | 11 | ✅ OTel Collector + Jaeger in Compose (`make up-otel`, profile `otel`); GenAI semconv from Strands; factoryd traces and metrics (ADR-0019) | Telemetry | Opt-in by `OTEL_EXPORTER_OTLP_ENDPOINT`; off by default. See How step 11 works | S |
-| 12 | ◐ Container hardening for agent and CI containers. Done: non-root (`USER 10001`), read-only root fs, `cap_drop: ALL`, `no-new-privileges`, no Docker socket (ci-runner is called over HTTP), ci-runner on an `internal: true` network (no egress). **Remaining:** egress allow-list for the agent (model endpoint / Ollama host only) and factoryd (GitHub); jaeger root fs still writable | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
+| 12 | ✅ Container hardening for agent and CI containers: non-root (`USER 10001`), read-only root fs (now Jaeger too), `cap_drop: ALL`, `no-new-privileges`, no Docker socket; every egressing container on `internal: true` networks, exits only via Squid allow-lists (`egress-agent`: model endpoint; `egress-factoryd`: GitHub), `host-edge` publishes loopback ports, `make egress-check` + CI `egress` job. See How step 12 works | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | ✅ CI fitness function for ADR-0014: no AWS credentials, `*.amazonaws.com` sinkholed on the runner, Go import guard (`internal/archtest`, transitive) and Python import guard (`agents/tests/test_aws_imports.py`), `compose-demo` job (fakes, no secrets → `landed` → `audit-verify`), on top of lint, Go, Postgres, e2e, agent and image checks. See How step 13 works | — | ADR-0014 fitness function | S |
 | 14 | ◐ Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v0 done** (see v0 delivered). **Remaining: v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
 
@@ -410,6 +410,31 @@ cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-creat
 - `kit/models.py` is allowed to import the bedrock provider; the guard does not prove the import stays lazy. The `images` job's
   `bedrock_agentcore` check and the fail-closed provider test cover the runtime side.
 
+## How step 12 works
+
+- **Already in place (verified, not redone):** images run as `USER 10001`/`10002`; every service of the app profile has `read_only: true` with a `tmpfs` for `/tmp`, `cap_drop: ["ALL"]`, `no-new-privileges`; nothing mounts the Docker socket; ci-runner is on an `internal: true` network with no proxy.
+- **Design (ADR-0020):** every container that talks outside sits on `internal: true` networks only, so it has **no route out**. Its single exit is a Squid forward proxy that allows listed `host:port` pairs and ends with `http_access deny all`. Clients get `HTTP(S)_PROXY` plus `NO_PROXY` for internal names. A client that ignores the variables fails with "no route", it does not leak.
+
+  | Network (all `internal`) | Members |
+  |---|---|
+  | `control` | temporal, flagd, factoryd |
+  | `agent-net` | factoryd, agent, host-edge, otel-collector |
+  | `agent-egress` | agent, egress-agent |
+  | `gh-egress` | factoryd, egress-factoryd |
+  | `ci` | factoryd, ci-runner |
+  | `store` | factoryd, postgres |
+
+  `default` (not internal) holds only what must publish a port or reach the outside: temporal, flagd, postgres, collector, jaeger, the two proxies and host-edge.
+- **Allow-list:**
+  - `egress-agent`: the model endpoint from `FACTORY_MODEL_PROVIDER`. `ollama` allows the host:port of `OLLAMA_HOST` (default `host.docker.internal:11434`, resolved through `extra_hosts: host-gateway`, so it works on Docker Desktop and Linux); `anthropic` allows `api.anthropic.com:443`; an unset provider allows nothing. Telemetry bypasses the proxy (collector is in `NO_PROXY`).
+  - `egress-factoryd`: `github.com:443`, `api.github.com:443`. Temporal, flagd, postgres, agent, ci-runner and collector are internal and in `NO_PROXY`. Go (net/http, gRPC) and git honour the variables.
+- **Add a host:** put it in `deploy/local/.env` as `FACTORY_EGRESS_ALLOW_AGENT=pypi.org:443,files.pythonhosted.org:443` or `FACTORY_EGRESS_ALLOW_FACTORYD=ghe.example.com:443` (comma separated `host:port`, exact host names, no wildcards), then `make up-app` again. For a GitHub Enterprise `GITHUB_API`, add its host too. Review every addition as a trust decision.
+- **Published ports:** Docker cannot publish ports from containers on internal-only networks, so `host-edge` (socat) listens on `127.0.0.1:8080` and `127.0.0.1:8090` and relays to factoryd and the agent over `agent-net`. factoryd now binds loopback only (it was all interfaces). factoryd to agent traffic does not use `host-edge`.
+- **Jaeger** now has `read_only: true`; the in-memory all-in-one image started and served traces with no writable path (uid 10001).
+- **Check:** `make egress-check` (needs `make up-app`) runs inside agent, factoryd and ci-runner. It proves direct connects fail, the proxy answers 403 for example.com, `*.amazonaws.com` (sts, bedrock-runtime, s3), the metadata address, GitHub (from the agent), other host ports and a second model provider, that factoryd reaches only GitHub, that the agent cannot resolve temporal, flagd, postgres or ci-runner, and that ci-runner cannot resolve any proxy. With Ollama up it also checks the model endpoint answers 200 through the proxy; `EGRESS_CHECK_SKIP_MODEL=1` skips that (CI).
+- **Trust boundaries:** the agent sees only the model endpoint and the collector; factoryd sees only GitHub and its internal peers; ci-runner sees `citree`. Proxy containers hold no secrets and are non-root, read-only, no capabilities. Proxy access logs (host, port, status; no payloads, TLS stays end to end) go to container logs.
+- **Gaps:** (1) the allow-list is by host and port, not content: an allowed host can still receive exfiltrated data (GitHub accepts pushes by design; Ollama on the host is trusted). (2) The proxies and the collector sit on `default` and so have direct egress themselves; only the agent, factoryd and ci-runner are confined. (3) Agent-side verify commands that download dependencies now fail unless the host is added (the ci-runner never could). (4) Postgres, temporal and flagd also join `default` to publish their ports; they hold no model or GitHub credentials. (5) Not a defence against a kernel or Docker escape; plain Docker, trusted repos only (ADR-0014). (6) Squid needs IPv6 disabled in its own netns to reach `host.docker.internal` when it has an unroutable AAAA record. (7) `host.docker.internal:11434` allows whatever listens on that port, bound to the host.
+
 ## Step 14: Factory Console (v0 built, v1 planned)
 Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
 Backstage). **v0**: static pages embedded in factoryd at `/console`, on today's data, throwaway. **v1**: a standalone
@@ -428,7 +453,7 @@ Links out: Temporal UI for workflow history, Jaeger for traces (11), GitHub for 
 ### v0 delivered (ADR-0015, P10-D06)
 Status of this section: v0 is built; everything under "Not in v0" is still planned. Served by factoryd on the API port,
 read-only (GET only), no JavaScript, no external assets (CSP `default-src 'none'`). Pages are server-rendered
-`html/template` (every value escaped) with one embedded stylesheet. Compose now publishes `127.0.0.1:8080` only, because
+`html/template` (every value escaped) with one embedded stylesheet. Compose publishes it on `127.0.0.1:8080` only (through `host-edge` since step 12), because
 the API and console have no authentication.
 
 | URL | Shows |

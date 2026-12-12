@@ -5,6 +5,7 @@
 services:
   temporal:
     image: temporalio/temporal:latest
+    networks: [default, control]   # default: host port publish; control (internal): factoryd only
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-port", "8233"]
     ports:
       - "7233:7233"   # gRPC frontend
@@ -18,6 +19,7 @@ services:
 
   flagd:
     image: ghcr.io/open-feature/flagd:latest
+    networks: [default, control]
     command: ["start", "--uri", "file:/etc/flagd/factory-flags.flagd.json"]
     volumes:
       - ../flags:/etc/flagd:ro
@@ -34,7 +36,7 @@ services:
       POSTGRES_DB: factory
     ports:
       - "127.0.0.1:${FACTORY_PG_PORT:-5432}:5432"
-    networks: [store]
+    networks: [store, default]   # store (internal): factoryd; default: host port publish only
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -70,9 +72,14 @@ services:
       FACTORY_PG_DSN: postgres://factory:factory@postgres:5432/factory?sslmode=disable
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_GRPC:-}   # empty = telemetry off (step 11, ADR-0019); `make up-otel` sets it
       OTEL_SERVICE_NAME: factoryd
-    ports:
-      - "127.0.0.1:8080:8080"   # API + Factory Console (unauthenticated, read-only): loopback only
-    networks: [default, ci, store]
+      HTTP_PROXY: http://egress-factoryd:3128
+      HTTPS_PROXY: http://egress-factoryd:3128
+      http_proxy: http://egress-factoryd:3128
+      https_proxy: http://egress-factoryd:3128
+      NO_PROXY: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,localhost,127.0.0.1
+      no_proxy: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,localhost,127.0.0.1
+    # Every network factoryd is on is internal: no direct route out. GitHub goes through egress-factoryd (ADR-0020).
+    networks: [control, agent-net, gh-egress, ci, store]
     volumes:
       - workspace:/workspace
       - citree:/ci                              # CI checkouts: factoryd + ci-runner only
@@ -84,6 +91,8 @@ services:
         condition: service_healthy
       flagd:
         condition: service_started
+      egress-factoryd:
+        condition: service_healthy
       postgres:
         condition: service_healthy
     restart: on-failure
@@ -108,12 +117,18 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_HTTP:-}   # OTLP/HTTP; empty = off. Strands GenAI spans, content redacted
       OTEL_SERVICE_NAME: factory-agent
-    ports:
-      - "8090:8080"   # AgentCore Runtime contract: GET /ping, POST /invocations
+      HTTP_PROXY: http://egress-agent:3128   # the only way out: model endpoint allow-list (ADR-0020)
+      HTTPS_PROXY: http://egress-agent:3128
+      http_proxy: http://egress-agent:3128
+      https_proxy: http://egress-agent:3128
+      NO_PROXY: otel-collector,localhost,127.0.0.1
+      no_proxy: otel-collector,localhost,127.0.0.1
+    networks: [agent-net, agent-egress]   # both internal; model traffic goes through egress-agent (ADR-0020)
     volumes:
       - workspace:/workspace
-    extra_hosts:
-      - "host.docker.internal:host-gateway"   # reach host Ollama on Linux too
+    depends_on:
+      egress-agent:
+        condition: service_healthy
     restart: on-failure
     read_only: true
     tmpfs:
@@ -126,6 +141,7 @@ services:
     # (HTTP). Not on the ci network: ci-runner has no telemetry wiring and no route to it.
     profiles: ["otel"]
     image: otel/opentelemetry-collector-contrib:0.167.0
+    networks: [default, agent-net]   # agent-net: factoryd and the agent send OTLP here; default: host ports + Jaeger
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
@@ -145,6 +161,71 @@ services:
     ports:
       - "127.0.0.1:16686:16686"   # Jaeger UI and query API
     restart: on-failure
+    read_only: true   # verified: in-memory all-in-one needs no writable path (ADR-0020)
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  # --- Egress control (ADR-0020). Services on internal networks cannot route out; these are the only exits. ---
+  egress-agent:
+    # Forward proxy for the agent: the model endpoint only (Ollama on the host, or api.anthropic.com), deny by default.
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/egress.Dockerfile
+    image: software-factory/egress:local
+    command: ["proxy"]
+    environment:
+      EGRESS_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+      EGRESS_ALLOW: ${FACTORY_EGRESS_ALLOW_AGENT:-}   # extra host:port entries, comma separated
+    networks: [default, agent-egress]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach host Ollama on Linux too
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"   # squid does not fall back to IPv4 when host.docker.internal has an unreachable AAAA
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  egress-factoryd:
+    # Forward proxy for factoryd: GitHub only, deny by default. Add hosts with FACTORY_EGRESS_ALLOW_FACTORYD.
+    profiles: ["app"]
+    image: software-factory/egress:local
+    command: ["proxy"]
+    environment:
+      EGRESS_ALLOW: github.com:443,api.github.com:443${FACTORY_EGRESS_ALLOW_FACTORYD:+,${FACTORY_EGRESS_ALLOW_FACTORYD}}
+    networks: [default, gh-egress]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    depends_on:
+      egress-agent:
+        condition: service_healthy   # same image: build it once
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  host-edge:
+    # Publishes 127.0.0.1:8080 (factoryd) and 127.0.0.1:8090 (agent). Their networks are internal, which cannot publish ports.
+    profiles: ["app"]
+    image: software-factory/egress:local
+    command: ["relay", "8080=factoryd:8080", "8090=agent-upgrader:8080"]
+    environment:
+      EGRESS_HEALTH_PORT: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8090:8090"
+    networks: [default, agent-net]
+    depends_on:
+      egress-agent:
+        condition: service_healthy
+    restart: on-failure
+    read_only: true
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
 
@@ -172,9 +253,18 @@ services:
     mem_limit: 2g
 
 networks:
+  control:
+    internal: true   # temporal + flagd + factoryd: the agent and ci-runner are not on it
+  agent-net:
+    internal: true   # factoryd, agent, telemetry collector, host-edge
+  agent-egress:
+    internal: true   # agent + egress-agent only
+  gh-egress:
+    internal: true   # factoryd + egress-factoryd only
   ci:
     internal: true                              # no route out: verify commands cannot download or exfiltrate
-  store: {}                                     # postgres + factoryd only (not internal: the host port must publish)
+  store:
+    internal: true   # postgres + factoryd only; postgres also joins default to publish 127.0.0.1:5432
 
 volumes:
   workspace:

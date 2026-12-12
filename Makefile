@@ -1,4 +1,4 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app up-otel jaeger build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml)
@@ -68,7 +68,7 @@ lint: ## gofmt + go vet
 up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d
 
-up-app: ## Build and start everything in containers (temporal, flagd, postgres, factoryd :8080, agent :8090); stop `make run` first
+up-app: ## Build and start everything in containers (temporal, flagd, postgres, factoryd :8080, agent :8090, egress proxies); stop `make run` first
 	$(COMPOSE) --profile app up -d --build --wait
 
 up-otel: ## up-app plus OpenTelemetry Collector and Jaeger (UI http://localhost:16686); factoryd and the agent export traces and metrics (ADR-0019)
@@ -76,6 +76,9 @@ up-otel: ## up-app plus OpenTelemetry Collector and Jaeger (UI http://localhost:
 
 jaeger: ## Open the Jaeger UI (needs make up-otel)
 	@open http://localhost:16686 2>/dev/null || xdg-open http://localhost:16686 2>/dev/null || echo "http://localhost:16686"
+
+egress-check: ## Prove from inside the containers that egress is allow-listed (make up-app first; EGRESS_CHECK_SKIP_MODEL=1 without Ollama; ADR-0020)
+	@COMPOSE='$(COMPOSE)' scripts/egress-check.sh
 
 build-images: ## Build the factoryd and agent images
 	$(COMPOSE) --profile app build
