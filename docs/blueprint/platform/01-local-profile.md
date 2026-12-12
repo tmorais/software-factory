@@ -29,22 +29,26 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | Temporal dev server + flagd + Postgres in Compose | Works (`make up`) |
 | Work Order store | In-memory by default; Postgres with `-store=postgres` (on in `make up-app`), survives factoryd restarts |
 | Audit sink | Logging fake by default; append-only, hash-chained Postgres table with `-audit=postgres` (on in `make up-app`), `make audit-verify` |
-| Factory API + playbook worker | Works with fakes, on the host (`make run`) or in a container (`make up-app`) |
+| Factory API + playbook worker | Fakes by default; on the host (`make run`) or in a container (`make up-app`). Every port has a real local adapter behind a flag (below) |
 | Agent container (`deploy/docker/agent.Dockerfile`) | Stdlib HTTP runtime on the AgentCore contract (`/ping`, `/invocations`), host :8090; verified against host Ollama |
 | Kill switch (fail-closed) | Works against local flagd |
 | Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
-| `deploy/local/.env` | Read by Compose (`env_file`) for the agent only; factoryd gets no model keys |
+| `deploy/local/.env` | Interpolated by Compose into explicit per-service env allowlists (no `env_file`): factoryd gets GitHub vars and no model keys; the agent gets model vars and no GitHub credential; ci-runner gets nothing |
 | Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs `-agent=http`) |
 | Policy gate | Go green-lane rule by default (`-policy=legacy`); Cedar policies in `policies/` evaluated in process with `-policy=cedar` / `FACTORY_POLICY=cedar` |
 | Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs `-agent=http`) |
-| Everything else | Fakes in `internal/playbook/fakes` |
+| Agent runner | Fake by default; clone → HTTP agent → commit/push → PR with `-agent=http` / `FACTORY_AGENT=http` |
+| CI | Fake by default; exact-SHA checkout + `ci-runner` + GitHub check runs with `-ci=container` / `FACTORY_CI=container` |
+| GitHub identity | GitHub App installation tokens when `GITHUB_APP_*` is set (overlay `docker-compose.github-app.yml`); `GITHUB_TOKEN` fallback |
+| Telemetry | Off by default; traces and metrics to the OTel Collector → Jaeger with `make up-otel` (ADR-0019) |
+| Live end to end | All real adapters landed tmorais/factory-sandbox#3 on 2026-12-11 (see Live end-to-end run) |
 
 ## Work to reach a first real local run
 In order. Each step should be demoable on its own.
 
 | # | Item | Port | Notes | Size |
 |---|---|---|---|---|
-| 1 | ✅ Dockerfile for `factoryd`; add to Compose with `env_file: .env` | — | Also removes "Go on the host" as a prerequisite | S |
+| 1 | ✅ Dockerfile for `factoryd`; add to Compose | — | Also removes "Go on the host" as a prerequisite. `env_file` was later replaced by explicit per-service env allowlists (ADR-0014 rule 3) | S |
 | 2 | ✅ HTTP entrypoint for the agent (same payload as `app.py`: `work_order`, `task`, `workspace`) + Dockerfile, `pip install .[local]` | Agent | `app.py` stays the AgentCore entrypoint for `aws` | S |
 | 3 | ✅ `RunAgent` HTTP adapter in Go (`internal/agenthttp`, `factoryd -agent=http`): clone repo into a per-run workspace volume, POST to the agent, push branch, open PR | Agent | Needs GitHub credentials (item 4) | M |
 | 4 | ✅ GitHub App for the factory (`forge.AppTokenSource`; `GITHUB_TOKEN` stays the fallback); secrets in `.env` and `deploy/local/secrets/`. Live run 2026-12-11 | Identity | One App, not per agent, in `local`. See How step 4 works | S |
@@ -55,8 +59,8 @@ In order. Each step should be demoable on its own.
 | 9 | ✅ Cedar evaluator in-process (Cedar Go library) for the policy gate (`policies/*.cedar`, `internal/policy/cedar`, `factoryd -policy=cedar`, ADR-0018) | Policy | Same policy files as `aws`. Live run 2026-12-11 (see How step 9 works) | M |
 | 10 | ✅ Rules-only risk scorer (`internal/risk/rules`, `factoryd -risk=rules`): diff size, sensitive and forbidden paths, test deltas | Risk | Replaces `-fake-risk` (fake stays default). Live run 2026-12-11 (see How step 10 works) | S |
 | 11 | ✅ OTel Collector + Jaeger in Compose (`make up-otel`, profile `otel`); GenAI semconv from Strands; factoryd traces and metrics (ADR-0019) | Telemetry | Opt-in by `OTEL_EXPORTER_OTLP_ENDPOINT`; off by default. See How step 11 works | S |
-| 12 | Container hardening for agent and CI containers: non-root, read-only root fs, `cap_drop: ALL`, no Docker socket, egress allow-list | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
-| 13 | CI job: no AWS credentials, `*.amazonaws.com` blocked, runs `make test test-e2e` + Compose demo; depguard/import-linter guards | — | ADR-0014 fitness function | S |
+| 12 | ◐ Container hardening for agent and CI containers. Done: non-root (`USER 10001`), read-only root fs, `cap_drop: ALL`, `no-new-privileges`, no Docker socket (ci-runner is called over HTTP), ci-runner on an `internal: true` network (no egress). **Remaining:** egress allow-list for the agent (model endpoint / Ollama host only) and factoryd (GitHub); jaeger root fs still writable | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
+| 13 | ◐ CI job for the ADR-0014 fitness function. Done: `make lint`, `test-go`, Postgres suites, `make test-e2e`, agent tests, image checks (agent has no `bedrock_agentcore`, ci-runner has no model SDKs or `boto3`). **Remaining:** assert no AWS credentials in the job, block `*.amazonaws.com`, Go import guard (depguard: AWS SDK only in `aws` adapter packages) and Python import-linter (`boto3`/`bedrock_agentcore` only in aws modules), Compose demo (`make up-app` + `demo-create` → `landed`) | — | ADR-0014 fitness function | S |
 | 14 | Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
 
 ## Prerequisites on the machine
@@ -66,7 +70,7 @@ In order. Each step should be demoable on its own.
   set `FACTORY_MODEL_ID` in `deploy/local/.env` if the machine has the RAM.
 - For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
 - A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
-- Until item 1 lands: Go 1.26+ on the host for `make run`; Python 3.12+ for agent tests.
+- Only for host development (`make run`, `make test`): Go 1.26+ and Python 3.12+. The Compose stack needs neither.
 
 ## How step 3 works
 - `factoryd -agent=http` (`FACTORY_AGENT=http`) swaps the fake agent for `internal/agenthttp.Runner`. Fakes stay the default.
