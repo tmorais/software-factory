@@ -70,6 +70,26 @@ func count(t *testing.T, admin *pgx.Conn) int64 {
 	return n
 }
 
+func TestPostgresAuditEventsForWorkOrder(t *testing.T) {
+	cfg, _ := fresh(t)
+	s := open(t, cfg)
+	ctx := context.Background()
+
+	got, err := s.EventsFor(ctx, "wo-x")
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	require.NoError(t, s.Emit(ctx, ev("wo-x", "first", 0)))
+	require.NoError(t, s.Emit(ctx, ev("wo-y", "other", 1)))
+	require.NoError(t, s.Emit(ctx, ev("wo-x", "second", 2)))
+
+	got, err = s.EventsFor(ctx, "wo-x")
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	require.Equal(t, "first", got[0].Type)
+	require.Equal(t, ev("wo-x", "second", 2), got[1])
+}
+
 func requireIntact(t *testing.T, s *pgaudit.Sink, rows int64) pgaudit.Report {
 	t.Helper()
 	rep, err := s.Verify(context.Background())

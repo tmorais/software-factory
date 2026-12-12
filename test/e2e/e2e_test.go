@@ -88,5 +88,22 @@ func TestEndToEnd(t *testing.T) {
 	var rec workorder.Record
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&rec))
 	require.Equal(t, workorder.StatusLanded, rec.Status)
+
+	// Factory Console read model (ADR-0015): store list joined with real Temporal visibility.
+	resp, err = http.Get(ts.URL + "/v1/workorders")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	var pg api.ListPage
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&pg))
+	require.Len(t, pg.Items, 1)
+	require.Equal(t, "wo-2026-000123", pg.Items[0].ID)
+	require.Equal(t, workorder.StatusLanded, pg.Items[0].Status)
+	if pg.TemporalVisibility == "ok" && pg.Items[0].Temporal != nil {
+		require.Equal(t, "COMPLETED", pg.Items[0].Temporal.Status)
+	}
+	cresp, err := http.Get(ts.URL + "/console/workorders/wo-2026-000123")
+	require.NoError(t, err)
+	defer cresp.Body.Close()
+	require.Equal(t, http.StatusOK, cresp.StatusCode)
 	_ = client.Client(tc)
 }

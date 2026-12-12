@@ -93,6 +93,19 @@ type Audit struct {
 	Events []playbook.AuditEvent
 }
 
+// EventsFor returns the in-memory events of one Work Order, oldest first (Factory Console read path).
+func (a *Audit) EventsFor(_ context.Context, workOrderID string) ([]playbook.AuditEvent, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []playbook.AuditEvent{}
+	for _, ev := range a.Events {
+		if ev.WorkOrderID == workOrderID {
+			out = append(out, ev)
+		}
+	}
+	return out, nil
+}
+
 func (a *Audit) Emit(ctx context.Context, ev playbook.AuditEvent) error {
 	a.mu.Lock()
 	a.Events = append(a.Events, ev)

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -26,6 +27,13 @@ type Server struct {
 	Runner Runner
 	Log    *slog.Logger
 	Now    func() time.Time
+
+	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
+	Audit         AuditReader
+	Kill          killswitch.Checker
+	Probes        []Probe
+	TemporalUIURL string // e.g. http://localhost:8233 (links only)
+	Namespace     string // Temporal namespace for links; default "default"
 }
 
 // Handler returns the HTTP routes.
@@ -34,7 +42,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("POST /v1/workorders", s.create)
 	mux.HandleFunc("POST /v1/workorders:validate", s.validate)
+	mux.HandleFunc("GET /v1/workorders", s.list)
 	mux.HandleFunc("GET /v1/workorders/{id}", s.get)
+	mux.HandleFunc("GET /v1/workorders/{id}/timeline", s.timelineHandler)
+	mux.HandleFunc("GET /v1/system", s.systemHandler)
+	s.mountConsole(mux)
 	mux.HandleFunc("POST /v1/workorders/{id}/decision", s.decide)
 	return mux
 }
