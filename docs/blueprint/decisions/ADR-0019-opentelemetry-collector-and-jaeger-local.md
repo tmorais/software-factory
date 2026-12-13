@@ -21,8 +21,9 @@
 ## Decision
 We will emit OpenTelemetry traces and metrics over OTLP from factoryd (Go SDK, gRPC) and from the agent (Strands'
 built-in telemetry, OTLP/HTTP), collect them in an OpenTelemetry Collector (`otel/opentelemetry-collector-contrib:0.167.0`),
-and view traces in Jaeger v2 (`jaegertracing/jaeger:2.23.0`, in-memory). All of it is **opt-in**: nothing is installed,
-imported or connected unless `OTEL_EXPORTER_OTLP_ENDPOINT` (or the traces / metrics variant) is set. `make up-otel`
+and view traces in Jaeger v2 (`jaegertracing/jaeger:2.23.0`, in-memory). Export is **opt-in**: no OTLP exporter is created or connected, and the agent's Strands telemetry stays off, unless
+`OTEL_EXPORTER_OTLP_ENDPOINT` (or the traces / metrics variant) is set. Since #46 `telemetry.Setup` always installs an
+in-process Prometheus reader for `/metrics` (pull only, no egress). `make up-otel`
 starts the `otel` Compose profile and sets it for factoryd and the agent; `make up-app` and `make run` stay offline.
 - Spans are created only in activities (`factory.agent.run`, `factory.agent.autofix`, `factory.ci.checks`,
   `factory.risk.score`, `factory.gate.evaluate`, `factory.land`), never in `workflow.go` (invariant 6). The Temporal
@@ -57,7 +58,7 @@ starts the `otel` Compose profile and sets it for factoryd and the agent; `make 
   (`factory.work_order`); they are not secrets.
 
 ## Fitness function
-- With no OTLP variable set, `telemetry.Setup` installs nothing and makes no connection (`TestSetupIsOfflineNoopWithoutEndpoint`)
+- With no OTLP variable set, `telemetry.Setup` installs no exporter and makes no connection (`TestSetupIsOfflineNoopWithoutEndpoint`)
   and the agent's `setup()` returns false without touching Strands telemetry (`test_setup_is_a_noop_without_endpoint`).
 - `workflow.go` imports no OpenTelemetry package (`TestWorkflowHasNoTelemetry`).
 - The agent's default redaction switch makes Strands redact message content (`test_strands_tracer_redacts_with_the_default_switch`).
@@ -69,3 +70,4 @@ Not Experimental.
 
 ## History
 - 2026-12-11: proposed with local-profile step 11.
+- 2026-12-13: wording fixed for the always-on in-process Prometheus reader (#46); terminal Work Order duration is recorded once per transition (#50, `docs/specs/50-terminal-metrics-idempotent.md`).
