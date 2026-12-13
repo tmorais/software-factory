@@ -72,14 +72,15 @@ services:
       FACTORY_PG_DSN: postgres://factory:factory@postgres:5432/factory?sslmode=disable
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_GRPC:-}   # empty = telemetry off (step 11, ADR-0019); `make up-otel` sets it
       OTEL_SERVICE_NAME: factoryd
+      JAEGER_QUERY_URL: ${FACTORY_JAEGER_QUERY:-}           # Jaeger query API for GET /v1/runs/{id}/agent; empty = off (spec 42). Direct on `obs`, not via the proxy
       HTTP_PROXY: http://egress-factoryd:3128
       HTTPS_PROXY: http://egress-factoryd:3128
       http_proxy: http://egress-factoryd:3128
       https_proxy: http://egress-factoryd:3128
-      NO_PROXY: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,localhost,127.0.0.1
-      no_proxy: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,localhost,127.0.0.1
+      NO_PROXY: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
+      no_proxy: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
     # Every network factoryd is on is internal: no direct route out. GitHub goes through egress-factoryd (ADR-0020).
-    networks: [control, agent-net, gh-egress, ci, store]
+    networks: [control, agent-net, gh-egress, ci, store, obs]
     volumes:
       - workspace:/workspace
       - citree:/ci                              # CI checkouts: factoryd + ci-runner only
@@ -157,6 +158,7 @@ services:
 
   jaeger:
     profiles: ["otel"]
+    networks: [default, obs]   # obs: factoryd reads traces here (internal, no route out); default: collector + host UI port
     image: jaegertracing/jaeger:2.23.0          # all-in-one: OTLP receiver on :4317/:4318, in-memory storage
     ports:
       - "127.0.0.1:16686:16686"   # Jaeger UI and query API
@@ -263,6 +265,8 @@ networks:
     internal: true   # factoryd + egress-factoryd only
   ci:
     internal: true                              # no route out: verify commands cannot download or exfiltrate
+  obs:
+    internal: true # factoryd + jaeger only: factoryd queries traces for the console (spec 42); agent and ci-runner are not on it
   store:
     internal: true   # postgres + factoryd only; postgres also joins default to publish 127.0.0.1:5432
 

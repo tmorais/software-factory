@@ -128,3 +128,4 @@ panels) instead of re-implementing them.
   `aws`, both reading the same API." Now one console for both profiles, evolving from embedded pages (v0) to a
   standalone web page (v1). Status stays Proposed.
 - 2026-12-13: v1 progress: `GET /v1/stats` and Prometheus `/metrics` (OTel Prometheus exporter, pull only) implemented in factoryd; status unchanged.
+- 2026-12-13: v1 progress: `GET /v1/runs/{id}/agent` implemented (spec `docs/specs/42-agent-runs.md`): invocations from Jaeger GenAI spans (query API, allow-listed fields only), cost from `agent.completed` audit events, degraded response with a reason when Jaeger is off; Jaeger deep links from `-jaeger-ui`; status unchanged.

@@ -34,6 +34,10 @@ type Server struct {
 	Probes        []Probe
 	TemporalUIURL string // e.g. http://localhost:8233 (links only)
 	Namespace     string // Temporal namespace for links; default "default"
+	// Jaeger (ADR-0019, spec 42): JaegerQueryURL is the internal query API factoryd calls (empty = off);
+	// JaegerUIURL is the browser-facing base used for links only.
+	JaegerQueryURL string
+	JaegerUIURL    string
 
 	// Metrics, when set, is served at GET /metrics (Prometheus text format, pull only).
 	Metrics http.Handler
@@ -52,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/workorders/{id}/timeline", s.timelineHandler)
 	mux.HandleFunc("GET /v1/system", s.systemHandler)
 	mux.HandleFunc("GET /v1/stats", s.statsHandler)
+	mux.HandleFunc("GET /v1/runs/{id}/agent", s.agentRunsHandler)
 	if s.Metrics != nil {
 		mux.Handle("GET /metrics", s.Metrics)
 	}

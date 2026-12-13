@@ -484,10 +484,17 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   needed): `factory_workorders_total{status}`, `factory_workorders_created_total{work_class}`,
   `factory_workorders_duration_seconds{status,work_class}`, `factory_lander_slot_wait_seconds` and
   `factory_lander_land_duration_seconds{outcome,repo}`. No Work Order ID, SHA or PR labels.
+- `GET /v1/runs/{id}/agent?limit=` (spec `docs/specs/42-agent-runs.md`, limit 1..50, default 20; `{id}` is the Work Order ID, 404
+  if unknown): per `invoke_agent` span, model, tokens in and out, duration, tool-call names and a redacted one-line summary,
+  read with one bounded call (3 s, 8 MiB, 7-day lookback) to the Jaeger query API (`-jaeger-query` / `JAEGER_QUERY_URL`, set by
+  `make up-otel`; reached over the new internal `obs` network, direct, not through the egress proxy). Only allow-listed span
+  fields are copied (never tags, logs, prompts, tool arguments or results). Cost is the Work Order total from `agent.completed`
+  audit events (Strands spans carry none). With Jaeger off or failing, the response is `status: "degraded"` with a `reason` and
+  still carries the audit-derived cost and runs. Deep links (`trace_url`, `jaeger_search_url`, and a link on the v0 Work Order
+  page) use the browser-facing `-jaeger-ui` / `JAEGER_UI_URL` (default `http://localhost:16686`).
 
 **Not in v0, left for v1:** the standalone web app and its image, SSE live refresh (`GET /v1/events`), the
-Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views from OTel GenAI spans (`/v1/runs/{id}/agent`,
-needs a trace read path), queue position and wait (needs a lander read path), Jaeger deep links per Work Order, Grafana panels
+Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views from OTel GenAI spans (the API is done, see v1 progress), queue position and wait (needs a lander read path), Grafana panels
 over `/metrics`, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
 stable for a static set; a Work Order updated between two page loads can move across pages.
 
