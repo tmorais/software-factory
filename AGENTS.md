@@ -53,9 +53,17 @@ relevant pillar or ADR before changing behavior it governs, and cite its ID in t
 ## Work tracking (ADR-0021)
 Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 - Before starting, an issue in this repo is on the project with Pillar, ADR and Step set. Create it if missing.
-- Status: In Progress when work starts, In Review when the PR opens. Merge moves it to Done.
+- Status: In Progress when work starts, In Review when the PR opens. The reviewer moves it to Done after merging.
 - The PR body has `Closes #N` (or Fixes/Resolves) for that issue. CI job `work-item` fails otherwise. No exceptions.
 - One issue per PR. A follow-up found mid-work gets its own issue.
+
+## Review and merge (ADR-0022)
+- Every PR is reviewed and squash-merged by a reviewer agent that did not write it, pinned to the reviewed SHA,
+  after the merge gates in `.claude/agents/pr-reviewer.md`.
+- Humans do not approve routine PRs. They decide only the escalations listed there: new technology or stack,
+  one-way doors, loosening policy, kill switch or budget, credentials, destructive data, guardrail changes, and a
+  third review round.
+- Record owner decisions on the issue as `Owner decision (<date>): ...`.
 
 ## Style
 - Go: stdlib first, `log/slog`, table tests, `require` from testify. Errors wrap with context.
