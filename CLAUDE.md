@@ -11,3 +11,5 @@
   implementer, never merges itself, and asks the owner only about the escalations listed in that file (ADR-0022).
 - In a worktree, if `.codegraph/` exists at the repo root, run `codegraph init -y .` first and pass the worktree
   as `projectPath` to `codegraph_explore`.
+- When delegating a feature, the implementer writes or updates its spec first (`docs/specs/`) and sets the project
+  Spec field. The coordinator spawns the `pr-reviewer` agent type for every PR (ADR-0024).
