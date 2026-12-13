@@ -1,4 +1,4 @@
-FACTORY_TEST_PG_DSN='postgres://factory:factory@127.0.0.1:55457/factory?sslmode=disable' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
+FACTORY_TEST_PG_DSN='postgres://[REDACTED]@127.0.0.1:55457/factory?sslmode=disable' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 === RUN   TestPostgresStoreContract
 === RUN   TestPostgresStoreContract/CreateThenGet
 === RUN   TestPostgresStoreContract/DuplicateCreateConflicts
