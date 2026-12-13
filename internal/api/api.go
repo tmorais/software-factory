@@ -12,6 +12,7 @@ import (
 
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
+	"github.com/tmorais/software-factory/internal/queueview"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -40,6 +41,9 @@ type Server struct {
 	JaegerQueryURL string
 	JaegerUIURL    string
 
+	// Queue, when set, backs GET /v1/queue and the queue field of GET /v1/workorders/{id}.
+	Queue queueview.Reader
+
 	// Metrics, when set, is served at GET /metrics (Prometheus text format, pull only).
 	Metrics http.Handler
 	// OnCreated, when set, observes each accepted Work Order by work class (OTel counter).
@@ -65,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/system", s.systemHandler)
 	mux.HandleFunc("GET /v1/stats", s.statsHandler)
 	mux.HandleFunc("GET /v1/runs/{id}/agent", s.agentRunsHandler)
+	mux.HandleFunc("GET /v1/queue", s.queueHandler)
 	mux.HandleFunc("GET /v1/events", s.eventsHandler)
 	if s.Metrics != nil {
 		mux.Handle("GET /metrics", s.Metrics)
@@ -148,6 +153,8 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 type getResponse struct {
 	workorder.Record
 	Run *playbook.State `json:"run,omitempty"`
+	// Queue is the Work Order's place in the landing queue while it holds or awaits a slot.
+	Queue *queueRef `json:"queue,omitempty"`
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +168,7 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, problem{Error: "store unavailable"})
 		return
 	}
-	resp := getResponse{Record: rec}
+	resp := getResponse{Record: rec, Queue: s.queueFor(r, id)}
 	if st, err := s.Runner.State(r.Context(), id); err == nil {
 		resp.Run = &st
 	}

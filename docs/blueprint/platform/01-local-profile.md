@@ -492,6 +492,12 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   audit events (Strands spans carry none). With Jaeger off or failing, the response is `status: "degraded"` with a `reason` and
   still carries the audit-derived cost and runs. Deep links (`trace_url`, `jaeger_search_url`, and a link on the v0 Work Order
   page) use the browser-facing `-jaeger-ui` / `JAEGER_UI_URL` (default `http://localhost:16686`).
+- Queue read path (#43, `docs/specs/43-queue-view.md`): `GET /v1/queue[?repo=owner/name]` lists, per repo, the slot holder,
+  the waiters (position in arrival order, wait so far; max 100 per repo, 50 repos) and points at the slot-wait and land-duration
+  histograms on `/metrics` for history. `GET /v1/workorders/{id}` gains a `queue` field while that Work Order holds or waits
+  for a slot. The state is in memory in the factoryd that runs the worker (`internal/queueview`, fed by the Lander): complete with
+  the in-process lock, partial with the Postgres lock (other factoryd are invisible), empty after a restart until Temporal
+  retries in-flight lands, and `available:false` on an API-only factoryd or `-lander=fake`. Read-only: no reorder or skip.
 - `GET /v1/events` (spec `docs/specs/40-sse-events.md`) is a read-only SSE stream of Work Order changes
   (`event: status`, list-summary fields only; filters `status`, `class`, `repo`). Each stream polls `Store.List(Since)` every
   1 s (no migration, works for the memory and Postgres stores and across processes), so a change reaches the client within
@@ -500,7 +506,7 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
 
 **Not in v0, left for v1:** the standalone web app and its image, the
 Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views (the API is done, see v1 progress),
-queue position and wait (needs a lander read path), Grafana panels
+queue position and wait (API done, see v1 progress; the Queue page is v1 work), Grafana panels
 over `/metrics`, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
 stable for a static set; a Work Order updated between two page loads can move across pages.
 
