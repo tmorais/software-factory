@@ -10,7 +10,7 @@
 | Revisit trigger | The `work-item` check is bypassed or worked around more than once a month, or work moves to a tracker other than GitHub Projects |
 
 ## Context
-- Work is delivered as stacked PRs by humans and agents. Nothing shows at a glance what is in progress, in review or done, or which pillar and ADR a change serves.
+- Work is delivered as PRs to `main` by humans and agents. Nothing shows at a glance what is in progress, in review or done, or which pillar and ADR a change serves.
 - AGENTS.md asks for pillar/ADR IDs in commits and PRs, but nothing enforces it and it is not visible outside the PR.
 - The GitHub Project "Software Factory" (https://github.com/users/tmorais/projects/2) is linked to the repo and has fields Status (Todo / In Progress / In Review / Done), Pillar (P01-P15, Platform), ADR and Step.
 
@@ -34,7 +34,7 @@ We will track every work item as an issue on the Software Factory project, with 
 - **Risks / follow-ups:**
   - Issues #21-#35 were backfilled as Done for past work.
   - The project's built-in workflows (item added, closed, merged) are enabled in the GitHub UI, not in this repo.
-  - Making `work-item` a required status check on `main` (branch protection) is a manual step for the repo owner.
+  - Branch protection is done: ruleset `protect-main` requires a PR (squash only, 0 approvals) and the checks work-item, go, agents, compose-demo, egress and images.
   - Pillar, ADR and Step on the issue are set by hand; the check does not verify them.
 
 ## Fitness function
