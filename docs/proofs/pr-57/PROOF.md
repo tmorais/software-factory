@@ -1,8 +1,8 @@
 # Proof of work: PR #57
 
 - PR: #57, closes #42 (sub-issue of #36), spec `docs/specs/42-agent-runs.md`
-- Reviewed SHA: 731f51038678f46c6be2ce667828198314699043 (PR head after `gh pr update-branch`; diff identical to 57ce12c)
-- Merge base: 73456d17cb151b6089e747a3154f726d15b5c92a
+- Reviewed SHA: cf9f3b1b0c07f4cfef5017c0030c402ed047986e (round 2; PR head after merging main and `gh pr update-branch`; reviewed delta since 731f510: SSE + agent-runs routes both intact)
+- Merge base: bf4b3afdb7e1d8ebed337b2930bce4dc7e93edbe (main)
 - Date (UTC): 2026-12-13
 - Toolchain: go1.27.5 darwin/arm64, Docker 29.8.1, Python 3.12 venv from `make setup-agents` (agents/.venv)
 
@@ -31,3 +31,5 @@
 - Redaction: only allow-listed tag keys are read (gen_ai.agent.name, model, usage tokens, tool name, error status); names are regex-checked; no tag or log is copied.
 - Network: `obs` is `internal: true`, shared by factoryd and jaeger only; no new published port. Live `make egress-check` not run locally; CI `egress` job covers the app profile.
 - Run of `make test` first failed in this environment only because `python` was not on PATH and no venv existed; rerun after `make setup-agents` passed. No log trimming.
+- Egress (#60, bug #73): Jaeger and the Collector already had internet egress on main; this PR only adds the internal `obs` network (factoryd + jaeger), no new egress.
+- Round 2: all commands rerun on cf9f3b1; S42-1..S42-7 pass.

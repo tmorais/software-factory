@@ -21,4 +21,4 @@ ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	(cached)
 cd agents && /private/tmp/claude-501/-Users-tmorais-Documents-Development-software-factory/6bfb7373-ea4d-4c76-8656-c41e32796960/scratchpad/wt/agents/.venv/bin/python -m pytest -q
 ........................................................................ [ 93%]
 .....                                                                    [100%]
-77 passed in 7.98s
+77 passed in 7.74s
