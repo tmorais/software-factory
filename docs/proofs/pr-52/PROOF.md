@@ -3,7 +3,7 @@
 - Reviewed SHA: adb9276f1a794582cc38e16b8118694bde36037c (round-1 head 98c99af merged with main 73456d1)
 - Merge base: 73456d17cb151b6089e747a3154f726d15b5c92a (main)
 - Date (UTC): 2026-12-13
-- Toolchain: go1.27.5 darwin/arm64, Python 3.13 in agents/.venv (host python3 3.9.6), Docker 29.8.1
+- Toolchain: go1.27.5 darwin/arm64, Python 3.14.8 in agents/.venv (host python3 3.9.6), Docker 29.8.1
 - Postgres: throwaway postgres:17-alpine, container rv-pg-52, port 55452
 - Logs are trimmed to the final 300 lines plus every FAIL/SKIP/panic line (none occurred; no log exceeded 300 lines).
 - This replaces the round-1 proof (round 1 recorded a spec FAIL at 154c9fc).
