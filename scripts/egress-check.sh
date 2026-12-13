@@ -5,6 +5,8 @@
 #               *.amazonaws.com, GitHub, the metadata address, other host ports) and cannot see temporal/flagd/postgres
 #   factoryd    has no direct route out; through its proxy it reaches GitHub only
 #   ci-runner   has no route out and no proxy to ask
+# With EGRESS_CHECK_OTEL=1 (after `make up-otel`) it also checks the otel profile from outside, because the Jaeger
+# and Collector images have no shell: a throwaway probe shares each container's network namespace (spec S60-*).
 # Needs no secrets. The positive model check needs Ollama on the host (provider=ollama) or network access
 # (provider=anthropic); set EGRESS_CHECK_SKIP_MODEL=1 (CI) to check the denials only.
 set -u
@@ -127,6 +129,89 @@ for t in github.com:443 api.github.com:443; do
   st=$(connect_status "$t")
   [ "$st" = 200 ] && ok "factoryd: proxy allows $t (HTTP $st)" || bad "factoryd: proxy allows $t (HTTP ${st:-none}; needs internet)"
 done
+
+# --- otel profile (opt-in; docs/specs/60-egress-check-otel.md) ---
+# Jaeger and the Collector are scratch images without a shell, so each is probed by a throwaway container that joins
+# its network namespace (`--network container:<id>`): same interfaces, routes and DNS as the target. The probe reuses
+# the already built ci-runner image (python, no secrets, no proxy variables).
+OTEL_PROBE=$(cat <<'PY'
+import socket, sys
+role = sys.argv[1]
+
+def direct(host, port):
+    try:
+        socket.create_connection((host, port), timeout=4).close()
+        return True
+    except OSError:
+        return False
+
+def resolves(name):
+    try:
+        socket.gethostbyname(name)
+        return True
+    except OSError:
+        return False
+
+def check(ok, text):
+    print(("PASS " if ok else "FAIL ") + text)
+
+for host, port in (("1.1.1.1", 443), ("93.184.216.34", 80), ("169.254.169.254", 80), ("host.docker.internal", 11434)):
+    check(not direct(host, port), f"{role}: direct connect to {host}:{port} fails")
+for name in ("example.com", "api.github.com", "sts.us-east-1.amazonaws.com"):
+    check(not resolves(name), f"{role}: cannot resolve {name}")
+PY
+)
+
+otel_cid() { $COMPOSE --profile otel ps -q "$1" 2>/dev/null | head -1; }
+
+# One PASS/FAIL per published binding of a container: every one must be on 127.0.0.1.
+otel_ports() { # service container-id
+  local out line n=0
+  out=$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}} {{.HostIp}}{{"\n"}}{{end}}{{end}}' "$2" 2>&1) || true
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    n=$((n + 1))
+    case "$line" in
+      *" 127.0.0.1") ok "$1: published $line only" ;;
+      *) bad "$1: published on a non-loopback address: $line" ;;
+    esac
+  done <<<"$out"
+  [ "$n" -gt 0 ] || bad "$1: publishes no ports (expected loopback bindings)"
+}
+
+if [ -z "${EGRESS_CHECK_OTEL:-}" ]; then
+  say
+  say "otel profile: skipped (set EGRESS_CHECK_OTEL=1 after make up-otel to check Jaeger and the Collector)"   # spec: S60-1
+else
+  say
+  say "otel profile"   # spec: S60-1 (enabled)
+  for svc in jaeger otel-collector; do
+    say
+    say "$svc"
+    cid=$(otel_cid "$svc")
+    if [ -z "$cid" ]; then bad "$svc: not running (make up-otel)"; continue; fi
+    # spec: S60-2 (jaeger: IP and DNS) and S60-3 (collector: IP and DNS)
+    out=$(docker run --rm -i --network "container:$cid" --entrypoint python software-factory/ci-runner:local - "$svc" <<<"$OTEL_PROBE" 2>&1) || true
+    [ -n "$out" ] || { bad "$svc: probe produced no output (is software-factory/ci-runner:local built? make up-otel)"; continue; }
+    while IFS= read -r l; do
+      case "$l" in
+        "PASS "*) ok "${l#PASS }" ;;
+        "FAIL "*) bad "${l#FAIL }" ;;
+        *) bad "$svc: unexpected probe output: $l" ;;
+      esac
+    done <<<"$out"
+    otel_ports "$svc" "$cid"   # spec: S60-4 (loopback-only published ports)
+  done
+
+  say
+  say "factoryd -> jaeger"
+  # spec: S60-5: factoryd reaches the Jaeger query API over an internal network, without the proxy.
+  if fd "wget -q -T 5 -O /dev/null http://jaeger:16686/api/services"; then
+    ok "factoryd: Jaeger query API http://jaeger:16686/api/services answers"
+  else
+    bad "factoryd: cannot reach the Jaeger query API http://jaeger:16686/api/services"
+  fi
+fi
 
 echo
 if [ "$fail" = 0 ]; then say "egress-check: all checks passed"; else say "egress-check: FAILED"; fi
