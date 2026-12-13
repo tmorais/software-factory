@@ -1,0 +1,34 @@
+# Every PR closes an issue on the Software Factory project (ADR-0021, AGENTS.md "Work tracking").
+name: work-item
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+jobs:
+  work-item:
+    runs-on: ubuntu-latest
+    steps:
+      - name: PR closes an issue in this repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_FULL: ${{ github.repository }}
+        run: |
+          query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){closingIssuesReferences(first:10){nodes{number repository{nameWithOwner}}}}}}'
+          for attempt in 1 2 3; do
+            found=$(gh api graphql -f query="$query" -f owner="$OWNER" -f name="$REPO" -F number="$PR_NUMBER" \
+              --jq ".data.repository.pullRequest.closingIssuesReferences.nodes[] | select(.repository.nameWithOwner == \"$REPO_FULL\") | .number")
+            if [ -n "$found" ]; then
+              echo "Closes: $(echo $found | sed 's/\([0-9]\+\)/#\1/g')"
+              exit 0
+            fi
+            # closingIssuesReferences can lag a few seconds after the PR body changes.
+            [ "$attempt" -lt 3 ] && sleep 5
+          done
+          echo "::error::PR must close an issue in $REPO_FULL (add 'Closes #N' to the PR description). The issue must be on the Software Factory project with Pillar, ADR and Step set. See AGENTS.md, Work tracking (ADR-0021)."
+          exit 1
