@@ -130,6 +130,7 @@ for t in github.com:443 api.github.com:443; do
 done
 
 say "console"
+# spec: S41-9 (no egress, uid 10001, read-only rootfs, no proxy) and S41-10 (127.0.0.1 only via host-edge) and S41-8 (GET /v1 proxied, POST refused)
 cs() { $COMPOSE exec -T console sh -c "$1" 2>&1; }
 for t in 1.1.1.1:443 93.184.216.34:80 api.github.com:443; do
   if cs "nc -z -w4 ${t%:*} ${t#*:}" >/dev/null; then bad "console: direct connect to $t works"; else ok "console: direct connect to $t fails"; fi
