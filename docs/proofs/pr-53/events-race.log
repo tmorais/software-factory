@@ -1,0 +1,50 @@
+=== RUN   TestEventsResume/event_ids_round-trip_as_cursors
+=== RUN   TestEventsResume/malformed_Last-Event-ID_is_400
+=== RUN   TestEventsResume/more_changes_than_the_row_cap_sends_resync
+--- PASS: TestEventsResume (0.15s)
+    --- PASS: TestEventsResume/sends_only_changes_after_the_cursor,_oldest_first (0.11s)
+    --- PASS: TestEventsResume/event_ids_round-trip_as_cursors (0.02s)
+    --- PASS: TestEventsResume/malformed_Last-Event-ID_is_400 (0.00s)
+    --- PASS: TestEventsResume/more_changes_than_the_row_cap_sends_resync (0.01s)
+=== RUN   TestEventsHeartbeat
+--- PASS: TestEventsHeartbeat (0.06s)
+=== RUN   TestEventsDisconnectLeaksNothing
+--- PASS: TestEventsDisconnectLeaksNothing (0.01s)
+=== RUN   TestEventsSubscriberLimit
+--- PASS: TestEventsSubscriberLimit (0.01s)
+=== RUN   TestEventsFilters
+=== RUN   TestEventsFilters/class
+=== RUN   TestEventsFilters/repo
+=== RUN   TestEventsFilters/status
+=== RUN   TestEventsFilters/unknown_status
+=== RUN   TestEventsFilters/unknown_class
+=== RUN   TestEventsFilters/bad_repo
+--- PASS: TestEventsFilters (0.49s)
+    --- PASS: TestEventsFilters/class (0.16s)
+    --- PASS: TestEventsFilters/repo (0.16s)
+    --- PASS: TestEventsFilters/status (0.16s)
+    --- PASS: TestEventsFilters/unknown_status (0.00s)
+    --- PASS: TestEventsFilters/unknown_class (0.00s)
+    --- PASS: TestEventsFilters/bad_repo (0.00s)
+=== RUN   TestEventsOverMemoryStore
+--- PASS: TestEventsOverMemoryStore (0.01s)
+=== RUN   TestEventsCarryNoSensitiveFields
+--- PASS: TestEventsCarryNoSensitiveFields (0.01s)
+=== RUN   TestEventsStatusChangePushed
+--- PASS: TestEventsStatusChangePushed (0.02s)
+=== RUN   TestEventsInitialConnection
+--- PASS: TestEventsInitialConnection (0.15s)
+=== RUN   TestEventsResume
+=== RUN   TestEventsResume/sends_only_changes_after_the_cursor,_oldest_first
+--- PASS: TestEventsDisconnectLeaksNothing (0.00s)
+--- PASS: TestEventsFilters (0.50s)
+    --- PASS: TestEventsFilters/bad_repo (0.01s)
+--- PASS: TestEventsStatusChangePushed (0.03s)
+--- PASS: TestEventsInitialConnection (0.16s)
+--- PASS: TestEventsDisconnectLeaksNothing (0.04s)
+--- PASS: TestEventsSubscriberLimit (0.03s)
+    --- PASS: TestEventsFilters/class (0.17s)
+--- PASS: TestEventsDisconnectLeaksNothing (0.02s)
+--- PASS: TestEventsDisconnectLeaksNothing (0.03s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/api	10.803s
