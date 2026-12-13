@@ -45,3 +45,4 @@ n/a (Proposed).
 
 ## History
 - 2026-12-13: proposed.
+- 2026-12-13: the wording "the coordinating session ... never merges" is amended by ADR-0022: a reviewer agent merges every PR; the coordinating session still does not merge.
