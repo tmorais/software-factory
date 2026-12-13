@@ -58,6 +58,8 @@ jobs:
       - run: pip install -e './agents[local,dev]'
       - name: Agent tests, including the AWS import guard (tests/test_aws_imports.py)
         run: make test-agents
+      - name: Committed proofs are sanitized (ADR-0024 fitness function)
+        run: python3 scripts/sanitize_proof.py --check docs/proofs
 
   compose-demo:
     # Whole local stack on fakes (no secrets, no model, no AWS): submit a Work Order, wait for `landed`, verify the audit chain.
