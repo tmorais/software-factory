@@ -1,3 +1,3 @@
 cd test/e2e && go test -count=1 ./...
-ok  	github.com/tmorais/software-factory/test/e2e	2.909s
-make test-e2e  3.86s user 3.05s system 85% cpu 8.101 total
+ok  	github.com/tmorais/software-factory/test/e2e	2.261s
+make test-e2e  3.76s user 3.12s system 92% cpu 7.419 total
