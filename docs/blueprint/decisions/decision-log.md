@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 21 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 22 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -30,6 +30,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0019 — OpenTelemetry SDKs, Collector and Jaeger as the local-profile telemetry stack, opt-in by environment](../decisions/ADR-0019-opentelemetry-collector-and-jaeger-local.md) | Proposed | Two-way | Jaeger in-memory storage loses traces someone needs after a restart (add a durable store or Grafana Tempo); or the OTel Go or Python SDKs add more than one major version of churn per quarter |
 | [ADR-0020 — Egress allow-list for the local profile: internal networks plus Squid forward proxies](../decisions/ADR-0020-egress-allow-list-proxy-local.md) | Proposed | Two-way | The local profile adopts a runtime with native per-host egress rules (gVisor, Kata, Cilium), a verification step needs hosts outside the allow-list more than once a week, or a client in the agent image stops honouring `HTTPS_PROXY` |
 | [ADR-0021 — Every work item is tracked on the Software Factory GitHub Project](../decisions/ADR-0021-work-items-tracked-on-github-project.md) | Proposed | Two-way | The `work-item` check is bypassed or worked around more than once a month, or work moves to a tracker other than GitHub Projects |
+| [ADR-0022 — A reviewer agent reviews and merges every PR](../decisions/ADR-0022-reviewer-agent-merges-prs.md) | Proposed | Two-way | A merged PR is later reverted for a defect the reviewer should have caught, the fitness function fails once, or the reviewer and implementer agents are found to share a blind spot that escaped review |
 
 ## Pillar decisions
 
