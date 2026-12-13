@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -40,5 +41,26 @@ func WorkOrderCounter() func(ctx context.Context, status string) {
 		metric.WithDescription("Work Order status transitions by status"))
 	return func(ctx context.Context, status string) {
 		c.Add(ctx, 1, metric.WithAttributes(attribute.String("status", status)))
+	}
+}
+
+// WorkOrderCreated returns the recorder for accepted Work Orders (factory.workorders.created,
+// attribute work_class). No-op until Setup.
+func WorkOrderCreated() func(ctx context.Context, workClass string) {
+	c, _ := otel.Meter(Scope).Int64Counter("factory.workorders.created",
+		metric.WithDescription("Work Orders created, by work class"))
+	return func(ctx context.Context, workClass string) {
+		c.Add(ctx, 1, metric.WithAttributes(attribute.String("work_class", workClass)))
+	}
+}
+
+// WorkOrderDuration returns the recorder for the time from creation to a terminal status
+// (factory.workorders.duration, seconds, attributes status and work_class).
+func WorkOrderDuration() func(ctx context.Context, status, workClass string, d time.Duration) {
+	h, _ := otel.Meter(Scope).Float64Histogram("factory.workorders.duration", metric.WithUnit("s"),
+		metric.WithDescription("Work Order creation to terminal status"),
+		metric.WithExplicitBucketBoundaries(10, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200, 21600))
+	return func(ctx context.Context, status, workClass string, d time.Duration) {
+		h.Record(ctx, d.Seconds(), metric.WithAttributes(attribute.String("status", status), attribute.String("work_class", workClass)))
 	}
 }

@@ -3,6 +3,7 @@ package playbook
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -65,6 +66,9 @@ type Activities struct {
 	P Ports
 	// OnStatus, when set, observes every Work Order status transition (OTel counter, ADR-0019).
 	OnStatus func(ctx context.Context, status string)
+	// OnTerminal, when set, observes a Work Order reaching a terminal status with the time since
+	// its creation (OTel duration histogram, ADR-0015). Activities may read the wall clock.
+	OnTerminal func(ctx context.Context, status, workClass string, sinceCreated time.Duration)
 }
 
 // span starts a child of the Temporal activity span (global tracer: no-op unless telemetry is on).
@@ -160,5 +164,13 @@ func (a *Activities) UpdateStatus(ctx context.Context, u StatusUpdate) error {
 	if a.OnStatus != nil {
 		a.OnStatus(ctx, string(u.Status))
 	}
-	return a.P.Store.SetStatus(ctx, u.WorkOrderID, u.Status, u.RunID)
+	if err := a.P.Store.SetStatus(ctx, u.WorkOrderID, u.Status, u.RunID); err != nil {
+		return err
+	}
+	if a.OnTerminal != nil && u.Status.Terminal() {
+		if rec, err := a.P.Store.Get(ctx, u.WorkOrderID); err == nil && !rec.WorkOrder.CreatedAt.IsZero() {
+			a.OnTerminal(ctx, string(u.Status), string(rec.WorkOrder.WorkClass), time.Since(rec.WorkOrder.CreatedAt))
+		}
+	}
+	return nil
 }

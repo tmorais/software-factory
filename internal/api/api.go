@@ -34,6 +34,11 @@ type Server struct {
 	Probes        []Probe
 	TemporalUIURL string // e.g. http://localhost:8233 (links only)
 	Namespace     string // Temporal namespace for links; default "default"
+
+	// Metrics, when set, is served at GET /metrics (Prometheus text format, pull only).
+	Metrics http.Handler
+	// OnCreated, when set, observes each accepted Work Order by work class (OTel counter).
+	OnCreated func(ctx context.Context, workClass string)
 }
 
 // Handler returns the HTTP routes.
@@ -46,6 +51,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/workorders/{id}", s.get)
 	mux.HandleFunc("GET /v1/workorders/{id}/timeline", s.timelineHandler)
 	mux.HandleFunc("GET /v1/system", s.systemHandler)
+	mux.HandleFunc("GET /v1/stats", s.statsHandler)
+	if s.Metrics != nil {
+		mux.Handle("GET /metrics", s.Metrics)
+	}
 	s.mountConsole(mux)
 	mux.HandleFunc("POST /v1/workorders/{id}/decision", s.decide)
 	return mux
@@ -114,6 +123,9 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.Store.SetStatus(r.Context(), wo.ID, workorder.StatusAccepted, runID)
+	if s.OnCreated != nil {
+		s.OnCreated(r.Context(), string(wo.WorkClass))
+	}
 	rec, _ := s.Store.Get(r.Context(), wo.ID)
 	w.Header().Set("Location", "/v1/workorders/"+wo.ID)
 	writeJSON(w, http.StatusAccepted, rec)

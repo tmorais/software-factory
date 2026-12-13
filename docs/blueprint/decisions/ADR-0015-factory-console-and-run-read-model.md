@@ -127,3 +127,4 @@ panels) instead of re-implementing them.
   per profile: a small Factory Console served by factoryd in `local`, and the planned Backstage run-page plugin in
   `aws`, both reading the same API." Now one console for both profiles, evolving from embedded pages (v0) to a
   standalone web page (v1). Status stays Proposed.
+- 2026-12-13: v1 progress: `GET /v1/stats` and Prometheus `/metrics` (OTel Prometheus exporter, pull only) implemented in factoryd; status unchanged.

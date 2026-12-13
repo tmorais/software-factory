@@ -474,10 +474,21 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   `api_key`, ...) become `[redacted]`. Without an audit reader the page says "Audit read path unavailable".
 - **Flag.** `-temporal-ui` / `TEMPORAL_UI_URL` (browser-facing, default `http://localhost:8233`) builds the Temporal links.
 
-**Not in v0, left for v1:** the standalone web app and its image, SSE live refresh (`GET /v1/events`), `GET /v1/stats` and the
-Fleet tiles (land and auto-fix rate, spend over time, p50/p90), agent-run views from OTel GenAI spans (`/v1/runs/{id}/agent`,
-needs a trace read path), queue position and wait (needs a lander read path), Jaeger deep links per Work Order, Prometheus
-`/metrics` and Grafana panels, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
+**v1 progress (step 14 stays ◐).** Landed: `GET /v1/stats?window=` and Prometheus `/metrics` on the factoryd API listener.
+- `/v1/stats` (window: Go duration or `Nd`, default `24h`, 1m..30d, else 400) reads the store (newest 1000 rows updated in the
+  window; `truncated` says when cut) and, for auto-fix rate and spend, the audit trail of the newest 100 terminal Work Orders.
+  Returns counts by status and work class, `land_rate` (landed / terminal), `auto_fix_rate`, `duration_seconds` p50/p90
+  (created to last status update, terminal only) and `spend.agent_usd` (sum of `agent.completed` `cost_usd`; auto-fix cost is not
+  in the audit trail, so a lower bound). A figure with no data (empty window, no audit reader) is `null` with a `reason`.
+- `/metrics` is an in-process Prometheus reader on the OTel meter (pull only, no egress, no `OTEL_EXPORTER_OTLP_ENDPOINT`
+  needed): `factory_workorders_total{status}`, `factory_workorders_created_total{work_class}`,
+  `factory_workorders_duration_seconds{status,work_class}`, `factory_lander_slot_wait_seconds` and
+  `factory_lander_land_duration_seconds{outcome,repo}`. No Work Order ID, SHA or PR labels.
+
+**Not in v0, left for v1:** the standalone web app and its image, SSE live refresh (`GET /v1/events`), the
+Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views from OTel GenAI spans (`/v1/runs/{id}/agent`,
+needs a trace read path), queue position and wait (needs a lander read path), Jaeger deep links per Work Order, Grafana panels
+over `/metrics`, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
 stable for a static set; a Work Order updated between two page loads can move across pages.
 
 ## Known gaps vs. `aws`
