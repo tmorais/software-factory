@@ -17,6 +17,11 @@ not terminal and the new one is. A repeat of the same terminal update (a retry) 
 previous record cannot be read, the observation is skipped and `SetStatus` still runs and reports its error.
 The `OnStatus` counter is out of scope.
 
+## Known limits
+The duration metric is now at-most-once. If `SetStatus` succeeds and the activity then fails (crash or
+timeout) before `OnTerminal` fires, the retry sees a terminal status and skips the observation, so that Work
+Order's duration is lost. This is deliberate: losing one sample is better than double-counting.
+
 ## Scenarios
 - **S50-1** First terminal transition: a Work Order moves from `running` to `landed`; the duration is observed once, with status and work class.
 - **S50-2** Retry: the same `landed` update is delivered again; nothing more is observed.
