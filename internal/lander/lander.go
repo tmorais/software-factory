@@ -23,6 +23,7 @@ import (
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
+	"github.com/tmorais/software-factory/internal/queueview"
 )
 
 // Metrics describes one Land call (ADR-0004 capacity SLOs: queue wait, land time).
@@ -51,6 +52,9 @@ type Lander struct {
 	// Kill is re-checked right before the merge, because queueing and CI can take minutes
 	// after the workflow's own check. Nil skips it (tests).
 	Kill killswitch.Checker
+	// Queue, when set, records who holds and who waits for each slot, for the read-only queue
+	// view (ADR-0015). It never affects landing order. Nil skips it.
+	Queue *queueview.Tracker
 
 	Log *slog.Logger
 	// Observe receives one Metrics per Land call. Default: a slog line. Step 11 plugs the OTel
@@ -101,11 +105,16 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 		l.observe(ctx, m)
 	}()
 
+	ticket := l.Queue.Enter(repo, req.WorkOrder.ID, req.PRNumber) // read-only queue view; nil Queue is a no-op
 	release, err := l.acquire(ctx, repo)
 	m.SlotWait = time.Since(start)
 	if err != nil {
+		l.Queue.Leave(ticket)
 		return res, err
 	}
+	l.Queue.Acquired(ticket)
+	inner := release
+	release = func() { l.Queue.Leave(ticket); inner() }
 	defer release()
 
 	gh := l.gh()
