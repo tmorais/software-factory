@@ -26,6 +26,8 @@ relevant pillar or ADR before changing behavior it governs, and cite its ID in t
 | `scripts/` | `doctor.sh` (machine check) and helpers used by `make setup` |
 | `test/e2e/` | Separate Go module: real in-process Temporal server end-to-end |
 | `.github/` | CI (`ci.yml`), work-item check (`work-item.yml`), PR template |
+| `docs/specs/` | Feature specs with scenario IDs `S<issue>-<n>` (ADR-0024); template in `_template.md` |
+| `docs/proofs/` | Reviewer-written, sanitized proof of work per PR: `pr-<N>/PROOF.md` (ADR-0024). Implementers never edit it |
 | `docs/blueprint/` | Decision records. Edit PDRs/ADRs, then run `python3 docs/blueprint/scripts/build_decision_log.py` |
 
 ## Commands
@@ -64,6 +66,14 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
   one-way doors, loosening policy, kill switch or budget, credentials, destructive data, guardrail changes, and a
   third review round.
 - Record owner decisions on the issue as `Owner decision (<date>): ...`.
+
+## Spec-driven development (ADR-0024)
+- A feature or behaviour change needs a spec in `docs/specs/<issue>-<slug>.md` (from `_template.md`) before or with
+  the code. Tests carry `// spec: S<issue>-<n>` or `# spec: S<issue>-<n>`. Refactors, docs-only changes and
+  dependency bumps are exempt; the issue says which.
+- The PR body has `Spec: <path>` (or `exempt: <reason>`) after `Closes #`, and the project's Spec field holds the same.
+- The reviewer runs lint, unit, e2e and Postgres tests itself and keeps `main` green; CI is not enough.
+- The reviewer commits the sanitized proof to the PR (`docs/proofs/pr-<N>/`). Implementers never touch `docs/proofs/`.
 
 ## Style
 - Go: stdlib first, `log/slog`, table tests, `require` from testify. Errors wrap with context.
