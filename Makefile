@@ -1,4 +1,4 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml)
@@ -106,6 +106,9 @@ demo-store: ## Show Work Order records in the Compose Postgres (FACTORY_STORE=po
 
 demo-audit: ## Show the audit chain for Work Order $(ID) in the Compose Postgres (FACTORY_AUDIT=postgres)
 	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT seq, type, sha, left(prev_hash, 12) AS prev_hash, left(hash, 12) AS hash, hash = encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex') AS hash_ok, event::jsonb->'attrs'->>'reasons' AS risk_reasons, event::jsonb->'attrs'->>'outcome' AS gate_outcome, event::jsonb->'attrs'->>'policy_ids' AS policy_ids, event::jsonb->'attrs'->>'policy_version' AS policy_version FROM audit_events WHERE work_order_id = '$(ID)' ORDER BY seq"
+
+wo-from-spec: ## Compile an Approved spec + its issue into a Work Order (ISSUE=n SPEC=docs/specs/n-slug.md WO_ID=wo-YYYY-NNNNNN [OUT=f ISSUE_FILE=f CONFIG=f])
+	go run ./cmd/wocompile -issue '$(ISSUE)' -spec '$(SPEC)' -id '$(WO_ID)' $(if $(OUT),-out '$(OUT)') $(if $(ISSUE_FILE),-issue-file '$(ISSUE_FILE)') $(if $(CONFIG),-config '$(CONFIG)')
 
 audit-verify: ## Walk the whole audit chain in PG_DSN; non-zero exit on the first broken link
 	go run ./cmd/auditverify -pg-dsn '$(PG_DSN)'
