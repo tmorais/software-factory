@@ -248,6 +248,27 @@ func runList(t *testing.T, newStore Factory) {
 		require.NoError(t, err)
 		require.Len(t, got, workorder.DefaultListLimit+3) // below MaxListLimit, so all of them
 	})
+
+	// spec: S40-8 (the change feed behind GET /v1/events polls List(Since) and needs a status
+	// change to move the record to the front, with a UpdatedAt that round-trips as a cursor).
+	t.Run("ListSinceSeesStatusChange", func(t *testing.T) {
+		s := newStore(t)
+		a, err := s.Create(ctx, Fixture("wo-c-a"))
+		require.NoError(t, err)
+		_, err = s.Create(ctx, Fixture("wo-c-b"))
+		require.NoError(t, err)
+		require.NoError(t, s.SetStatus(ctx, "wo-c-a", workorder.StatusRunning, "run-1"))
+		after, err := s.Get(ctx, "wo-c-a")
+		require.NoError(t, err)
+		require.True(t, after.UpdatedAt.After(a.UpdatedAt))
+
+		got, err := s.List(ctx, workorder.ListFilter{Since: after.UpdatedAt})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		require.Equal(t, "wo-c-a", got[0].WorkOrder.ID)
+		require.Equal(t, workorder.StatusRunning, got[0].Status)
+		require.True(t, got[0].UpdatedAt.Equal(after.UpdatedAt))
+	})
 }
 
 func requireSameRecord(t *testing.T, want, got workorder.Record) {

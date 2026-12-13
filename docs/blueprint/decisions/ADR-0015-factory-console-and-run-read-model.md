@@ -129,3 +129,4 @@ panels) instead of re-implementing them.
   standalone web page (v1). Status stays Proposed.
 - 2026-12-13: v1 progress: `GET /v1/stats` and Prometheus `/metrics` (OTel Prometheus exporter, pull only) implemented in factoryd; status unchanged.
 - 2026-12-13: v1 progress: queue position and wait read path (`GET /v1/queue`, `queue` on the Work Order read model, spec `docs/specs/43-queue-view.md`); in-memory per process, history stays in the OTel metrics; status unchanged.
+- 2026-12-13: v1 progress: `GET /v1/events` SSE live refresh implemented (polls `Store.List(Since)` per stream, no LISTEN/NOTIFY; spec `docs/specs/40-sse-events.md`); status unchanged.
