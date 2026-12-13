@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/tmorais/software-factory/internal/killswitch"
@@ -39,6 +40,13 @@ type Server struct {
 	Metrics http.Handler
 	// OnCreated, when set, observes each accepted Work Order by work class (OTel counter).
 	OnCreated func(ctx context.Context, workClass string)
+
+	// GET /v1/events tuning (zero means the Default* constants in events.go).
+	EventsPoll           time.Duration
+	EventsHeartbeat      time.Duration
+	EventsMaxSubscribers int
+	EventsMaxRows        int
+	eventSubs            atomic.Int32
 }
 
 // Handler returns the HTTP routes.
@@ -52,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/workorders/{id}/timeline", s.timelineHandler)
 	mux.HandleFunc("GET /v1/system", s.systemHandler)
 	mux.HandleFunc("GET /v1/stats", s.statsHandler)
+	mux.HandleFunc("GET /v1/events", s.eventsHandler)
 	if s.Metrics != nil {
 		mux.Handle("GET /metrics", s.Metrics)
 	}
