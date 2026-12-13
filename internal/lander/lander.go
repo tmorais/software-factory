@@ -110,14 +110,11 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 	m.SlotWait = time.Since(start)
 	if err != nil {
 		l.Queue.Leave(ticket)
-	} else {
-		l.Queue.Acquired(ticket)
-		inner := release
-		release = func() { l.Queue.Leave(ticket); inner() }
-	}
-	if err != nil {
 		return res, err
 	}
+	l.Queue.Acquired(ticket)
+	inner := release
+	release = func() { l.Queue.Leave(ticket); inner() }
 	defer release()
 
 	gh := l.gh()
