@@ -1,6 +1,6 @@
 # Factory Console (ADR-0023): TypeScript compiled by tsc in a Node build stage, served by Caddy.
 # Build context: repo root (see .dockerignore). The runtime image holds no Node and no npm packages.
-FROM node:24-alpine AS build
+FROM node:24.24.0-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS build
 WORKDIR /src/console
 COPY console/package.json console/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
@@ -16,7 +16,7 @@ FROM caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac523
 RUN cp /usr/bin/caddy /caddy && ! getcap /caddy | grep -q .
 
 # Runtime: alpine plus the capability-free binary (a `setcap -r` in the Caddy image would add a second 40 MB layer).
-FROM alpine:3.25
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 RUN addgroup -g 10001 console && adduser -D -u 10001 -G console console
 COPY --from=caddy /caddy /usr/bin/caddy
 COPY deploy/docker/console/Caddyfile /etc/caddy/Caddyfile
