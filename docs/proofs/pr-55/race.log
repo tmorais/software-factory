@@ -1,0 +1,4 @@
+ok  	github.com/tmorais/software-factory/internal/queueview	1.610s
+ok  	github.com/tmorais/software-factory/internal/lander	5.164s
+ok  	github.com/tmorais/software-factory/internal/api	1.667s
+rc=0
