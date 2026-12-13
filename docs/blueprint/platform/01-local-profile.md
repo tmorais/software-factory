@@ -474,7 +474,7 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   `api_key`, ...) become `[redacted]`. Without an audit reader the page says "Audit read path unavailable".
 - **Flag.** `-temporal-ui` / `TEMPORAL_UI_URL` (browser-facing, default `http://localhost:8233`) builds the Temporal links.
 
-**v1 progress (step 14 stays ◐).** Landed: `GET /v1/stats?window=` and Prometheus `/metrics` on the factoryd API listener; the standalone web app and its image (`console/`, ADR-0023, spec `docs/specs/41-console-webapp.md`, see How the console works below).
+**v1 progress (step 14 stays ◐).** Landed: `GET /v1/stats?window=`, Prometheus `/metrics` and `GET /v1/events` on the factoryd API listener; the standalone web app and its image (`console/`, ADR-0023, spec `docs/specs/41-console-webapp.md`, see How the console works below).
 - `/v1/stats` (window: Go duration or `Nd`, default `24h`, 1m..30d, else 400) reads the store (newest 1000 rows updated in the
   window; `truncated` says when cut) and, for auto-fix rate and spend, the audit trail of the newest 100 terminal Work Orders.
   Returns counts by status and work class, `land_rate` (landed / terminal), `auto_fix_rate`, `duration_seconds` p50/p90
@@ -484,10 +484,21 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   needed): `factory_workorders_total{status}`, `factory_workorders_created_total{work_class}`,
   `factory_workorders_duration_seconds{status,work_class}`, `factory_lander_slot_wait_seconds` and
   `factory_lander_land_duration_seconds{outcome,repo}`. No Work Order ID, SHA or PR labels.
+- Queue read path (#43, `docs/specs/43-queue-view.md`): `GET /v1/queue[?repo=owner/name]` lists, per repo, the slot holder,
+  the waiters (position in arrival order, wait so far; max 100 per repo, 50 repos) and points at the slot-wait and land-duration
+  histograms on `/metrics` for history. `GET /v1/workorders/{id}` gains a `queue` field while that Work Order holds or waits
+  for a slot. The state is in memory in the factoryd that runs the worker (`internal/queueview`, fed by the Lander): complete with
+  the in-process lock, partial with the Postgres lock (other factoryd are invisible), empty after a restart until Temporal
+  retries in-flight lands, and `available:false` on an API-only factoryd or `-lander=fake`. Read-only: no reorder or skip.
+- `GET /v1/events` (spec `docs/specs/40-sse-events.md`) is a read-only SSE stream of Work Order changes
+  (`event: status`, list-summary fields only; filters `status`, `class`, `repo`). Each stream polls `Store.List(Since)` every
+  1 s (no migration, works for the memory and Postgres stores and across processes), so a change reaches the client within
+  about 1 s; changes between polls collapse to the newest state. No replay on connect; `Last-Event-ID` resumes
+  (`event: resync` if over 1000 changed); `: keepalive` every 15 s; at most 32 streams, then `503` with `Retry-After`.
 
-**Not in v0, left for v1** (the web app and image are done, see How the console works): SSE live refresh (`GET /v1/events`), the
+**Not in v0, left for v1** (the web app and image are done, see How the console works): the
 Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views from OTel GenAI spans (`/v1/runs/{id}/agent`,
-needs a trace read path), queue position and wait (needs a lander read path), Jaeger deep links per Work Order, Grafana panels
+needs a trace read path), queue position and wait (API done, see v1 progress; the Queue page is v1 work), Jaeger deep links per Work Order, Grafana panels
 over `/metrics`, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
 stable for a static set; a Work Order updated between two page loads can move across pages.
 

@@ -164,10 +164,19 @@ func (a *Activities) UpdateStatus(ctx context.Context, u StatusUpdate) error {
 	if a.OnStatus != nil {
 		a.OnStatus(ctx, string(u.Status))
 	}
+	// Record the duration only on a real transition into a terminal status: a Temporal retry
+	// of this activity finds the Work Order already terminal and must not observe it again.
+	// An unreadable previous record skips the observation (SetStatus below reports the error).
+	observe := false
+	if a.OnTerminal != nil && u.Status.Terminal() {
+		if prev, err := a.P.Store.Get(ctx, u.WorkOrderID); err == nil {
+			observe = !prev.Status.Terminal() && !prev.WorkOrder.CreatedAt.IsZero()
+		}
+	}
 	if err := a.P.Store.SetStatus(ctx, u.WorkOrderID, u.Status, u.RunID); err != nil {
 		return err
 	}
-	if a.OnTerminal != nil && u.Status.Terminal() {
+	if observe {
 		if rec, err := a.P.Store.Get(ctx, u.WorkOrderID); err == nil && !rec.WorkOrder.CreatedAt.IsZero() {
 			a.OnTerminal(ctx, string(u.Status), string(rec.WorkOrder.WorkClass), time.Since(rec.WorkOrder.CreatedAt))
 		}
