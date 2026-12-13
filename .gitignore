@@ -10,3 +10,4 @@ deploy/local/secrets
 .DS_Store
 .claude/settings.local.json
 .codegraph/
+.claude/worktrees/

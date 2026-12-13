@@ -25,6 +25,7 @@ relevant pillar or ADR before changing behavior it governs, and cite its ID in t
 | `deploy/` | Local Compose stack (`deploy/local`), images (`deploy/docker`), flagd flag definitions (`deploy/flags`) |
 | `scripts/` | `doctor.sh` (machine check) and helpers used by `make setup` |
 | `test/e2e/` | Separate Go module: real in-process Temporal server end-to-end |
+| `.github/` | CI (`ci.yml`), work-item check (`work-item.yml`), PR template |
 | `docs/blueprint/` | Decision records. Edit PDRs/ADRs, then run `python3 docs/blueprint/scripts/build_decision_log.py` |
 
 ## Commands
@@ -48,6 +49,13 @@ relevant pillar or ADR before changing behavior it governs, and cite its ID in t
 9. **AWS is optional (ADR-0014).** AWS SDKs (`aws-sdk-go-v2`, `boto3`, `bedrock-agentcore`) are imported only in
    `aws` adapter packages; the `local` profile runs with no AWS credentials. Never pass Strands `model=None`
    (it falls back to Bedrock): use `kit/models.py`.
+
+## Work tracking (ADR-0021)
+Project: [Software Factory](https://github.com/users/tmorais/projects/2).
+- Before starting, an issue in this repo is on the project with Pillar, ADR and Step set. Create it if missing.
+- Status: In Progress when work starts, In Review when the PR opens. Merge moves it to Done.
+- The PR body has `Closes #N` (or Fixes/Resolves) for that issue. CI job `work-item` fails otherwise. No exceptions.
+- One issue per PR. A follow-up found mid-work gets its own issue.
 
 ## Style
 - Go: stdlib first, `log/slog`, table tests, `require` from testify. Errors wrap with context.
