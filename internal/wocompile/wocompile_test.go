@@ -77,7 +77,7 @@ func TestUnitsFromScenarios(t *testing.T) { // spec: S70-2
 		`S70-2: second one. Given another thing. When go. Then done. Add a test tagged "spec: S70-2" at level integration (Postgres).`,
 		"Spec: docs/specs/70-wo-compiler.md",
 	}, res.WorkOrder.Plan.Units)
-	require.Equal(t, []string{"spec:docs/specs/70-wo-compiler.md", "issue:#70"}, res.WorkOrder.Plan.Contracts)
+	require.Equal(t, []string{"spec:docs/specs/70-wo-compiler.md", "issue:tmorais/software-factory#70"}, res.WorkOrder.Plan.Contracts)
 }
 
 func TestVerificationCommand(t *testing.T) { // spec: S70-3

@@ -166,7 +166,7 @@ func Compile(in Input) (Result, error) {
 		IntentRef:     dir,
 		Plan: workorder.Plan{
 			Units:               units,
-			Contracts:           []string{"spec:" + in.SpecPath, fmt.Sprintf("issue:#%d", in.Issue.Number)},
+			Contracts:           []string{"spec:" + in.SpecPath, fmt.Sprintf("issue:%s#%d", cfg.Repo, in.Issue.Number)},
 			VerificationCommand: cfg.Verify,
 		},
 		Policy: workorder.Policy{

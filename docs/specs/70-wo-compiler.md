@@ -39,7 +39,7 @@ including no pointer record.
 | `autonomy_level` | `A2`, or the configured level when it is within `workorder.MaxAutonomy` |
 | `intent_ref` | `aidlc/spaces/factory/intents/<issue>-<slug>` (`<slug>` from the spec file name) |
 | `plan.units` | one unit per scenario in spec order, then `Spec: <path>` |
-| `plan.contracts` | `spec:<path>`, `issue:#<n>` |
+| `plan.contracts` | `spec:<path>`, `issue:<repo>#<n>` (for example `issue:tmorais/software-factory#70`) |
 | `plan.verification_command` | `make verify` |
 | `policy.risk_ceiling` | `medium`; `low` for dependency-upgrade, cve-patch, flaky-test |
 | `policy.forbidden_paths` | the "always" set, then the "first cutover" set of spec 49 section 2 |
@@ -65,7 +65,7 @@ missing, validated when present.
 - **Given** a spec with scenarios `S70-1..k`
 - **When** the compiler runs
 - **Then** `plan.units` has one unit per scenario in order, each with its ID, title, Given, When, Then, the test tag
-  and level, followed by a final `Spec: <path>` unit; `plan.contracts` holds `spec:<path>` and `issue:#<n>`
+  and level, followed by a final `Spec: <path>` unit; `plan.contracts` holds `spec:<path>` and `issue:<repo>#<n>` (for example `issue:tmorais/software-factory#70`)
 - **Test level:** unit
 
 ### S70-3: verification command is make verify
