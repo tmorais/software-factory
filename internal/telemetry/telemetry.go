@@ -1,8 +1,8 @@
 // Package telemetry wires OpenTelemetry traces and metrics for factoryd (ADR-0019, P10-D01).
 //
-// It is opt-in by the standard OTEL_EXPORTER_OTLP_ENDPOINT variable: when unset, Setup installs
-// nothing, the global providers stay no-ops and no network connection is made, so tests and the
-// default `make run` stay offline. Only the OTLP/gRPC exporters are used; the standard OTEL_*
+// OTLP export is opt-in by the standard OTEL_EXPORTER_OTLP_ENDPOINT variable: when unset, no
+// exporter connects anywhere, so tests and the default `make run` stay offline. The Prometheus
+// /metrics reader (pull, in process) is always on and needs no endpoint. Only the OTLP/gRPC exporters are used; the standard OTEL_*
 // variables (headers, resource attributes, service name) are honoured by the SDK.
 package telemetry
 
@@ -10,13 +10,19 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
+	"sync/atomic"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/propagation"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -36,13 +42,23 @@ func Enabled() bool {
 	return false
 }
 
-// Setup installs the global tracer/meter providers and the W3C propagator when telemetry is
-// enabled. The returned shutdown always works and flushes pending data.
+var promHandler atomic.Pointer[http.Handler]
+
+// MetricsHandler serves the Prometheus text exposition of the process meter (GET /metrics). It is
+// nil until Setup has run, so a caller mounts the route only when it is non-nil.
+func MetricsHandler() http.Handler {
+	if h := promHandler.Load(); h != nil {
+		return *h
+	}
+	return nil
+}
+
+// Setup installs the global meter provider, always with an in-process Prometheus reader (pull
+// only: no network connection is opened, ADR-0015), and, when an OTLP endpoint is configured, the
+// OTLP exporters, the tracer provider and the W3C propagator. The returned shutdown always works
+// and flushes pending data.
 func Setup(ctx context.Context, log *slog.Logger) (func(context.Context) error, error) {
 	noop := func(context.Context) error { return nil }
-	if !Enabled() {
-		return noop, nil
-	}
 	res, err := resource.New(ctx,
 		resource.WithAttributes(attribute.String("service.name", ServiceName)),
 		resource.WithFromEnv(), // OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES win
@@ -51,25 +67,38 @@ func Setup(ctx context.Context, log *slog.Logger) (func(context.Context) error, 
 	if err != nil {
 		return noop, err
 	}
-	te, err := otlptracegrpc.New(ctx)
+	reg := prometheus.NewRegistry()
+	pe, err := otelprom.New(otelprom.WithRegisterer(reg), otelprom.WithoutScopeInfo())
 	if err != nil {
 		return noop, err
 	}
-	me, err := otlpmetricgrpc.New(ctx)
-	if err != nil {
-		return noop, err
+	opts := []sdkmetric.Option{sdkmetric.WithReader(pe), sdkmetric.WithResource(res)}
+	var tp *sdktrace.TracerProvider
+	if Enabled() {
+		te, err := otlptracegrpc.New(ctx)
+		if err != nil {
+			return noop, err
+		}
+		me, err := otlpmetricgrpc.New(ctx)
+		if err != nil {
+			return noop, err
+		}
+		tp = sdktrace.NewTracerProvider(sdktrace.WithBatcher(te), sdktrace.WithResource(res))
+		opts = append(opts, sdkmetric.WithReader(sdkmetric.NewPeriodicReader(me, sdkmetric.WithInterval(10*time.Second))))
+		otel.SetTracerProvider(tp)
+		otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
+		log.Info("telemetry enabled (OTLP gRPC)", "service", ServiceName)
 	}
-	tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(te), sdktrace.WithResource(res))
-	mp := sdkmetric.NewMeterProvider(
-		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(me, sdkmetric.WithInterval(10*time.Second))),
-		sdkmetric.WithResource(res))
-	otel.SetTracerProvider(tp)
+	mp := sdkmetric.NewMeterProvider(opts...)
 	otel.SetMeterProvider(mp)
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
 	// Exporter failures must never take factoryd down: log and carry on.
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(e error) { log.Warn("otel export", "err", e) }))
-	log.Info("telemetry enabled (OTLP gRPC)", "service", ServiceName)
+	var h http.Handler = promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+	promHandler.Store(&h)
 	return func(ctx context.Context) error {
+		if tp == nil {
+			return mp.Shutdown(ctx)
+		}
 		return errors.Join(tp.Shutdown(ctx), mp.Shutdown(ctx))
 	}, nil
 }

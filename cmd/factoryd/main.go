@@ -170,7 +170,7 @@ func main() {
 			Audit:  audit,
 			Store:  store,
 			Gate:   gate,
-		}, OnStatus: telemetry.WorkOrderCounter()})
+		}, OnStatus: telemetry.WorkOrderCounter(), OnTerminal: telemetry.WorkOrderDuration()})
 		if err := w.Start(); err != nil {
 			fatal(log, "worker start", err)
 		}
@@ -186,6 +186,7 @@ func main() {
 		Addr:              *addr,
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: (&api.Server{
+			Metrics: telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
 			Store: store, Log: log, Now: time.Now,
 			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
 			// Read model and Factory Console (ADR-0015, local-profile step 14).

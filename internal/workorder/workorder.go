@@ -93,6 +93,15 @@ const (
 	StatusShadowCompleted Status = "shadow-completed"
 )
 
+// Terminal reports whether no further transition is expected from s.
+func (s Status) Terminal() bool {
+	switch s {
+	case StatusLanded, StatusHalted, StatusFailed, StatusRejected, StatusShadowCompleted:
+		return true
+	}
+	return false
+}
+
 // Tenant locates the work in the org → team → project chain.
 type Tenant struct {
 	Org     string `json:"org"`
