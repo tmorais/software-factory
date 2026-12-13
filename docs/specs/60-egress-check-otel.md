@@ -4,7 +4,7 @@
 |---|---|
 | Issue | #60 |
 | Pillar / ADR | P08 / ADR-0020 (telemetry: ADR-0019) |
-| Status | Draft (blocked: findings below) |
+| Status | Approved (owner: land the check as is; S60-2, S60-3, S60-5 known failing on main) |
 
 ## Problem
 `make egress-check` proves the allow-list for the `app` profile only. The `otel` profile (OTel Collector and Jaeger,
@@ -36,6 +36,9 @@ networks; this spec makes the otel profile prove it.
 - **Test level:** compose-demo (the script's own checks, run live)
 
 ### S60-2: Jaeger has no internet egress
+**Known failing on main:** Jaeger sits on the non-internal `default` network and has real internet egress. The fix
+is tracked in #73. The check stays enabled and goes green when that lands.
+
 - **Given** `make up-otel` is running
 - **When** the probe runs in Jaeger's network namespace
 - **Then** direct connects to 1.1.1.1:443, 93.184.216.34:80, 169.254.169.254:80 and host.docker.internal:11434 fail,
@@ -43,6 +46,9 @@ networks; this spec makes the otel profile prove it.
 - **Test level:** compose-demo
 
 ### S60-3: the Collector has no internet egress
+**Known failing on main:** the Collector sits on `default` and has real internet egress. The fix is tracked in
+#73. The check stays enabled and goes green when that lands.
+
 - **Given** `make up-otel` is running
 - **When** the probe runs in the Collector's network namespace
 - **Then** the same connects fail and the same names do not resolve. ADR-0019 sends traces to Jaeger and metrics to a
@@ -57,6 +63,9 @@ networks; this spec makes the otel profile prove it.
 - **Test level:** compose-demo
 
 ### S60-5: factoryd reaches the Jaeger query API over an internal network
+**Known failing on main:** the `obs` network and the `NO_PROXY` entry for Jaeger arrive with PR #57. The check
+stays enabled and goes green when that merges.
+
 - **Given** `make up-otel` is running
 - **When** factoryd requests `http://jaeger:16686/api/services` (Console v1 deep links, PR #57)
 - **Then** it answers 200 directly (not through `egress-factoryd`)
@@ -88,8 +97,6 @@ The new checks fail, correctly. Networks were not changed.
 - Before PR #57 and a network fix land, `EGRESS_CHECK_OTEL=1` fails by design.
 
 ## Open questions
-1. **Network fix.** Does the owner want Jaeger and the Collector moved to internal networks (with `host-edge`
-   publishing the Collector's loopback ports) in a follow-up issue? Until then S60-2, S60-3 and S60-5 fail.
-2. **CI.** Recommended follow-up: add `make up-otel` and `EGRESS_CHECK_OTEL=1` to the `egress` job in
+1. **CI.** Recommended follow-up: add `make up-otel` and `EGRESS_CHECK_OTEL=1` to the `egress` job in
    `.github/workflows/ci.yml` once the findings are fixed. That is a guardrail change and needs owner approval; this
    spec does not touch it.
