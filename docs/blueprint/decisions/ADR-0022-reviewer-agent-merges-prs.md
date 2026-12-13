@@ -52,3 +52,4 @@ n/a (Proposed).
 
 ## History
 - 2026-12-13: proposed. Amends the "never merges" wording of ADR-0021.
+- 2026-12-13: ADR-0024 adds reviewer-run full test suite, a spec trace and a committed, sanitized proof of work to the merge gates.

@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 23 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 24 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -32,6 +32,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0021 — Every work item is tracked on the Software Factory GitHub Project](../decisions/ADR-0021-work-items-tracked-on-github-project.md) | Proposed | Two-way | The `work-item` check is bypassed or worked around more than once a month, or work moves to a tracker other than GitHub Projects |
 | [ADR-0022 — A reviewer agent reviews and merges every PR](../decisions/ADR-0022-reviewer-agent-merges-prs.md) | Proposed | Two-way | A merged PR is later reverted for a defect the reviewer should have caught, the fitness function fails once, or the reviewer and implementer agents are found to share a blind spot that escaped review |
 | [ADR-0023 — Console v1 stack: TypeScript web components, no bundler, served by Caddy](../decisions/ADR-0023-console-v1-stack.md) | Proposed | Two-way | The console needs client state or routing that custom elements make clumsy, `console/` gains a runtime npm dependency, or the image grows past 100 MB |
+| [ADR-0024 — Spec-driven features, reviewer-run tests and a committed proof of work](../decisions/ADR-0024-spec-driven-features-and-proof-of-work.md) | Proposed | Two-way | A merged feature has no spec trace, a proof is committed with a secret in it, or the proof directory grows enough to slow clones |
 
 ## Pillar decisions
 
