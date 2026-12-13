@@ -1,0 +1,60 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from console.Dockerfile
+#1 transferring dockerfile: 1.61kB done
+#1 DONE 0.0s
+#2 [internal] load metadata for docker.io/library/caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+#2 DONE 0.0s
+#3 [internal] load metadata for docker.io/library/alpine:3.25
+#3 DONE 0.0s
+#4 [internal] load metadata for docker.io/library/node:24-alpine
+#4 DONE 0.0s
+#5 [internal] load .dockerignore
+#5 transferring context: 289B done
+#5 DONE 0.0s
+#6 [caddy 1/2] FROM docker.io/library/caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+#6 resolve docker.io/library/caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d done
+#6 DONE 0.0s
+#7 [build 1/8] FROM docker.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+#7 resolve docker.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 done
+#7 DONE 0.0s
+#8 [stage-2 1/5] FROM docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+#8 resolve docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc done
+#8 DONE 0.0s
+#9 [internal] load build context
+#9 transferring context: 38.33kB done
+#9 DONE 0.0s
+#10 [stage-2 2/5] RUN addgroup -g 10001 console && adduser -D -u 10001 -G console console
+#10 CACHED
+#11 [build 8/8] RUN npx tsc -p tsconfig.json  && mkdir -p /out && cp -r public/. /out/ && cp -r dist/js /out/js
+#11 CACHED
+#12 [stage-2 4/5] COPY deploy/docker/console/Caddyfile /etc/caddy/Caddyfile
+#12 CACHED
+#13 [stage-2 3/5] COPY --from=caddy /caddy /usr/bin/caddy
+#13 CACHED
+#14 [build 5/8] COPY console/tsconfig.json ./
+#14 CACHED
+#15 [build 3/8] COPY console/package.json console/package-lock.json ./
+#15 CACHED
+#16 [caddy 2/2] RUN cp /usr/bin/caddy /caddy && ! getcap /caddy | grep -q .
+#16 CACHED
+#17 [build 4/8] RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
+#17 CACHED
+#18 [build 7/8] COPY console/public ./public
+#18 CACHED
+#19 [build 6/8] COPY console/src ./src
+#19 CACHED
+#20 [build 2/8] WORKDIR /src/console
+#20 CACHED
+#21 [stage-2 5/5] COPY --from=build /out /srv
+#21 CACHED
+#22 exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:e51aeaae9d3582505025e90acf8a868dec4bbd204d3ccdb570023088acf96e9c done
+#22 exporting config sha256:81d5c07ca6796a73bce9a868ebc7159e80e3a553ee5b7917680d949f161e1089 done
+#22 exporting attestation manifest sha256:f810619d72b2fe48adeb2fec0847ab24725b6ec5a97e31242df71fac93ad015f done
+#22 exporting manifest list sha256:e1c46a10cb1f2521095f8b98d270f0d21684f10fd059cbc4969a746e0565ca28 done
+#22 naming to docker.io/rv58/console:latest done
+#22 unpacking to docker.io/rv58/console:latest done
+#22 DONE 0.0s
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/e4r9femnv93g6w1tbj8476rsv
