@@ -11,3 +11,4 @@ deploy/local/secrets
 .claude/settings.local.json
 .codegraph/
 .claude/worktrees/
+.proofs/
