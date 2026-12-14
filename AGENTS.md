@@ -65,7 +65,8 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 - Humans do not approve routine PRs. They decide only the escalations listed there: new technology or stack,
   one-way doors, loosening policy, kill switch or budget, credentials, destructive data, guardrail changes, and a
   third review round.
-- Record owner decisions on the issue as `Owner decision (<date>): ...`.
+- Record owner decisions on the issue as `Owner decision (<date>): ...`. Only the owner posts them: agents never
+  write `Owner decision` text. An owner "approved" directly under a `needs-human` question counts for that question.
 
 ## Spec-driven development (ADR-0024)
 - A feature or behaviour change needs a spec in `docs/specs/<issue>-<slug>.md` (from `_template.md`) before or with
