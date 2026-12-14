@@ -104,6 +104,20 @@ func (a *Activities) CheckKillSwitch(ctx context.Context, workClass string) (Kil
 	return KillCheckResult{Killed: killed, Reason: reason}, nil
 }
 
+// CheckSelfHostingKill reads the self-hosting flag for the Work Order's target repo (spec 71).
+// A checker without per-repo support governs no repo, so it never kills here.
+func (a *Activities) CheckSelfHostingKill(ctx context.Context, repo string) (KillCheckResult, error) {
+	tc, ok := a.P.Kill.(killswitch.TargetChecker)
+	if !ok {
+		return KillCheckResult{}, nil
+	}
+	killed, reason, err := tc.KilledForRepo(ctx, repo)
+	if err != nil {
+		return KillCheckResult{Killed: true, Reason: fmt.Sprintf("%s: %v", reason, err)}, nil
+	}
+	return KillCheckResult{Killed: killed, Reason: reason}, nil
+}
+
 func (a *Activities) RunAgent(ctx context.Context, req AgentRequest) (res AgentResult, err error) {
 	ctx, sp := span(ctx, "factory.agent.run", req.WorkOrder.ID)
 	defer func() { end(sp, err) }()

@@ -139,7 +139,7 @@ func main() {
 		fatal(log, "ci", err)
 	}
 
-	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient())
+	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()).WithSelfRepo(envOr("FACTORY_SELF_REPO", ""))
 	land, closeLander, err := buildLander(ctx, log, *landerMode, *agentMode, *ciMode, *githubAPI, *storeMode, *pgDSN, ci, kill)
 	if err != nil {
 		fatal(log, "lander", err)
