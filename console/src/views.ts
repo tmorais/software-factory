@@ -1,0 +1,367 @@
+// Views: pure functions from API data to a node tree (S41-1 .. S41-7, S41-11). No DOM access, no I/O, so they run
+// under node:test. Every API value is passed as a string child, which toDom turns into a text node.
+import { ApiError } from "./api.js";
+import type { ListPage, System, Timeline, WorkOrderRecord } from "./model.js";
+import { fleetSearch, linkTo, type FleetQuery } from "./router.js";
+import { h, type VElement, type VNode } from "./vnode.js";
+
+export const STATUSES = [
+  "accepted", "running", "awaiting-human", "landed", "halted", "failed", "rejected", "shadow-completed",
+] as const;
+export const CLASSES = [
+  "feature", "bugfix", "dependency-upgrade", "cve-patch", "migration", "flaky-test", "refactor",
+] as const;
+export const LIMITS = ["20", "50", "100", "200"] as const;
+
+const REPO_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/;
+
+/** Result of a load: data or the error to show. */
+export type Loaded<T> = { ok: true; data: T } | { ok: false; error: ApiError };
+
+export function fmtTime(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return iso === "" ? "unknown" : iso;
+  return new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+}
+
+export function fmtUsd(n: number): string {
+  return `$${n.toFixed(2)}`;
+}
+
+function time(iso: string): VElement {
+  const t = Date.parse(iso);
+  return h("time", Number.isNaN(t) ? {} : { datetime: new Date(t).toISOString() }, fmtTime(iso));
+}
+
+/** Status is always text; the class only adds colour and comes from a fixed list, never from the value. */
+export function statusBadge(status: string): VElement {
+  const known = (STATUSES as readonly string[]).includes(status);
+  return h("span", { class: `badge ${known ? `status-${status}` : "status-unknown"}` }, status === "" ? "unknown" : status);
+}
+
+function heading(text: string): VElement {
+  return h("h1", { id: "view-heading", tabindex: -1 }, text);
+}
+
+export function errorView(error: ApiError, what: string): VElement {
+  const notFound = error.status === 404;
+  return h(
+    "section",
+    { "aria-labelledby": "view-heading" },
+    heading(notFound ? `${what} not found` : `Could not load ${what.toLowerCase()}`),
+    h(
+      "div",
+      { role: "alert", class: "error" },
+      h("p", {}, error.message),
+      error.status > 0 ? h("p", { class: "muted" }, `HTTP ${error.status}`) : undefined,
+      h("button", { type: "button", "data-action": "retry" }, "Retry"),
+      " ",
+      h("a", { href: linkTo({ view: "fleet", query: {} }) }, "Back to the fleet"),
+    ),
+  );
+}
+
+export function notFoundView(): VElement {
+  return h(
+    "section",
+    { "aria-labelledby": "view-heading" },
+    heading("Page not found"),
+    h("p", {}, "This address is not part of the console."),
+    h("p", {}, h("a", { href: linkTo({ view: "fleet", query: {} }) }, "Back to the fleet")),
+  );
+}
+
+// ---- Fleet ---------------------------------------------------------------------------------------------------
+
+function select(id: string, name: string, label: string, options: readonly string[], current: string, anyLabel?: string): VElement {
+  return h(
+    "div",
+    { class: "field" },
+    h("label", { for: id }, label),
+    h(
+      "select",
+      { id, name },
+      anyLabel === undefined ? undefined : h("option", { value: "", selected: current === "" }, anyLabel),
+      ...options.map((o) => h("option", { value: o, selected: o === current }, o)),
+    ),
+  );
+}
+
+export function filterForm(query: FleetQuery): VElement {
+  const status = query.status ?? "";
+  const cls = query.class ?? "";
+  // A value from the URL that is not in the list still has to be visible, or the form would lie about the filter.
+  const withCurrent = (list: readonly string[], cur: string): readonly string[] =>
+    cur === "" || list.includes(cur) ? list : [...list, cur];
+  return h(
+    "form",
+    { class: "filters", "data-sf-filter": true, "aria-label": "Filter Work Orders" },
+    select("f-status", "status", "Status", withCurrent(STATUSES, status), status, "Any status"),
+    select("f-class", "class", "Work class", withCurrent(CLASSES, cls), cls, "Any class"),
+    h(
+      "div",
+      { class: "field" },
+      h("label", { for: "f-repo" }, "Repository (owner/name)"),
+      h("input", { id: "f-repo", name: "repo", type: "text", value: query.repo ?? "", autocomplete: "off" }),
+    ),
+    select("f-limit", "limit", "Rows per page", withCurrent(LIMITS, query.limit ?? ""), query.limit ?? "", "Default (50)"),
+    h("button", { type: "submit" }, "Apply filters"),
+    " ",
+    h("a", { href: linkTo({ view: "fleet", query: {} }) }, "Clear"),
+  );
+}
+
+export function fleetView(query: FleetQuery, result: Loaded<ListPage>): VElement {
+  const form = filterForm(query);
+  if (!result.ok) {
+    const e = errorView(result.error, "Work Orders");
+    // Keep the filters on screen so the user can fix a bad one (the API answers 400 for an unknown value).
+    return h("section", { "aria-labelledby": "view-heading" }, ...e.children.slice(0, 1), form, ...e.children.slice(1));
+  }
+  const page = result.data;
+  const body: VNode[] = [];
+  if (page.temporal_visibility !== "ok") {
+    body.push(h("p", { class: "muted", role: "status" }, `Run status is unavailable: ${page.temporal_visibility || "unknown reason"}.`));
+  }
+  if (page.items.length === 0) {
+    body.push(
+      h(
+        "p",
+        { role: "status", class: "empty" },
+        fleetSearch(query) === "" ? "No Work Orders yet." : "No Work Orders match these filters.",
+      ),
+    );
+  } else {
+    body.push(
+      h(
+        "table",
+        { class: "fleet" },
+        h("caption", {}, "Work Orders, newest update first"),
+        h(
+          "thead",
+          {},
+          h(
+            "tr",
+            {},
+            ...["ID", "Repository", "Class", "Autonomy", "Status", "Run", "Updated"].map((c) => h("th", { scope: "col" }, c)),
+          ),
+        ),
+        h(
+          "tbody",
+          {},
+          ...page.items.map((s) =>
+            h(
+              "tr",
+              {},
+              h("th", { scope: "row" }, h("a", { href: linkTo({ view: "workorder", id: s.id }) }, s.id)),
+              h("td", {}, s.repo),
+              h("td", {}, s.work_class),
+              h("td", {}, s.autonomy_level),
+              h("td", {}, statusBadge(s.status)),
+              h("td", {}, s.temporal ? s.temporal.status : "-"),
+              h("td", {}, time(s.updated_at)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+  const links: VNode[] = [];
+  if (query.cursor !== undefined) {
+    const { cursor: _drop, ...rest } = query;
+    links.push(h("a", { href: linkTo({ view: "fleet", query: rest }) }, "Newest"));
+  }
+  if (page.next_cursor !== undefined) {
+    if (links.length > 0) links.push(" ");
+    links.push(h("a", { href: linkTo({ view: "fleet", query: { ...query, cursor: page.next_cursor } }), rel: "next" }, "Older"));
+  }
+  if (links.length > 0) body.push(h("nav", { "aria-label": "Pages" }, ...links));
+  return h("section", { "aria-labelledby": "view-heading" }, heading("Work Orders"), form, ...body);
+}
+
+// ---- Work Order ----------------------------------------------------------------------------------------------
+
+function facts(rows: [string, VNode | undefined][]): VElement {
+  return h(
+    "dl",
+    { class: "facts" },
+    ...rows.flatMap(([k, v]) => (v === undefined ? [] : [h("dt", {}, k), h("dd", {}, v)])),
+  );
+}
+
+function opt(v: string | undefined): string | undefined {
+  return v === undefined || v === "" ? undefined : v;
+}
+
+export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timeline: Loaded<Timeline>): VElement {
+  if (!record.ok) return errorView(record.error, "Work Order");
+  const rec = record.data;
+  const wo = rec.work_order;
+  const run = rec.run;
+  const repo = wo.target.repo;
+  const pr =
+    run?.pr_number !== undefined && run.pr_number > 0 && REPO_RE.test(repo)
+      ? h("a", { href: `https://github.com/${repo}/pull/${run.pr_number}`, rel: "noopener noreferrer" }, `${repo}#${run.pr_number}`)
+      : run?.pr_number !== undefined && run.pr_number > 0
+        ? `#${run.pr_number}`
+        : undefined;
+  const spent = run ? `${fmtUsd(run.spent_usd)} of ${fmtUsd(wo.policy.budget.max_usd)}` : `budget ${fmtUsd(wo.policy.budget.max_usd)}`;
+  return h(
+    "section",
+    { "aria-labelledby": "view-heading" },
+    heading(wo.id || id),
+    h("p", {}, a11yStatus(rec.status)),
+    h(
+      "section",
+      { "aria-labelledby": "h-run" },
+      h("h2", { id: "h-run" }, "Run"),
+      facts([
+        ["Reason", opt(run?.reason)],
+        ["Spend", spent],
+        ["Auto-fixes", run ? String(run.autofixes) : undefined],
+        ["Risk", opt(run?.risk)],
+        ["Approver", opt(run?.approver)],
+        ["Branch", opt(run?.branch)],
+        ["Pull request", pr],
+        ["Head SHA", opt(run?.head_sha)],
+        ["Merge SHA", opt(run?.merge_sha)],
+        ["Run ID", opt(rec.run_id)],
+        ["Updated", time(rec.updated_at)],
+      ]),
+      run === undefined ? h("p", { class: "muted" }, "Live run state is not available.") : undefined,
+    ),
+    h(
+      "section",
+      { "aria-labelledby": "h-wo" },
+      h("h2", { id: "h-wo" }, "Work Order"),
+      facts([
+        ["Repository", `${repo} (base ${wo.target.base_branch})`],
+        ["Work class", wo.work_class],
+        ["Autonomy", wo.autonomy_level],
+        ["Risk ceiling", wo.policy.risk_ceiling],
+        ["Requested by", `${wo.provenance.requested_by} (principal ${wo.provenance.principal})`],
+        ["Intent", opt(wo.intent_ref)],
+        ["Created", time(wo.created_at)],
+      ]),
+    ),
+    timelineSection(timeline),
+  );
+}
+
+function a11yStatus(status: string): VNode {
+  return h("span", {}, "Status: ", statusBadge(status));
+}
+
+export function timelineSection(timeline: Loaded<Timeline>): VElement {
+  const head = h("h2", { id: "h-timeline" }, "Timeline");
+  if (!timeline.ok) {
+    return h(
+      "section",
+      { "aria-labelledby": "h-timeline" },
+      head,
+      h("p", { role: "alert", class: "error" }, `Timeline unavailable: ${timeline.error.message}`),
+    );
+  }
+  const t = timeline.data;
+  if (t.events.length === 0) {
+    return h(
+      "section",
+      { "aria-labelledby": "h-timeline" },
+      head,
+      h(
+        "p",
+        { role: "status", class: "empty" },
+        t.source === "audit" ? "No audit events recorded yet." : `No timeline: audit read path is ${t.source || "unavailable"}.`,
+      ),
+    );
+  }
+  return h(
+    "section",
+    { "aria-labelledby": "h-timeline" },
+    head,
+    h(
+      "ol",
+      { class: "timeline" },
+      ...t.events.map((e) =>
+        h(
+          "li",
+          {},
+          h("div", {}, time(e.at), " ", h("strong", {}, e.type), e.sha ? ` ${e.sha.slice(0, 12)}` : undefined),
+          e.attrs && Object.keys(e.attrs).length > 0
+            ? h(
+                "dl",
+                { class: "attrs" },
+                ...Object.keys(e.attrs)
+                  .sort()
+                  .flatMap((k) => [h("dt", {}, k), h("dd", {}, e.attrs?.[k] ?? "")]),
+              )
+            : undefined,
+        ),
+      ),
+    ),
+  );
+}
+
+// ---- System --------------------------------------------------------------------------------------------------
+
+export function systemView(result: Loaded<System>): VElement {
+  if (!result.ok) return errorView(result.error, "System");
+  const sys = result.data;
+  return h(
+    "section",
+    { "aria-labelledby": "view-heading" },
+    heading("System"),
+    h(
+      "section",
+      { "aria-labelledby": "h-kill" },
+      h("h2", { id: "h-kill" }, "Kill switch"),
+      sys.kill_switch.length === 0
+        ? h("p", { role: "status", class: "empty" }, "No kill-switch state reported.")
+        : h(
+            "table",
+            {},
+            h("caption", {}, "Kill-switch state per work class"),
+            h("thead", {}, h("tr", {}, ...["Work class", "State", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
+            h(
+              "tbody",
+              {},
+              ...sys.kill_switch.map((k) =>
+                h(
+                  "tr",
+                  {},
+                  h("th", { scope: "row" }, k.work_class),
+                  h("td", {}, h("span", { class: `badge ${k.killed ? "status-halted" : "status-landed"}` }, k.killed ? "killed" : "active")),
+                  h("td", {}, k.error ?? k.reason ?? ""),
+                ),
+              ),
+            ),
+          ),
+    ),
+    h(
+      "section",
+      { "aria-labelledby": "h-health" },
+      h("h2", { id: "h-health" }, "Health"),
+      sys.components.length === 0
+        ? h("p", { role: "status", class: "empty" }, "No component health reported.")
+        : h(
+            "table",
+            {},
+            h("caption", {}, "Component health"),
+            h("thead", {}, h("tr", {}, ...["Component", "State", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
+            h(
+              "tbody",
+              {},
+              ...sys.components.map((c) =>
+                h(
+                  "tr",
+                  {},
+                  h("th", { scope: "row" }, c.name),
+                  h("td", {}, h("span", { class: `badge ${c.ok ? "status-landed" : "status-failed"}` }, c.ok ? "OK" : "failing")),
+                  h("td", {}, c.detail ?? ""),
+                ),
+              ),
+            ),
+          ),
+    ),
+  );
+}
