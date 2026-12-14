@@ -80,7 +80,7 @@ services:
       NO_PROXY: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
       no_proxy: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
     # Every network factoryd is on is internal: no direct route out. GitHub goes through egress-factoryd (ADR-0020).
-    networks: [control, agent-net, gh-egress, ci, store, obs]
+    networks: [control, agent-net, gh-egress, ci, store, obs, console-net]
     volumes:
       - workspace:/workspace
       - citree:/ci                              # CI checkouts: factoryd + ci-runner only
@@ -213,23 +213,47 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   host-edge:
-    # Publishes 127.0.0.1:8080 (factoryd) and 127.0.0.1:8090 (agent). Their networks are internal, which cannot publish ports.
+    # Publishes 127.0.0.1:8080 (factoryd), 127.0.0.1:8090 (agent) and 127.0.0.1:8088 (console). Their networks are internal, which cannot publish ports.
     profiles: ["app"]
     image: software-factory/egress:local
-    command: ["relay", "8080=factoryd:8080", "8090=agent-upgrader:8080"]
+    command: ["relay", "8080=factoryd:8080", "8090=agent-upgrader:8080", "8088=console:8080"]
     environment:
       EGRESS_HEALTH_PORT: "8080"
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8090:8090"
-    networks: [default, agent-net]
+      - "127.0.0.1:${FACTORY_CONSOLE_PORT:-8088}:8088"
+    networks: [default, agent-net, console-net]
     depends_on:
       egress-agent:
+        condition: service_healthy
+      console:
         condition: service_healthy
     restart: on-failure
     read_only: true
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
+
+  console:
+    # Factory Console v1 (ADR-0023, #41): static TypeScript app, Caddy serves it and proxies GET /v1 to factoryd.
+    # Needs no internet: console-net is internal and there is no proxy. Published only through host-edge (127.0.0.1).
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/console.Dockerfile
+    image: software-factory/console:local
+    networks: [console-net]
+    depends_on:
+      factoryd:
+        condition: service_started
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 128m
 
   ci-runner:
     profiles: ["app"]
@@ -269,6 +293,8 @@ networks:
     internal: true # factoryd + jaeger only: factoryd queries traces for the console (spec 42); agent and ci-runner are not on it
   store:
     internal: true   # postgres + factoryd only; postgres also joins default to publish 127.0.0.1:5432
+  console-net:
+    internal: true   # console + factoryd + host-edge: the console reads /v1 only and has no route out
 
 volumes:
   workspace:

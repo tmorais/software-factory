@@ -1,0 +1,48 @@
+agent-upgrader
+  FAIL  agent: unexpected probe output: Error response from daemon: Container b6b0dfc29227da6158d294545903b05dd1f32ecedfe27eecea6defc12144ac2f is restarting, wait until the container is running
+ci-runner
+  PASS  ci-runner: direct connect to 1.1.1.1:443 fails
+  PASS  ci-runner: direct connect to 93.184.216.34:80 fails
+  PASS  ci-runner: direct connect to host.docker.internal:11434 fails
+  PASS  ci-runner: direct connect to example.com:443 fails
+  PASS  ci-runner: no proxy configured
+  PASS  ci-runner: cannot resolve egress-agent
+  PASS  ci-runner: cannot resolve egress-factoryd
+  PASS  ci-runner: cannot resolve temporal
+  PASS  ci-runner: cannot resolve flagd
+  PASS  ci-runner: cannot resolve postgres
+  PASS  ci-runner: cannot resolve agent-upgrader
+factoryd
+  PASS  factoryd: direct connect to 1.1.1.1:443 fails
+  PASS  factoryd: direct connect to 93.184.216.34:80 fails
+  PASS  factoryd: direct connect to api.github.com:443 fails
+  PASS  factoryd: proxy denies example.com:443 (HTTP 403)
+  PASS  factoryd: proxy denies sts.us-east-1.amazonaws.com:443 (HTTP 403)
+  PASS  factoryd: proxy denies api.anthropic.com:443 (HTTP 403)
+  PASS  factoryd: proxy denies 169.254.169.254:80 (HTTP 403)
+  PASS  factoryd: proxy denies host.docker.internal:11434 (HTTP 403)
+  PASS  factoryd: proxy denies github.com:22 (HTTP 403)
+  PASS  factoryd: proxy allows github.com:443 (HTTP 200)
+  PASS  factoryd: proxy allows api.github.com:443 (HTTP 200)
+console
+  PASS  console: direct connect to 1.1.1.1:443 fails
+  PASS  console: direct connect to 93.184.216.34:80 fails
+  PASS  console: direct connect to api.github.com:443 fails
+  PASS  console: cannot resolve example.com
+  PASS  console: cannot resolve temporal
+  PASS  console: cannot resolve flagd
+  PASS  console: cannot resolve postgres
+  PASS  console: cannot resolve egress-factoryd
+  PASS  console: cannot resolve egress-agent
+  PASS  console: cannot resolve ci-runner
+  PASS  console: cannot resolve agent-upgrader
+  PASS  console: no proxy configured
+  PASS  console: runs as uid 10001
+  PASS  console: root filesystem is read-only
+  PASS  console: GET /v1/system reaches factoryd
+  PASS  console: POST /v1 is refused (HTTP 405)
+  PASS  console: published by host-edge on 127.0.0.1:8088 only
+  PASS  console: publishes no port itself
+
+egress-check: FAILED
+make: *** [egress-check] Error 1
