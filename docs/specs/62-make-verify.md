@@ -29,7 +29,10 @@ Order fixes `plan.verification_command` to `make verify` (spec 49, section 2); t
   (`GOMODCACHE=/opt/gomodcache`, `GOPROXY=off`, `GOTOOLCHAIN=local`) and the agents dependencies plus pytest. Both base
   images are pinned by digest. User `10001:10001`.
 - Compose: `FACTORY_CI_RUNNER_TARGET` (default `ci-runner`) and `FACTORY_CI_RUNNER_IMAGE` (default
-  `software-factory/ci-runner:local`) select the image for the `ci-runner` service. Defaults are unchanged.
+  `software-factory/ci-runner:local`) select the image for the `ci-runner` service. Defaults are unchanged: the
+  default service keeps `/tmp` noexec (ADR-0020). `deploy/local/docker-compose.selfhost.yml`, layered on by the
+  Makefile only when the target is `ci-runner-selfhost`, adds an exec tmpfs `/gotmp` (the image sets
+  `GOTMPDIR=/gotmp`, since `go test` runs its test binaries from there).
 - `make test-verify-image` (`scripts/test-verify-image.sh`): builds the target and runs the scenarios below in
   containers.
 
@@ -84,7 +87,7 @@ Order fixes `plan.verification_command` to `make verify` (spec 49, section 2); t
 - **Network:** none at verify time. Modules and Python packages are fetched at image build; changing `go.mod`,
   `go.sum` or `agents/pyproject.toml` needs an image rebuild, otherwise `make verify` fails offline (fail closed).
 - **Time:** the CI runner timeout is 1200 s (`FACTORY_CI_TIMEOUT_S`); a cold Go build cache (`/tmp`, tmpfs) must fit.
-- **Security:** no secrets in the image; the root filesystem is read-only; writable paths are `/tmp` and `/ci` only.
+- **Security:** no secrets in the image; the root filesystem is read-only; writable paths are `/tmp` (noexec), `/ci` and, for the self-host target only, `/gotmp` (exec).
 
 ## Open questions
 1. The `images` job in `.github/workflows/ci.yml` should run `make test-verify-image`. That is a guardrail path

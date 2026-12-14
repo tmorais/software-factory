@@ -34,9 +34,11 @@ FROM ci-runner AS ci-runner-selfhost
 USER root
 COPY --from=gotoolchain /usr/local/go /usr/local/go
 # Hermetic Go: no proxy, no toolchain download, no checksum DB. The module cache is filled below and is read-only at
-# run time. GOCACHE and GOTMPDIR live on /tmp (tmpfs, mounted exec) because the root filesystem is read-only.
+# run time. The root filesystem is read-only and /tmp is noexec (ADR-0020), so the build cache stays on /tmp and
+# GOTMPDIR (where `go test` links and runs test binaries) is /gotmp, an exec tmpfs only this target mounts
+# (deploy/local/docker-compose.selfhost.yml).
 ENV PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-mod=readonly \
-    GOMODCACHE=/opt/gomodcache GOCACHE=/tmp/go-build GOTMPDIR=/tmp
+    GOMODCACHE=/opt/gomodcache GOCACHE=/tmp/go-build GOTMPDIR=/gotmp
 WORKDIR /build
 COPY go.mod go.sum ./
 RUN GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org go mod download \

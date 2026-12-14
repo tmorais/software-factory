@@ -246,7 +246,7 @@ services:
     restart: on-failure
     read_only: true
     tmpfs:
-      - /tmp:exec,size=1g                       # exec: `go test` runs its test binaries from here (spec 62)
+      - /tmp
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512

@@ -13,10 +13,12 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 fi
 
 # Same constraints as the compose ci-runner service, plus --network none (compose uses an internal network).
-# /tmp is exec because `go test` runs the test binaries from there; the root filesystem stays read-only.
+# /tmp stays noexec as in the default ci-runner (ADR-0020); `go test` runs its binaries from /gotmp, the exec tmpfs
+# that deploy/local/docker-compose.selfhost.yml adds for this target only. The root filesystem stays read-only.
 RUN=(docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true
   --pids-limit 512 --memory 2g -e HOME=/tmp
-  --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --tmpfs /ci:rw,exec,nosuid,nodev,uid=10001,gid=10001,size=1g)
+  --tmpfs /tmp --tmpfs /gotmp:exec,nosuid,nodev,size=1g
+  --tmpfs /ci:rw,exec,nosuid,nodev,uid=10001,gid=10001,size=1g)
 
 # The tree as cicontainer checks it out: files only, no .git.
 tree() { git ls-files -z --cached --others --exclude-standard --deduplicate | COPYFILE_DISABLE=1 tar -c --null -T - -f -; }

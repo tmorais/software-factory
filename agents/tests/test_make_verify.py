@@ -68,6 +68,19 @@ def test_selfhost_image_is_hermetic_and_non_root():  # spec: S62-6
     assert re.search(r"FROM python:3\.1[2-9]\.\d+-slim", text)
 
 
+def test_default_ci_runner_service_keeps_tmp_noexec():  # spec: S62-6
+    compose = (ROOT / "deploy" / "local" / "docker-compose.yml").read_text()
+    svc = compose[compose.index("\n  ci-runner:"):compose.index("\nnetworks:")]
+    tmpfs = re.search(r"^    tmpfs:\n((?:      - .*\n)+)", svc, flags=re.M).group(1)
+    mounts = [re.sub(r"\s+#.*", "", line.strip()[2:]) for line in tmpfs.splitlines()]
+    assert mounts == ["/tmp"], mounts  # Docker's tmpfs default is noexec; no options may relax it
+    # The exec tmpfs exists only in the self-host overlay, and the image points GOTMPDIR at it.
+    overlay = (ROOT / "deploy" / "local" / "docker-compose.selfhost.yml").read_text()
+    overlay_mounts = [ln.strip() for ln in overlay.splitlines() if ln.strip().startswith("- ")]
+    assert overlay_mounts == ["- /gotmp:exec,nosuid,nodev,size=1g"], overlay_mounts
+    assert "GOTMPDIR=/gotmp" in DOCKERFILE.read_text()
+
+
 def test_default_ci_runner_target_keeps_model_sdks_out():  # spec: S62-6
     text = DOCKERFILE.read_text()
     runner = text[text.index("FROM toolchain AS ci-runner"):text.index("FROM golang:")]

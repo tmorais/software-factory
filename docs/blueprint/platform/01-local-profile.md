@@ -113,8 +113,10 @@ In order. Each step should be demoable on its own.
   Go module cache pre-fetched from `go.mod`/`go.sum` (`GOPROXY=off`, `GOTOOLCHAIN=local`) and the agents test
   dependencies; base images are pinned by digest. Select it with `FACTORY_CI_RUNNER_TARGET=ci-runner-selfhost
   FACTORY_CI_RUNNER_IMAGE=software-factory/ci-runner-selfhost:local make up-app`. A change to `go.mod`, `go.sum` or
-  `agents/pyproject.toml` needs an image rebuild, or `make verify` fails offline (fail closed). The ci-runner `/tmp`
-  tmpfs is mounted `exec` (`go test` runs its test binaries there); the root filesystem stays read-only.
+  `agents/pyproject.toml` needs an image rebuild, or `make verify` fails offline (fail closed). The default `ci-runner`
+  keeps `/tmp` noexec (step 12); `go test` needs an executable directory, so the Makefile layers
+  `deploy/local/docker-compose.selfhost.yml` only when that target is selected, adding an exec tmpfs at `/gotmp`
+  (`GOTMPDIR=/gotmp` in the image). The root filesystem stays read-only.
   `make test-verify-image` builds the image and runs `make verify` in it with `--network none --read-only --cap-drop
   ALL`, from a tree with no `.git`, twice.
 
