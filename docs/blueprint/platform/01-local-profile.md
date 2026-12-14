@@ -486,7 +486,7 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   `api_key`, ...) become `[redacted]`. Without an audit reader the page says "Audit read path unavailable".
 - **Flag.** `-temporal-ui` / `TEMPORAL_UI_URL` (browser-facing, default `http://localhost:8233`) builds the Temporal links.
 
-**v1 progress (step 14 stays ◐).** Landed: `GET /v1/stats?window=`, Prometheus `/metrics` on the factoryd API listener, and `GET /v1/events`.
+**v1 progress (step 14 stays ◐).** Landed: `GET /v1/stats?window=`, Prometheus `/metrics` and `GET /v1/events` on the factoryd API listener; the standalone web app and its image (`console/`, ADR-0023, spec `docs/specs/41-console-webapp.md`, see How the console works below).
 - `/v1/stats` (window: Go duration or `Nd`, default `24h`, 1m..30d, else 400) reads the store (newest 1000 rows updated in the
   window; `truncated` says when cut) and, for auto-fix rate and spend, the audit trail of the newest 100 terminal Work Orders.
   Returns counts by status and work class, `land_rate` (landed / terminal), `auto_fix_rate`, `duration_seconds` p50/p90
@@ -496,17 +496,40 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   needed): `factory_workorders_total{status}`, `factory_workorders_created_total{work_class}`,
   `factory_workorders_duration_seconds{status,work_class}`, `factory_lander_slot_wait_seconds` and
   `factory_lander_land_duration_seconds{outcome,repo}`. No Work Order ID, SHA or PR labels.
+- Queue read path (#43, `docs/specs/43-queue-view.md`): `GET /v1/queue[?repo=owner/name]` lists, per repo, the slot holder,
+  the waiters (position in arrival order, wait so far; max 100 per repo, 50 repos) and points at the slot-wait and land-duration
+  histograms on `/metrics` for history. `GET /v1/workorders/{id}` gains a `queue` field while that Work Order holds or waits
+  for a slot. The state is in memory in the factoryd that runs the worker (`internal/queueview`, fed by the Lander): complete with
+  the in-process lock, partial with the Postgres lock (other factoryd are invisible), empty after a restart until Temporal
+  retries in-flight lands, and `available:false` on an API-only factoryd or `-lander=fake`. Read-only: no reorder or skip.
 - `GET /v1/events` (spec `docs/specs/40-sse-events.md`) is a read-only SSE stream of Work Order changes
   (`event: status`, list-summary fields only; filters `status`, `class`, `repo`). Each stream polls `Store.List(Since)` every
   1 s (no migration, works for the memory and Postgres stores and across processes), so a change reaches the client within
   about 1 s; changes between polls collapse to the newest state. No replay on connect; `Last-Event-ID` resumes
   (`event: resync` if over 1000 changed); `: keepalive` every 15 s; at most 32 streams, then `503` with `Retry-After`.
 
-**Not in v0, left for v1:** the standalone web app and its image, the
+**Not in v0, left for v1** (the web app and image are done, see How the console works): the
 Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views from OTel GenAI spans (`/v1/runs/{id}/agent`,
-needs a trace read path), queue position and wait (needs a lander read path), Jaeger deep links per Work Order, Grafana panels
+needs a trace read path), queue position and wait (API done, see v1 progress; the Queue page is v1 work), Jaeger deep links per Work Order, Grafana panels
 over `/metrics`, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
 stable for a static set; a Work Order updated between two page loads can move across pages.
+
+### How the console works (v1 web app, ADR-0023)
+- **Stack:** plain TypeScript and standard web components, compiled by `tsc` to native ES modules (no bundler, `typescript` is the only
+  devDependency, zero runtime dependencies). Node runs only in the image build stage. `make test-console` runs the strict build and
+  `node:test` on the compiled JS; every test carries `// spec: S41-<n>`.
+- **Code:** `console/src`. `router.ts` is a hash router (`#/`, `#/?status=&class=&repo=&limit=&cursor=`, `#/workorders/<id>`, `#/system`),
+  so a reload or a shared link restores the view. `api.ts` is the same-origin `/v1` client. `views.ts` turns data into a node tree, and
+  `vnode.ts` turns the tree into DOM with text nodes only (no `innerHTML`, tags and links allow-listed). `components.ts` holds the custom
+  elements: `<sf-app>` picks `<sf-fleet>`, `<sf-workorder>`, `<sf-system>` from one route table. Stats tiles, SSE, agent runs and the queue
+  add a route and an element there.
+- **Serving:** Caddy (`deploy/docker/console/Caddyfile`) serves `/srv` and proxies `GET` and `HEAD` on `/v1/*` to `factoryd:8080`; other methods
+  get 405. Every response carries `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; ...` (no inline, no other origin).
+- **Image:** `deploy/docker/console.Dockerfile`, node build stage then alpine with the Caddy binary (about 70 MB); `USER 10001`, read-only rootfs,
+  `cap_drop: ALL`, `no-new-privileges`. The stock Caddy binary has a file capability the kernel refuses under `cap_drop: ALL`, so the Dockerfile copies it without the xattr.
+- **Network:** service `console` sits on the new `internal: true` network `console-net` with factoryd and `host-edge`; no proxy, no `default` network, so no route out.
+  `host-edge` publishes `127.0.0.1:${FACTORY_CONSOLE_PORT:-8088}` (open `http://127.0.0.1:8088/`). `make egress-check` proves the console cannot reach the internet or
+  any peer but factoryd, runs as uid 10001 on a read-only root, refuses `POST /v1`, and is published on loopback only by `host-edge`. The v0 `/console` pages stay until #44.
 
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.

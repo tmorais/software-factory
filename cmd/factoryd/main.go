@@ -39,6 +39,7 @@ import (
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
 	policycedar "github.com/tmorais/software-factory/internal/policy/cedar"
+	"github.com/tmorais/software-factory/internal/queueview"
 	"github.com/tmorais/software-factory/internal/risk/rules"
 	"github.com/tmorais/software-factory/internal/telemetry"
 	"github.com/tmorais/software-factory/internal/workorder"
@@ -144,6 +145,10 @@ func main() {
 		fatal(log, "lander", err)
 	}
 	defer closeLander()
+	var queue queueview.Reader // read-only queue view; only where the worker runs the real lander
+	if *runWorker {
+		queue = wireQueue(land)
+	}
 
 	risk, err := buildRisk(log, *riskMode, *agentMode, *githubAPI, workorder.RiskLevel(*fakeRisk))
 	if err != nil {
@@ -191,7 +196,7 @@ func main() {
 			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
 			// Read model and Factory Console (ADR-0015, local-profile step 14).
 			Audit: auditReader(audit), Kill: kill, Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
-			TemporalUIURL: *temporalUI, Namespace: *namespace,
+			TemporalUIURL: *temporalUI, Namespace: *namespace, Queue: queue,
 		}).Handler(),
 	}
 	go func() {

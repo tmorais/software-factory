@@ -1,0 +1,19 @@
+GET /
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+Content-Type: text/html; charset=utf-8
+X-Content-Type-Options: nosniff
+GET /js/main.js
+Content-Type: text/javascript; charset=utf-8
+GET /healthz
+GET /v1/system
+Content-Type: application/json
+POST
+405
+PUT 405
+path-traversal 404
+rv58-host-edge-1 127.0.0.1:8080->8080/tcp, 127.0.0.1:8088->8088/tcp, 127.0.0.1:8090->8090/tcp
+rv58-postgres-1 127.0.0.1:5432->5432/tcp
+rv58-flagd-1 0.0.0.0:8013->8013/tcp, [::]:8013->8013/tcp
+rv58-temporal-1 0.0.0.0:7233->7233/tcp, [::]:7233->7233/tcp, 0.0.0.0:8233->8233/tcp, [::]:8233->8233/tcp
+user=10001:10001 ro=true capdrop=[ALL] sec=[no-new-privileges:true] nets=rv58_console-net 
