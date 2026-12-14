@@ -26,6 +26,7 @@ func Workflow(ctx workflow.Context, in Input) (State, error) {
 		cfg = DefaultConfig()
 	}
 	r := &run{ctx: ctx, wo: wo, cfg: cfg, st: State{Status: workorder.StatusRunning}}
+	r.chargeFailed = workflow.GetVersion(ctx, "failed-attempt-budget", workflow.DefaultVersion, 1) == 1
 	if err := workflow.SetQueryHandler(ctx, QueryState, func() (State, error) { return r.st, nil }); err != nil {
 		return r.st, err
 	}
@@ -37,7 +38,10 @@ type run struct {
 	wo  workorder.WorkOrder
 	cfg Config
 	st  State
-	a   *Activities // nil receiver: used only for method references
+	// chargeFailed: failed agent attempts count toward the budget (spec 66). Runs started
+	// before this version keep the old behaviour on replay.
+	chargeFailed bool
+	a            *Activities // nil receiver: used only for method references
 }
 
 func (r *run) short() workflow.Context {
@@ -103,6 +107,62 @@ func (r *run) killed(step string) bool {
 	return res.Killed
 }
 
+// once is long() without activity-level retries: the workflow retries agent attempts itself so
+// every attempt's spend is charged (spec 66). Activity options are not part of the command history.
+func (r *run) once() workflow.Context {
+	return workflow.WithActivityOptions(r.ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 45 * time.Minute,
+		HeartbeatTimeout:    2 * time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
+	})
+}
+
+const (
+	// maxAgentAttempts matches the former activity retry policy (2 attempts).
+	maxAgentAttempts = 2
+	// unknownAttemptFraction of max_usd is charged when a failed attempt cannot report its spend.
+	unknownAttemptFraction = 0.25
+)
+
+// agentStep runs one agent activity (agent or Auto-Fix). Every failed attempt is charged and
+// audited under its attempt id; retryable failures run again up to maxAgentAttempts. A non-empty
+// returned status is the terminal outcome to finish with.
+func (r *run) agentStep(step, label string, act, req any) (AgentResult, workorder.Status, string) {
+	for n := 1; ; n++ {
+		var out AgentResult
+		err := workflow.ExecuteActivity(r.once(), act, req).Get(r.ctx, &out)
+		if err == nil {
+			return out, "", ""
+		}
+		c, nonRetryable := attemptCostOf(err)
+		attrs := map[string]string{"attempt_id": fmt.Sprintf("%s#%d", step, n), "error": truncateAttr(err.Error())}
+		if !c.Known {
+			c.CostUSD = unknownAttemptFraction * r.wo.Policy.Budget.MaxUSD
+			attrs["cost_reason"] = fmt.Sprintf("agent did not report its spend: charged %.0f%% of max_usd", unknownAttemptFraction*100)
+		}
+		attrs["cost_usd"] = fmt.Sprintf("%.2f", c.CostUSD)
+		attrs["cost_known"] = fmt.Sprint(c.Known)
+		over := r.spend(c.CostUSD)
+		r.audit("agent.attempt.failed", attrs)
+		if over {
+			return out, workorder.StatusHalted, r.overBudgetReason()
+		}
+		if nonRetryable || n >= maxAgentAttempts {
+			return out, workorder.StatusFailed, label + " failed: " + err.Error()
+		}
+		if r.killed(step) { // a retry is a new world-changing run
+			return out, workorder.StatusHalted, r.st.Reason
+		}
+	}
+}
+
+func truncateAttr(s string) string {
+	if len(s) > 500 {
+		return s[:500] + "…"
+	}
+	return s
+}
+
 func (r *run) spend(usd float64) bool {
 	r.st.SpentUSD += usd
 	return r.st.SpentUSD > r.wo.Policy.Budget.MaxUSD
@@ -124,7 +184,13 @@ func (r *run) execute() (State, error) {
 	}
 	shadow := r.wo.AutonomyLevel == workorder.A0
 	var ag AgentResult
-	if err := workflow.ExecuteActivity(r.long(), r.a.RunAgent, AgentRequest{WorkOrder: r.wo, Shadow: shadow}).Get(r.ctx, &ag); err != nil {
+	if r.chargeFailed {
+		var status workorder.Status
+		var reason string
+		if ag, status, reason = r.agentStep("agent", "agent", r.a.RunAgent, AgentRequest{WorkOrder: r.wo, Shadow: shadow}); status != "" {
+			return r.finish(status, reason)
+		}
+	} else if err := workflow.ExecuteActivity(r.long(), r.a.RunAgent, AgentRequest{WorkOrder: r.wo, Shadow: shadow}).Get(r.ctx, &ag); err != nil {
 		return r.finish(workorder.StatusFailed, "agent failed: "+err.Error())
 	}
 	r.st.Branch, r.st.HeadSHA, r.st.PRNumber = ag.Branch, ag.HeadSHA, ag.PRNumber
@@ -157,11 +223,21 @@ func (r *run) execute() (State, error) {
 		r.st.AutoFixes++
 		var fixed AgentResult
 		req := AutoFixRequest{WorkOrder: r.wo, Agent: ag, Checks: ch, Attempt: r.st.AutoFixes}
-		if err := workflow.ExecuteActivity(r.long(), r.a.AutoFix, req).Get(r.ctx, &fixed); err != nil {
+		if r.chargeFailed {
+			var status workorder.Status
+			var reason string
+			if fixed, status, reason = r.agentStep(fmt.Sprintf("autofix-%d", r.st.AutoFixes), "auto-fix", r.a.AutoFix, req); status != "" {
+				return r.finish(status, reason)
+			}
+		} else if err := workflow.ExecuteActivity(r.long(), r.a.AutoFix, req).Get(r.ctx, &fixed); err != nil {
 			return r.finish(workorder.StatusFailed, "auto-fix failed: "+err.Error())
 		}
 		r.st.HeadSHA = fixed.HeadSHA
-		r.audit("autofix.pushed", map[string]string{"attempt": fmt.Sprint(r.st.AutoFixes)})
+		pushed := map[string]string{"attempt": fmt.Sprint(r.st.AutoFixes)}
+		if r.chargeFailed {
+			pushed["cost_usd"] = fmt.Sprintf("%.2f", fixed.CostUSD)
+		}
+		r.audit("autofix.pushed", pushed)
 		if r.spend(fixed.CostUSD) {
 			return r.finish(workorder.StatusHalted, r.overBudgetReason())
 		}
