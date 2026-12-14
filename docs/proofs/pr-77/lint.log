@@ -1,0 +1,2 @@
+go vet ./... and gofmt: exit 0, no output
+make lint exit 0

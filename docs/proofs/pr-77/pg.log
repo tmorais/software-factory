@@ -1,0 +1,40 @@
+FACTORY_TEST_PG_DSN='postgres://[REDACTED]@localhost:55077/factory?sslmode=disable' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
+--- PASS: TestPostgresStoreContract (0.57s)
+--- PASS: TestMigrationsIdempotent (0.02s)
+--- PASS: TestConcurrentOpen (0.02s)
+--- PASS: TestOpenFailsOnBadDSN (0.00s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.708s
+--- PASS: TestCanonicalIsStable (0.00s)
+--- PASS: TestLinkHashDefinition (0.00s)
+--- PASS: TestCheckLink (0.00s)
+--- PASS: TestPostgresAuditEventsForWorkOrder (0.16s)
+--- PASS: TestPostgresAuditAppendAndVerify (0.06s)
+--- PASS: TestPostgresAuditIdempotent (0.02s)
+--- PASS: TestPostgresAuditConcurrentAppends (0.08s)
+--- PASS: TestPostgresAuditAppendOnly (0.02s)
+--- PASS: TestPostgresAuditTamperDetected (0.12s)
+--- PASS: TestPostgresAuditMigrationsIdempotent (0.03s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.644s
+--- PASS: TestLandHappyPathMergesPinnedSHA (0.00s)
+--- PASS: TestLandUpdateBranchNewSHAIsReverifiedThenMerged (0.00s)
+--- PASS: TestLandRedChecksAfterUpdateNeverMerge (0.00s)
+--- PASS: TestLandWithoutVerifierRefusesChangedHead (0.00s)
+--- PASS: TestLandFailureModes (0.20s)
+--- PASS: TestLandMergedByUsAlreadyIsIdempotent (0.00s)
+--- PASS: TestLandPollsPendingChecksThenMerges (0.00s)
+--- PASS: TestLandBaseMovedRebasesAndReverifies (0.00s)
+--- PASS: TestLandKillSwitchBeforeMerge (0.00s)
+--- PASS: TestLandBadRequests (0.00s)
+--- PASS: TestLandHeartbeatsWhileQueued (0.06s)
+--- PASS: TestLandSlotTimeoutIsRetryable (0.02s)
+--- PASS: TestSameRepoLandsSerializeDifferentReposDoNot (0.08s)
+--- PASS: TestMemLockerContextCancel (0.01s)
+--- PASS: TestPGLockerSerializesAcrossPools (0.09s)
+--- PASS: TestLandFeedsQueueView (0.30s)
+--- PASS: TestLandRemovesWaiterThatTimesOutOrIsCancelled (0.03s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/lander	0.975s
+pg=0
+pg=0
