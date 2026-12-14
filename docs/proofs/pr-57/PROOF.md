@@ -1,9 +1,9 @@
 # Proof of work: PR #57
 
 - PR: #57, closes #42 (sub-issue of #36), spec `docs/specs/42-agent-runs.md`
-- Reviewed SHA: cf9f3b1b0c07f4cfef5017c0030c402ed047986e (round 2; PR head after merging main and `gh pr update-branch`; reviewed delta since 731f510: SSE + agent-runs routes both intact)
-- Merge base: bf4b3afdb7e1d8ebed337b2930bce4dc7e93edbe (main)
-- Date (UTC): 2026-12-13
+- Reviewed SHA: 0f4ee10bf24301928f0e733e60058f49cf011f3f (round 3; PR head after merging main with #55; reviewed delta since cf9f3b1: queue and agent-runs routes, fields, wiring and docs both intact)
+- Merge base: 19c8de5 (main)
+- Date (UTC): 2026-12-14
 - Toolchain: go1.27.5 darwin/arm64, Docker 29.8.1, Python 3.12 venv from `make setup-agents` (agents/.venv)
 
 ## Commands
@@ -13,7 +13,7 @@
 | `make test` (Go + pytest) | 0 | pass, 77 pytest tests | unit.log |
 | `go test -race -count=5 ./internal/api` | 0 | pass | race.log |
 | `make test-e2e` | 0 | pass | e2e.log |
-| `make test-pg` (throwaway postgres:16, 127.0.0.1:55457) | 0 | pass | pg.log |
+| `make test-pg` (throwaway postgres:16, 127.0.0.1:55057, container rv-pg-57, removed after) | 0 | pass | pg.log |
 | CI (`go`, `agents`, `egress`, `compose-demo`, `images`, `work-item`) | | checked on the merge head before merge | |
 
 ## Spec trace (internal/api/agentruns_test.go)
@@ -33,3 +33,4 @@
 - Run of `make test` first failed in this environment only because `python` was not on PATH and no venv existed; rerun after `make setup-agents` passed. No log trimming.
 - Egress (#60, bug #73): Jaeger and the Collector already had internet egress on main; this PR only adds the internal `obs` network (factoryd + jaeger), no new egress.
 - Round 2: all commands rerun on cf9f3b1; S42-1..S42-7 pass.
+- Round 3: all commands rerun on 0f4ee10; S42-1..S42-7 pass; decision log regenerates with no diff. pytest ran with the agents venv python (`python` not on PATH).
