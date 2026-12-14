@@ -1,0 +1,198 @@
+{
+  "aggregate": {
+    "commits_after_first_review": {
+      "median": 0,
+      "n": 7,
+      "p90": 5
+    },
+    "cost_usd": {
+      "median": null,
+      "n": 0,
+      "p90": null,
+      "reason": "token cost is not recorded in GitHub data"
+    },
+    "issue_cycle_hours": {
+      "median": 2.14,
+      "n": 8,
+      "p90": 4.67
+    },
+    "proof_coverage": 0.625,
+    "prs": 8,
+    "prs_without_proof": 3,
+    "review_rounds": {
+      "median": 0.0,
+      "n": 8,
+      "p90": 1
+    },
+    "send_back_rate": 0.25,
+    "sent_back": 2,
+    "spec_scenarios": {
+      "median": 12,
+      "n": 3,
+      "p90": 18
+    },
+    "wall_clock_hours": {
+      "median": 2.05,
+      "n": 8,
+      "p90": 4.13
+    }
+  },
+  "definitions": {
+    "commits_after_first_review": "commits committed after the first comment starting '**Review'",
+    "issue_cycle_hours": "earliest linked issue created to latest linked issue closed",
+    "p90": "nearest rank",
+    "review_rounds": "comments starting '**Review: changes requested**'",
+    "wall_clock_hours": "PR created to merged. The issue's In Progress time is not exposed by gh, so PR creation is the start."
+  },
+  "epic": {
+    "done": 1,
+    "number": 49,
+    "sub_issues": 13
+  },
+  "fetched_at": "2026-12-13T22:34:36Z",
+  "prs": [
+    {
+      "commits_after_first_review": null,
+      "cost_usd": null,
+      "flags": [
+        "no-proof"
+      ],
+      "has_proof": false,
+      "issue_cycle_hours": 0.29,
+      "nulls": {
+        "commits_after_first_review": "no review comment on the PR",
+        "cost_usd": "token cost is not recorded in GitHub data",
+        "spec_scenarios": "no spec file in the PR"
+      },
+      "number": 38,
+      "review_rounds": 0,
+      "sent_back": false,
+      "spec_scenarios": null,
+      "title": "ADR-0021: track every work item on the Software Factory project",
+      "wall_clock_hours": 0.27
+    },
+    {
+      "commits_after_first_review": 0,
+      "cost_usd": null,
+      "flags": [
+        "no-proof"
+      ],
+      "has_proof": false,
+      "issue_cycle_hours": 0.31,
+      "nulls": {
+        "cost_usd": "token cost is not recorded in GitHub data",
+        "spec_scenarios": "no spec file in the PR"
+      },
+      "number": 46,
+      "review_rounds": 0,
+      "sent_back": false,
+      "spec_scenarios": null,
+      "title": "ADR-0015: /v1/stats and Prometheus /metrics for Console v1",
+      "wall_clock_hours": 0.15
+    },
+    {
+      "commits_after_first_review": 0,
+      "cost_usd": null,
+      "flags": [
+        "no-proof"
+      ],
+      "has_proof": false,
+      "issue_cycle_hours": 0.13,
+      "nulls": {
+        "cost_usd": "token cost is not recorded in GitHub data",
+        "spec_scenarios": "no spec file in the PR"
+      },
+      "number": 47,
+      "review_rounds": 0,
+      "sent_back": false,
+      "spec_scenarios": null,
+      "title": "ADR-0022: reviewer agent reviews and merges every PR",
+      "wall_clock_hours": 0.08
+    },
+    {
+      "commits_after_first_review": 0,
+      "cost_usd": null,
+      "flags": [],
+      "has_proof": true,
+      "issue_cycle_hours": 0.38,
+      "nulls": {
+        "cost_usd": "token cost is not recorded in GitHub data"
+      },
+      "number": 51,
+      "review_rounds": 0,
+      "sent_back": false,
+      "spec_scenarios": 12,
+      "title": "ADR-0024: spec-driven features, reviewer-run tests, committed proof of work",
+      "wall_clock_hours": 0.19
+    },
+    {
+      "commits_after_first_review": 5,
+      "cost_usd": null,
+      "flags": [],
+      "has_proof": true,
+      "issue_cycle_hours": 4.19,
+      "nulls": {
+        "cost_usd": "token cost is not recorded in GitHub data",
+        "spec_scenarios": "spec in the PR has no '### S<issue>-<n>' scenario headings (pre-template format)"
+      },
+      "number": 52,
+      "review_rounds": 1,
+      "sent_back": true,
+      "spec_scenarios": null,
+      "title": "ADR-0019: record terminal Work Order metrics once per transition",
+      "wall_clock_hours": 4.08
+    },
+    {
+      "commits_after_first_review": 0,
+      "cost_usd": null,
+      "flags": [],
+      "has_proof": true,
+      "issue_cycle_hours": 4.49,
+      "nulls": {
+        "cost_usd": "token cost is not recorded in GitHub data",
+        "spec_scenarios": "spec in the PR has no '### S<issue>-<n>' scenario headings (pre-template format)"
+      },
+      "number": 53,
+      "review_rounds": 0,
+      "sent_back": false,
+      "spec_scenarios": null,
+      "title": "ADR-0015: GET /v1/events SSE for Console v1",
+      "wall_clock_hours": 4.0
+    },
+    {
+      "commits_after_first_review": 4,
+      "cost_usd": null,
+      "flags": [],
+      "has_proof": true,
+      "issue_cycle_hours": 4.67,
+      "nulls": {
+        "cost_usd": "token cost is not recorded in GitHub data"
+      },
+      "number": 55,
+      "review_rounds": 1,
+      "sent_back": true,
+      "spec_scenarios": 9,
+      "title": "ADR-0015: queue position and wait read path for Console v1",
+      "wall_clock_hours": 4.13
+    },
+    {
+      "commits_after_first_review": 0,
+      "cost_usd": null,
+      "flags": [],
+      "has_proof": true,
+      "issue_cycle_hours": 3.89,
+      "nulls": {
+        "cost_usd": "token cost is not recorded in GitHub data"
+      },
+      "number": 56,
+      "review_rounds": 0,
+      "sent_back": false,
+      "spec_scenarios": 18,
+      "title": "P13: draft self-hosting spec (factory builds its own features)",
+      "wall_clock_hours": 3.84
+    }
+  ],
+  "repo": "tmorais/software-factory",
+  "schema": "flow-baseline/v1",
+  "since": 38
+}

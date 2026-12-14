@@ -5,6 +5,7 @@
 #               *.amazonaws.com, GitHub, the metadata address, other host ports) and cannot see temporal/flagd/postgres
 #   factoryd    has no direct route out; through its proxy it reaches GitHub only
 #   ci-runner   has no route out and no proxy to ask
+#   console     has no route out, no proxy, sees only factoryd (GET /v1 only), is published on 127.0.0.1 by host-edge (ADR-0023)
 # With EGRESS_CHECK_OTEL=1 (after `make up-otel`) it also checks the otel profile from outside, because the Jaeger
 # and Collector images have no shell: a throwaway probe shares each container's network namespace (spec S60-*).
 # Needs no secrets. The positive model check needs Ollama on the host (provider=ollama) or network access
@@ -212,6 +213,26 @@ else
     bad "factoryd: cannot reach the Jaeger query API http://jaeger:16686/api/services"
   fi
 fi
+
+say "console"
+# spec: S41-9 (no egress, uid 10001, read-only rootfs, no proxy) and S41-10 (127.0.0.1 only via host-edge) and S41-8 (GET /v1 proxied, POST refused)
+cs() { $COMPOSE exec -T console sh -c "$1" 2>&1; }
+for t in 1.1.1.1:443 93.184.216.34:80 api.github.com:443; do
+  if cs "nc -z -w4 ${t%:*} ${t#*:}" >/dev/null; then bad "console: direct connect to $t works"; else ok "console: direct connect to $t fails"; fi
+done
+if cs "nslookup example.com" >/dev/null; then bad "console: can resolve example.com"; else ok "console: cannot resolve example.com"; fi
+for n in temporal flagd postgres egress-factoryd egress-agent ci-runner agent-upgrader; do
+  if cs "nslookup $n" >/dev/null; then bad "console: can resolve $n"; else ok "console: cannot resolve $n"; fi
+done
+[ -z "$(cs 'echo $HTTP_PROXY$HTTPS_PROXY$http_proxy$https_proxy')" ] && ok "console: no proxy configured" || bad "console: a proxy is configured"
+[ "$(cs 'id -u')" = 10001 ] && ok "console: runs as uid 10001" || bad "console: does not run as uid 10001"
+if cs "touch /srv/x" >/dev/null; then bad "console: root filesystem is writable"; else ok "console: root filesystem is read-only"; fi
+[ "$(cs "wget -q -O /dev/null -S http://127.0.0.1:8080/v1/system 2>&1 | head -1 | awk '{print \$2}'")" = 200 ] && ok "console: GET /v1/system reaches factoryd" || bad "console: GET /v1/system does not reach factoryd"
+st=$(cs "wget -q -O /dev/null -S --post-data=x http://127.0.0.1:8080/v1/workorders 2>&1 | head -1 | awk '{print \$2}'")
+[ "$st" = 405 ] && ok "console: POST /v1 is refused (HTTP $st)" || bad "console: POST /v1 is not refused (HTTP ${st:-none})"
+pub=$($COMPOSE port host-edge 8088 2>/dev/null)
+case "$pub" in 127.0.0.1:*) ok "console: published by host-edge on $pub only" ;; *) bad "console: host-edge publishes '$pub' (want 127.0.0.1:<port>)" ;; esac
+if $COMPOSE ps --format '{{.Ports}}' console 2>/dev/null | grep -q -- "->"; then bad "console: the console service publishes a port itself"; else ok "console: publishes no port itself"; fi
 
 echo
 if [ "$fail" = 0 ]; then say "egress-check: all checks passed"; else say "egress-check: FAILED"; fi

@@ -1,0 +1,314 @@
+{
+  "epic": {
+    "number": 49,
+    "sub_issues": [
+      {
+        "number": 54,
+        "state": "CLOSED"
+      },
+      {
+        "number": 61,
+        "state": "OPEN"
+      },
+      {
+        "number": 62,
+        "state": "OPEN"
+      },
+      {
+        "number": 63,
+        "state": "OPEN"
+      },
+      {
+        "number": 64,
+        "state": "OPEN"
+      },
+      {
+        "number": 65,
+        "state": "OPEN"
+      },
+      {
+        "number": 66,
+        "state": "OPEN"
+      },
+      {
+        "number": 67,
+        "state": "OPEN"
+      },
+      {
+        "number": 68,
+        "state": "OPEN"
+      },
+      {
+        "number": 69,
+        "state": "OPEN"
+      },
+      {
+        "number": 70,
+        "state": "OPEN"
+      },
+      {
+        "number": 71,
+        "state": "OPEN"
+      },
+      {
+        "number": 72,
+        "state": "OPEN"
+      }
+    ]
+  },
+  "fetched_at": "2026-12-13T22:34:36Z",
+  "prs": [
+    {
+      "comments": [],
+      "commit_times": [
+        "2026-12-13T17:33:58Z",
+        "2026-12-13T17:46:34Z"
+      ],
+      "created_at": "2026-12-13T17:34:02Z",
+      "has_proof": false,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T17:50:09Z",
+          "created_at": "2026-12-13T17:32:41Z",
+          "number": 37
+        }
+      ],
+      "merged_at": "2026-12-13T17:50:08Z",
+      "number": 38,
+      "spec_scenarios": null,
+      "title": "ADR-0021: track every work item on the Software Factory project"
+    },
+    {
+      "comments": [
+        {
+          "at": "2026-12-13T18:11:20Z",
+          "kind": "review",
+          "role": "owner"
+        }
+      ],
+      "commit_times": [
+        "2026-12-13T18:02:03Z",
+        "2026-12-13T18:07:39Z"
+      ],
+      "created_at": "2026-12-13T18:02:07Z",
+      "has_proof": false,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T18:11:01Z",
+          "created_at": "2026-12-13T17:52:17Z",
+          "number": 39
+        }
+      ],
+      "merged_at": "2026-12-13T18:11:00Z",
+      "number": 46,
+      "spec_scenarios": null,
+      "title": "ADR-0015: /v1/stats and Prometheus /metrics for Console v1"
+    },
+    {
+      "comments": [
+        {
+          "at": "2026-12-13T18:07:17Z",
+          "kind": "review",
+          "role": "owner"
+        }
+      ],
+      "commit_times": [
+        "2026-12-13T18:02:24Z"
+      ],
+      "created_at": "2026-12-13T18:02:34Z",
+      "has_proof": false,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T18:07:10Z",
+          "created_at": "2026-12-13T17:59:19Z",
+          "number": 45
+        }
+      ],
+      "merged_at": "2026-12-13T18:07:09Z",
+      "number": 47,
+      "spec_scenarios": null,
+      "title": "ADR-0022: reviewer agent reviews and merges every PR"
+    },
+    {
+      "comments": [
+        {
+          "at": "2026-12-13T18:27:04Z",
+          "kind": "other",
+          "role": "owner"
+        },
+        {
+          "at": "2026-12-13T18:27:19Z",
+          "kind": "review",
+          "role": "owner"
+        }
+      ],
+      "commit_times": [
+        "2026-12-13T18:15:32Z",
+        "2026-12-13T18:23:38Z"
+      ],
+      "created_at": "2026-12-13T18:15:52Z",
+      "has_proof": true,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T18:27:08Z",
+          "created_at": "2026-12-13T18:04:23Z",
+          "number": 48
+        }
+      ],
+      "merged_at": "2026-12-13T18:27:07Z",
+      "number": 51,
+      "spec_scenarios": 12,
+      "title": "ADR-0024: spec-driven features, reviewer-run tests, committed proof of work"
+    },
+    {
+      "comments": [
+        {
+          "at": "2026-12-13T18:27:29Z",
+          "kind": "changes_requested",
+          "role": "owner"
+        },
+        {
+          "at": "2026-12-13T22:22:41Z",
+          "kind": "review",
+          "role": "owner"
+        },
+        {
+          "at": "2026-12-13T22:26:28Z",
+          "kind": "other",
+          "role": "owner"
+        }
+      ],
+      "commit_times": [
+        "2026-12-13T18:21:40Z",
+        "2026-12-13T18:27:22Z",
+        "2026-12-13T18:30:44Z",
+        "2026-12-13T22:13:30Z",
+        "2026-12-13T22:17:46Z",
+        "2026-12-13T22:17:53Z",
+        "2026-12-13T22:22:57Z"
+      ],
+      "created_at": "2026-12-13T18:21:54Z",
+      "has_proof": true,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T22:26:32Z",
+          "created_at": "2026-12-13T18:15:05Z",
+          "number": 50
+        }
+      ],
+      "merged_at": "2026-12-13T22:26:31Z",
+      "number": 52,
+      "spec_scenarios": 0,
+      "title": "ADR-0019: record terminal Work Order metrics once per transition"
+    },
+    {
+      "comments": [
+        {
+          "at": "2026-12-13T22:18:19Z",
+          "kind": "other",
+          "role": "owner"
+        },
+        {
+          "at": "2026-12-13T22:22:01Z",
+          "kind": "review",
+          "role": "owner"
+        }
+      ],
+      "commit_times": [
+        "2026-12-13T18:21:39Z",
+        "2026-12-13T18:29:35Z",
+        "2026-12-13T22:14:26Z",
+        "2026-12-13T22:18:34Z"
+      ],
+      "created_at": "2026-12-13T18:21:59Z",
+      "has_proof": true,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T22:21:53Z",
+          "created_at": "2026-12-13T17:52:25Z",
+          "number": 40
+        }
+      ],
+      "merged_at": "2026-12-13T22:21:52Z",
+      "number": 53,
+      "spec_scenarios": 0,
+      "title": "ADR-0015: GET /v1/events SSE for Console v1"
+    },
+    {
+      "comments": [
+        {
+          "at": "2026-12-13T22:22:05Z",
+          "kind": "changes_requested",
+          "role": "owner"
+        },
+        {
+          "at": "2026-12-13T22:33:13Z",
+          "kind": "other",
+          "role": "owner"
+        },
+        {
+          "at": "2026-12-13T22:33:23Z",
+          "kind": "review",
+          "role": "owner"
+        }
+      ],
+      "commit_times": [
+        "2026-12-13T18:24:44Z",
+        "2026-12-13T22:13:09Z",
+        "2026-12-13T22:17:51Z",
+        "2026-12-13T22:23:14Z",
+        "2026-12-13T22:23:14Z",
+        "2026-12-13T22:27:37Z",
+        "2026-12-13T22:29:06Z"
+      ],
+      "created_at": "2026-12-13T18:25:12Z",
+      "has_proof": true,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T22:33:17Z",
+          "created_at": "2026-12-13T17:52:47Z",
+          "number": 43
+        }
+      ],
+      "merged_at": "2026-12-13T22:33:16Z",
+      "number": 55,
+      "spec_scenarios": 9,
+      "title": "ADR-0015: queue position and wait read path for Console v1"
+    },
+    {
+      "comments": [
+        {
+          "at": "2026-12-13T22:16:39Z",
+          "kind": "other",
+          "role": "owner"
+        },
+        {
+          "at": "2026-12-13T22:16:46Z",
+          "kind": "review",
+          "role": "owner"
+        }
+      ],
+      "commit_times": [
+        "2026-12-13T18:25:53Z",
+        "2026-12-13T18:29:06Z",
+        "2026-12-13T22:13:04Z"
+      ],
+      "created_at": "2026-12-13T18:26:05Z",
+      "has_proof": true,
+      "issues": [
+        {
+          "closed_at": "2026-12-13T22:16:44Z",
+          "created_at": "2026-12-13T18:23:23Z",
+          "number": 54
+        }
+      ],
+      "merged_at": "2026-12-13T22:16:43Z",
+      "number": 56,
+      "spec_scenarios": 18,
+      "title": "P13: draft self-hosting spec (factory builds its own features)"
+    }
+  ],
+  "repo": "tmorais/software-factory",
+  "schema": "flow-baseline/v1",
+  "since": 38
+}

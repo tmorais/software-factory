@@ -4,7 +4,8 @@ Same surface as bedrock_agentcore's BedrockAgentCoreApp, so one Go adapter can c
     GET  /ping         -> 200 {"status": "Healthy", "time_of_last_update": <unix s>}
     POST /invocations  -> 200 <handler result as JSON>
                           400 {"error": ..., "details": ...}  malformed JSON, or handler raised BadRequest
-                          500 {"error": ..., "details": ...}  any other handler failure (retryable by the caller)
+                          500 {"error": ..., "details": ..., "cost_usd"?: ...}  any other handler failure (retryable by
+                              the caller); cost_usd is present when the handler knows what the failed run spent (P12)
 Default port 8080, like AgentCore. No hard third-party dependencies: when opentelemetry-api is installed
 the W3C `traceparent` header is extracted and the handler runs in an `agent.invocation` span, so agent
 spans join the caller's trace (ADR-0019). Without a configured SDK the spans are no-ops.
@@ -50,6 +51,15 @@ class BadRequest(ValueError):
     """Raise from a handler for caller errors (-> 400). Everything else is a 500."""
 
 
+class ChargedFailure(RuntimeError):
+    """A handler failure that still spent tokens. The runtime reports `cost_usd` with the 500 so the
+    factory charges the attempt against the Work Order budget (invariant 4)."""
+
+    def __init__(self, message: str, cost_usd: float):
+        super().__init__(message)
+        self.cost_usd = cost_usd
+
+
 def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
     started = int(time.time())
 
@@ -91,7 +101,10 @@ def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080) -> Th
                 return
             except Exception as e:  # report, never crash the server
                 log.exception("invocation failed")
-                self._send(500, {"error": type(e).__name__, "details": str(e)})
+                body = {"error": type(e).__name__, "details": str(e)}
+                if isinstance(e, ChargedFailure):
+                    body["cost_usd"] = round(e.cost_usd, 4)
+                self._send(500, body)
                 return
             self._send(200, result)
 

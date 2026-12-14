@@ -12,8 +12,8 @@ import os
 from pathlib import Path
 
 from factory_agents.dependency_upgrader.agent import build_agent
-from factory_agents.kit.budget import BudgetExceeded, BudgetGuard
-from factory_agents.kit.http_runtime import BadRequest
+from factory_agents.kit.budget import BudgetExceeded, BudgetGuard, partial_cost
+from factory_agents.kit.http_runtime import BadRequest, ChargedFailure
 from factory_agents.kit.models import ModelConfig, build_model
 from factory_agents.kit.workorder import WorkOrder
 from factory_agents.kit.workspace import Workspace
@@ -48,7 +48,15 @@ def handle(payload: dict) -> dict:
     cfg = ModelConfig.from_env()
     guard = BudgetGuard(max_usd=wo.max_usd, price=cfg.price())
     agent = build_agent(wo, ws, model=build_model(cfg))
-    result = agent(payload["task"])
+    try:
+        result = agent(payload["task"])
+    except Exception as e:
+        # The run failed after spending tokens: report what it spent (P12). Unreadable usage means
+        # the spend is unknown, so no cost is reported and the factory charges an estimate.
+        cost = partial_cost(agent, guard)
+        if cost is None:
+            raise
+        raise ChargedFailure(f"{type(e).__name__}: {e}", cost) from e
     try:
         cost = guard.charge_usage(result.metrics.accumulated_usage)
         status = "completed"
