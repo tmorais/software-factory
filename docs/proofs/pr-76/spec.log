@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.8, pytest-9.2.0, pluggy-1.7.0 -- /private/tmp/claude-501/-Users-tmorais-Documents-Development-software-factory/6bfb7373-ea4d-4c76-8656-c41e32796960/scratchpad/wt/agents/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /private/tmp/claude-501/-Users-tmorais-Documents-Development-software-factory/6bfb7373-ea4d-4c76-8656-c41e32796960/scratchpad/wt/agents
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 9 items
+
+tests/test_flow_baseline.py::test_per_pr_metrics PASSED                  [ 11%]
+tests/test_flow_baseline.py::test_output_is_deterministic PASSED         [ 22%]
+tests/test_flow_baseline.py::test_pr_without_proof_is_flagged_not_dropped PASSED [ 33%]
+tests/test_flow_baseline.py::test_unavailable_metrics_are_null_with_reason PASSED [ 44%]
+tests/test_flow_baseline.py::test_no_secrets_or_personal_data PASSED     [ 55%]
+tests/test_flow_baseline.py::test_aggregates_median_p90 PASSED           [ 66%]
+tests/test_flow_baseline.py::test_review_rounds_count_only_changes_requested PASSED [ 77%]
+tests/test_flow_baseline.py::test_fetch_uses_gh_only_and_counts_scenarios PASSED [ 88%]
+tests/test_flow_baseline.py::test_cli_from_snapshot_roundtrip_and_sanitizer PASSED [100%]
+
+============================== 9 passed in 0.02s ===============================
