@@ -1,25 +1,5 @@
-  INFO  model endpoint check skipped (EGRESS_CHECK_SKIP_MODEL)
 agent-upgrader
-  PASS  agent: direct connect to 1.1.1.1:443 fails
-  PASS  agent: direct connect to 93.184.216.34:80 fails
-  PASS  agent: direct connect to host.docker.internal:11434 fails
-  PASS  agent: direct connect to example.com:443 fails
-  PASS  agent: cannot resolve temporal
-  PASS  agent: cannot resolve flagd
-  PASS  agent: cannot resolve postgres
-  PASS  agent: cannot resolve egress-factoryd
-  PASS  agent: cannot resolve ci-runner
-  PASS  agent: proxy denies example.com:443 (HTTP 403)
-  PASS  agent: proxy denies sts.us-east-1.amazonaws.com:443 (HTTP 403)
-  PASS  agent: proxy denies bedrock-runtime.us-east-1.amazonaws.com:443 (HTTP 403)
-  PASS  agent: proxy denies s3.amazonaws.com:443 (HTTP 403)
-  PASS  agent: proxy denies api.github.com:443 (HTTP 403)
-  PASS  agent: proxy denies github.com:443 (HTTP 403)
-  PASS  agent: proxy denies 169.254.169.254:80 (HTTP 403)
-  PASS  agent: proxy denies host.docker.internal:22 (HTTP 403)
-  PASS  agent: proxy denies host.docker.internal:8080 (HTTP 403)
-  PASS  agent: proxy denies api.anthropic.com:443 (HTTP 403)
-  PASS  agent: proxy denies host.docker.internal:5432 (HTTP 403)
+  FAIL  agent: unexpected probe output: Error response from daemon: Container b6b0dfc29227da6158d294545903b05dd1f32ecedfe27eecea6defc12144ac2f is restarting, wait until the container is running
 ci-runner
   PASS  ci-runner: direct connect to 1.1.1.1:443 fails
   PASS  ci-runner: direct connect to 93.184.216.34:80 fails
@@ -64,4 +44,5 @@ console
   PASS  console: published by host-edge on 127.0.0.1:8088 only
   PASS  console: publishes no port itself
 
-egress-check: all checks passed
+egress-check: FAILED
+make: *** [egress-check] Error 1

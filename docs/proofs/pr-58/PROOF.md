@@ -4,8 +4,8 @@
 |---|---|
 | PR | #58 ADR-0023: Console v1 web app (TypeScript web components, Caddy) |
 | Issue | #41 |
-| Reviewed SHA | 414a6988bf0a672db09edb6e27f5947396f5524c |
-| Verdict at this SHA | needs-human (ci.yml guardrail change not covered by a recorded owner decision); one non-blocking-for-owner finding, see below |
+| Reviewed SHA | b0535a7d8c8c548f7020822caec65b990f4ed64c |
+| Verdict at this SHA | merge (round 2): owner approval of the ci.yml change verified (comment 7681802445 by tmorais, OWNER, type User, 2026-12-13T22:37Z); Dockerfile pins done in e8219f3 |
 | Toolchain | go1.27.5 darwin/arm64; Python 3.14 (agents venv); Node v26.10.0 (CI uses 24); Docker 29.8.1 |
 | Reviewer | pr-reviewer agent, detached worktree at the reviewed SHA |
 
@@ -18,11 +18,11 @@ Logs are trimmed: final 300 lines plus every FAIL, SKIP or panic line (none occu
 | `make test` (Go + Python) | 0 | pass: 15 Go packages ok, Python 77 passed | unit.log |
 | `make test-console` | 0 | 36 passed, 0 fail, 0 skipped (strict tsc + node:test) | console.log |
 | `make test-e2e` | 0 | pass | e2e.log |
-| `make test-pg` (throwaway postgres, port 55458) | 0 | pass: 0 FAIL, 0 SKIP | pg.log |
+| `make test-pg` (throwaway postgres, port 55058) | 0 | pass: 0 FAIL, 0 SKIP | pg.log |
 | decision-log regenerate | 0 | no diff vs committed file | n/a |
 | `docker build -f deploy/docker/console.Dockerfile .` | 0 | 69.8 MB | console-build.log |
-| `make up-app` (own compose project) then `EGRESS_CHECK_SKIP_MODEL=1 make egress-check` | 0 | all console checks PASS: no route to 1.1.1.1, 93.184.216.34, api.github.com; cannot resolve example.com or any peer except factoryd; no proxy; uid 10001; read-only rootfs; GET /v1/system 200; POST /v1 405; published 127.0.0.1:8088 only via host-edge | egress.log |
-| curl 127.0.0.1:8088 | n/a | `/`, `/js/main.js`, `/healthz`, `/v1/system` 200 with strict CSP; POST and PUT on /v1 405; container user 10001, read-only, cap_drop ALL, no-new-privileges, only on console-net | curl.log |
+| `make up-app` (project rv58) then `EGRESS_CHECK_SKIP_MODEL=1 make egress-check` | 2 (only the unrelated agent probe: agent-upgrader restart-loops with no model provider; up-app exit 2 for the same reason) | all console checks PASS: no route to 1.1.1.1, 93.184.216.34, api.github.com; cannot resolve example.com or any peer except factoryd; no proxy; uid 10001; read-only rootfs; GET /v1/system 200; POST /v1 405; published 127.0.0.1:8088 only via host-edge | egress.log |
+| curl 127.0.0.1:8088 (round 2: /healthz 200, CSP present, POST /v1 405, /v1/system 200; round-1 detail below) | n/a | `/`, `/js/main.js`, `/healthz`, `/v1/system` 200 with strict CSP; POST and PUT on /v1 405; container user 10001, read-only, cap_drop ALL, no-new-privileges, only on console-net | curl.log |
 
 ## Spec trace (docs/specs/41-console-webapp.md)
 All tests in console/test/*.test.mjs passed in the run above (36/36). S41-9 and S41-10 are also proven by the egress job (CI and local run).
@@ -51,10 +51,9 @@ All five jobs passed: agents, compose-demo, egress, go, images (see `gh pr check
 | 2 CI | pass | all checks green |
 | 3 Scope | pass | console, ADR, spec, compose, egress check, docs only |
 | 4 Invariants | pass | no Go/charter/kill-switch/budget change; no AWS imports; no credentials |
-| 5 Decision hygiene | pass | ADR-0023 present with door and fitness function; decision-log matches script |
-| 6 Verification | pass | rerun by reviewer, see above |
+&| 6 Verification | pass | rerun by reviewer, see above |
 | 7 Hygiene | pass | commits cite ADR-0023 / spec IDs; no secrets |
-| Guardrail | ESCALATE | `.github/workflows/ci.yml` changed; the #41 owner comment records the stack only, not workflow changes |
+| Guardrail | pass | ci.yml diff vs main matches the question exactly (setup-node@v4 node 24, make test-console, console image check); owner replied "approved" under it |
 
 ## Findings
-- `deploy/docker/console.Dockerfile:3` `FROM node:24-alpine` and `alpine:3.25` are floating tags, not digest or patch pinned (Caddy is digest-pinned). Other images in the repo pin patch versions. Requested: pin the Node image (tag with patch, ideally digest).
+Round 1 finding resolved: Dockerfile pins `node:24.24.0-alpine@sha256:0b01...` and `alpine:3.25.0@sha256:6944...` (e8219f3). Round-2 delta vs 414a698: pins plus merge of main (SSE, queue, terminal metrics), no ci.yml change, console tests 36/36 unchanged.

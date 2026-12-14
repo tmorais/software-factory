@@ -12,6 +12,7 @@ ok  	github.com/tmorais/software-factory/internal/lander	(cached)
 ok  	github.com/tmorais/software-factory/internal/playbook	(cached)
 ?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
 ok  	github.com/tmorais/software-factory/internal/policy/cedar	(cached)
+ok  	github.com/tmorais/software-factory/internal/queueview	(cached)
 ok  	github.com/tmorais/software-factory/internal/risk/rules	(cached)
 ok  	github.com/tmorais/software-factory/internal/telemetry	(cached)
 ok  	github.com/tmorais/software-factory/internal/workorder	(cached)
@@ -21,4 +22,4 @@ ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	(cached)
 cd agents && /private/tmp/claude-501/-Users-tmorais-Documents-Development-software-factory/6bfb7373-ea4d-4c76-8656-c41e32796960/scratchpad/wt58/agents/.venv/bin/python -m pytest -q
 ........................................................................ [ 93%]
 .....                                                                    [100%]
-77 passed in 8.03s
+77 passed in 8.20s
