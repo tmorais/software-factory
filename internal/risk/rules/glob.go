@@ -53,3 +53,10 @@ func matchAny(patterns []string, p string, lax bool) (string, bool) {
 	}
 	return "", false
 }
+
+// MatchForbidden reports whether p matches any forbidden_paths pattern, and which one. It uses the
+// lax matcher on purpose: the agent runner's pre-push check and the scorer must agree with the
+// Workspace sandbox (Python fnmatch) and never be narrower than it.
+func MatchForbidden(patterns []string, p string) (string, bool) {
+	return matchAny(patterns, p, true)
+}

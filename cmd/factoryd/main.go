@@ -127,7 +127,7 @@ func main() {
 	}
 	defer closeAudit()
 
-	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot)
+	agent, err := buildAgent(log, audit, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot)
 	if err != nil {
 		fatal(log, "agent runner", err)
 	}
@@ -252,7 +252,7 @@ func buildAudit(ctx context.Context, log *slog.Logger, mode, dsn string) (playbo
 
 // buildAgent picks the AgentRunner. Fakes stay the default so `make run` / `make up-app`
 // work without a GitHub token.
-func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (playbook.AgentRunner, error) {
+func buildAgent(log *slog.Logger, audit playbook.AuditSink, mode, url, ghAPI, wsRoot, gitRoot string) (playbook.AgentRunner, error) {
 	switch mode {
 	case "fake":
 		return &fakes.Agent{CostUSD: 4.5}, nil
@@ -268,7 +268,7 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (pla
 			"agent_url", url, "github_api", ghAPI, "github_auth", auth)
 		return &agenthttp.Runner{
 			AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
-			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log,
+			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log, Audit: audit,
 		}, nil
 	default:
 		return nil, errors.New("-agent must be fake or http, got " + mode)
