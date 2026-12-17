@@ -4,7 +4,7 @@
 |---|---|
 | Issue | #60 |
 | Pillar / ADR | P08 / ADR-0020 (telemetry: ADR-0019) |
-| Status | Approved (owner: land the check as is; S60-2, S60-3, S60-5 known failing on main) |
+| Status | Approved |
 
 ## Problem
 `make egress-check` proves the allow-list for the `app` profile only. The `otel` profile (OTel Collector and Jaeger,
@@ -36,7 +36,7 @@ networks; this spec makes the otel profile prove it.
 - **Test level:** compose-demo (the script's own checks, run live)
 
 ### S60-2: Jaeger has no internet egress
-**Known failing on main:** Jaeger sits on the non-internal `default` network and has real internet egress. The fix
+**Original failure before #57 and #73:** Jaeger sits on the non-internal `default` network and has real internet egress. The fix
 is tracked in #73. The check stays enabled and goes green when that lands.
 
 - **Given** `make up-otel` is running
@@ -46,7 +46,7 @@ is tracked in #73. The check stays enabled and goes green when that lands.
 - **Test level:** compose-demo
 
 ### S60-3: the Collector has no internet egress
-**Known failing on main:** the Collector sits on `default` and has real internet egress. The fix is tracked in
+**Original failure before #57 and #73:** the Collector sits on `default` and has real internet egress. The fix is tracked in
 #73. The check stays enabled and goes green when that lands.
 
 - **Given** `make up-otel` is running
@@ -58,12 +58,11 @@ is tracked in #73. The check stays enabled and goes green when that lands.
 ### S60-4: Jaeger and Collector publish only on 127.0.0.1
 - **Given** `make up-otel` is running
 - **When** the published bindings of each container are inspected
-- **Then** every binding (Jaeger 16686; Collector 4317, 4318, 8889) has host IP 127.0.0.1, and each container
-  publishes at least one port
+- **Then** every binding (Jaeger 16686; Collector 4317, 4318, 8889) has host IP 127.0.0.1, through host-edge-otel (#73), and neither telemetry container publishes directly
 - **Test level:** compose-demo
 
 ### S60-5: factoryd reaches the Jaeger query API over an internal network
-**Known failing on main:** the `obs` network and the `NO_PROXY` entry for Jaeger arrive with PR #57. The check
+**Original failure before #57 and #73:** the `obs` network and the `NO_PROXY` entry for Jaeger arrive with PR #57. The check
 stays enabled and goes green when that merges.
 
 - **Given** `make up-otel` is running

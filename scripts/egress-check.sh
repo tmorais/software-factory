@@ -165,19 +165,29 @@ PY
 
 otel_cid() { $COMPOSE --profile otel ps -q "$1" 2>/dev/null | head -1; }
 
-# One PASS/FAIL per published binding of a container: every one must be on 127.0.0.1.
-otel_ports() { # service container-id
-  local out line n=0
-  out=$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}} {{.HostIp}}{{"\n"}}{{end}}{{end}}' "$2" 2>&1) || true
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    n=$((n + 1))
-    case "$line" in
-      *" 127.0.0.1") ok "$1: published $line only" ;;
-      *) bad "$1: published on a non-loopback address: $line" ;;
-    esac
-  done <<<"$out"
-  [ "$n" -gt 0 ] || bad "$1: publishes no ports (expected loopback bindings)"
+# spec: S60-4. Only the relay may publish the four exact loopback bindings (#73).
+otel_ports() {
+  local svc cid out port
+  for svc in jaeger otel-collector host-edge-otel; do
+    cid=$(otel_cid "$svc")
+    if [ -z "$cid" ]; then bad "$svc: missing container"; continue; fi
+    if ! out=$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}} {{.HostIp}}:{{.HostPort}}{{"\n"}}{{end}}{{end}}' "$cid"); then
+      bad "$svc: cannot inspect bindings"
+      continue
+    fi
+    if [ "$svc" != host-edge-otel ]; then
+      [ -z "$out" ] || bad "$svc: unexpected direct publication"
+      continue
+    fi
+    for port in 4317 4318 8889 16686; do
+      if grep -Fxq "$port/tcp 127.0.0.1:$port" <<<"$out"; then
+        ok "host-edge-otel: loopback port $port"
+      else
+        bad "host-edge-otel: missing loopback port $port"
+      fi
+    done
+    [ "$(wc -l <<<"$out")" -eq 4 ] || bad "host-edge-otel: unexpected bindings"
+  done
 }
 
 if [ "${EGRESS_CHECK_OTEL:-}" != 1 ]; then
@@ -205,8 +215,8 @@ else
       esac
     done <<<"$out"
     [ "$results" = 7 ] || bad "$svc: expected four connection and three DNS results, got $results"
-    otel_ports "$svc" "$cid"   # spec: S60-4 (loopback-only published ports)
   done
+  otel_ports
 
   say
   say "factoryd -> jaeger"

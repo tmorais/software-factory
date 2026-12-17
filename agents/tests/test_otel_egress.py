@@ -15,7 +15,12 @@ ok() { echo "$*"; }
 COMPOSE=mock_compose
 mock_compose() { echo "$5"; }
 docker() {
-  if [ "$1" = inspect ]; then echo "16686/tcp 127.0.0.1"; return; fi
+  if [ "$1" = inspect ]; then
+    if [ "${!#}" = host-edge-otel ]; then
+      for p in 4317 4318 8889 16686; do echo "$p/tcp 127.0.0.1:$p"; done
+    fi
+    return 0
+  fi
   for ((i=0; i<count; i++)); do echo "PASS ${!#}: check $i"; done
   return "$status"
 }
