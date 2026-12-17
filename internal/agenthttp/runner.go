@@ -35,6 +35,7 @@ import (
 
 // Runner implements playbook.AgentRunner against an HTTP agent and GitHub.
 type Runner struct {
+	Hybrid        *Hybrid
 	AgentURL      string            // e.g. http://agent-upgrader:8080
 	Tokens        forge.TokenSource // GitHub credential: contents + pull requests write on the target repo (PAT or App installation)
 	GitHubAPI     string            // default https://api.github.com
@@ -54,6 +55,7 @@ var _ playbook.AgentRunner = (*Runner)(nil)
 var safeID = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 type agentResponse struct {
+	Role        string  `json:"role"`
 	WorkOrderID string  `json:"work_order_id"`
 	Status      string  `json:"status"`
 	CostUSD     float64 `json:"cost_usd"`
@@ -62,7 +64,8 @@ type agentResponse struct {
 	Error       string  `json:"error"`
 	Details     string  `json:"details"`
 
-	costKnown bool // the response carried cost_usd (set by invoke)
+	reviewedTree string
+	costKnown    bool // the response carried cost_usd (set by invoke)
 }
 
 // charged attaches what this attempt spent to err (spec 66, invariant 4). ar is the zero value
@@ -96,7 +99,7 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
-	ar, err := r.invoke(ctx, wo, task, tree)
+	ar, err := r.execute(ctx, g, wo, task, tree, req.SpentUSD)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
@@ -132,7 +135,7 @@ func (r *Runner) AutoFix(ctx context.Context, req playbook.AutoFixRequest) (play
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
-	ar, err := r.invoke(ctx, wo, fixTask, tree)
+	ar, err := r.execute(ctx, g, wo, fixTask, tree, req.SpentUSD)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
@@ -189,12 +192,15 @@ func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, bran
 }
 
 func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree string) (agentResponse, error) {
+	return r.call(ctx, r.AgentURL, map[string]any{"work_order": wo, "task": task, "workspace": tree}, wo.ID, "")
+}
+func (r *Runner) call(ctx context.Context, url string, payload map[string]any, id, role string) (agentResponse, error) {
 	notSent := agentResponse{costKnown: true} // failed before the agent was called: spent nothing
-	body, err := json.Marshal(map[string]any{"work_order": wo, "task": task, "workspace": tree})
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return notSent, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(r.AgentURL, "/")+"/invocations", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(url, "/")+"/invocations", bytes.NewReader(body))
 	if err != nil {
 		return notSent, err
 	}
@@ -208,11 +214,14 @@ func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree 
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	var ar agentResponse
-	_ = json.Unmarshal(raw, &ar)
+	decodeErr := json.Unmarshal(raw, &ar)
 	var probe struct {
 		Cost *float64 `json:"cost_usd"`
 	}
 	ar.costKnown = json.Unmarshal(raw, &probe) == nil && probe.Cost != nil
+	if role != "" && (ar.CostUSD < 0 || decodeErr != nil) {
+		return agentResponse{}, forge.NonRetryable("InvalidHybridResponse", fmt.Errorf("invalid %s response", role))
+	}
 	switch {
 	case resp.StatusCode >= 500:
 		return ar, fmt.Errorf("agent %d: %s %s", resp.StatusCode, ar.Error, ar.Details) // retryable
@@ -220,10 +229,13 @@ func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree 
 		ar.costKnown = true // rejected before it ran
 		return ar, forge.NonRetryable("AgentRejected", fmt.Errorf("agent %d: %s %s", resp.StatusCode, ar.Error, ar.Details))
 	}
+	if role != "" && (resp.StatusCode != 200 || ar.Role != role || ar.WorkOrderID != id || !ar.costKnown || strings.TrimSpace(ar.Summary) == "") {
+		return ar, forge.NonRetryable("InvalidHybridResponse", fmt.Errorf("invalid %s response", role))
+	}
 	if ar.Status != "completed" {
 		return ar, forge.NonRetryable("AgentNotCompleted", fmt.Errorf("agent status %q: nothing pushed", ar.Status))
 	}
-	r.log().InfoContext(ctx, "agent completed", "work_order", wo.ID, "model", ar.Model, "cost_usd", ar.CostUSD)
+	r.log().InfoContext(ctx, "agent completed", "work_order", id, "role", role, "model", ar.Model, "cost_usd", ar.CostUSD)
 	ar.costKnown = true // a completed run's cost is what it says; later failures charge it
 	return ar, nil
 }
@@ -231,8 +243,10 @@ func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree 
 // commitAndPush stages everything, refuses an empty change, commits and force-pushes the
 // fixed branch (each attempt rebuilds the branch, so force is what makes retries idempotent).
 func (r *Runner) commitAndPush(ctx context.Context, g forge.Git, branch, msg string, ar agentResponse) (string, error) {
-	if _, err := g.Run(ctx, "add", "--all"); err != nil {
-		return "", err
+	if r.Hybrid == nil {
+		if _, err := g.Run(ctx, "add", "--all"); err != nil {
+			return "", err
+		}
 	}
 	st, err := g.Run(ctx, "status", "--porcelain")
 	if err != nil {
@@ -248,7 +262,16 @@ func (r *Runner) commitAndPush(ctx context.Context, g forge.Git, branch, msg str
 	if err != nil {
 		return "", err
 	}
-	if _, err := g.Run(ctx, "push", "--quiet", "--force", g.Remote, "HEAD:refs/heads/"+branch); err != nil {
+	if r.Hybrid != nil {
+		actual, err := g.Run(ctx, "rev-parse", sha+"^{tree}")
+		if err != nil {
+			return "", err
+		}
+		if actual != ar.reviewedTree {
+			return "", forge.NonRetryable("ReviewMismatch", errors.New("commit differs from reviewed tree"))
+		}
+	}
+	if _, err := g.Run(ctx, "push", "--quiet", "--force", g.Remote, sha+":refs/heads/"+branch); err != nil {
 		return "", err
 	}
 	return sha, nil
