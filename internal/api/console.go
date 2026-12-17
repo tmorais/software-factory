@@ -140,6 +140,7 @@ type detailView struct {
 	Run         *playbook.State
 	Timeline    Timeline
 	TemporalURL string
+	JaegerURL   string
 	PRURL       string
 	SpentPct    int
 }
@@ -173,6 +174,7 @@ func (s *Server) consoleWorkOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		v.TemporalURL = fmt.Sprintf("%s/namespaces/%s/workflows/%s", s.TemporalUIURL, url.PathEscape(ns), url.PathEscape(id))
 	}
+	v.JaegerURL = s.jaegerSearchURL(id)
 	render(w, http.StatusOK, "workorder", page{Title: id, Nav: "list", Body: v})
 }
 
