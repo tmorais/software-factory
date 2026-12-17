@@ -135,6 +135,18 @@ func (c *CI) checkout(ctx context.Context, wo workorder.WorkOrder, sha string) (
 	return tree, nil
 }
 
+// VerifyTree checks a private snapshot before it has a published commit.
+func (c *CI) VerifyTree(ctx context.Context, wo workorder.WorkOrder, treeID, dir string) error {
+	rr, err := c.run(ctx, wo, treeID, dir)
+	if err != nil {
+		return err
+	}
+	if !rr.Passed || rr.TimedOut || rr.ExitCode == nil || *rr.ExitCode != 0 {
+		return forge.NonRetryable("VerificationFailed", fmt.Errorf("verification failed for tree %s", treeID))
+	}
+	return nil
+}
+
 func (c *CI) run(ctx context.Context, wo workorder.WorkOrder, sha, tree string) (runnerResult, error) {
 	body, _ := json.Marshal(map[string]any{
 		"work_order_id": wo.ID, "head_sha": sha,
@@ -152,7 +164,9 @@ func (c *CI) run(ctx context.Context, wo workorder.WorkOrder, sha, tree string) 
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	var rr runnerResult
-	_ = json.Unmarshal(raw, &rr)
+	if err := json.Unmarshal(raw, &rr); err != nil {
+		return rr, fmt.Errorf("decode ci response: %w", err)
+	}
 	switch {
 	case resp.StatusCode >= 500:
 		return rr, fmt.Errorf("ci-runner %d: %s %s", resp.StatusCode, rr.Error, rr.Details)

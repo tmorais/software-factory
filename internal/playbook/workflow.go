@@ -129,6 +129,14 @@ const (
 // returned status is the terminal outcome to finish with.
 func (r *run) agentStep(step, label string, act, req any) (AgentResult, workorder.Status, string) {
 	for n := 1; ; n++ {
+		switch v := req.(type) {
+		case AgentRequest:
+			v.SpentUSD = r.st.SpentUSD
+			req = v
+		case AutoFixRequest:
+			v.SpentUSD = r.st.SpentUSD
+			req = v
+		}
 		var out AgentResult
 		err := workflow.ExecuteActivity(r.once(), act, req).Get(r.ctx, &out)
 		if err == nil {
@@ -137,7 +145,7 @@ func (r *run) agentStep(step, label string, act, req any) (AgentResult, workorde
 		c, nonRetryable := attemptCostOf(err)
 		attrs := map[string]string{"attempt_id": fmt.Sprintf("%s#%d", step, n), "error": truncateAttr(err.Error())}
 		if !c.Known {
-			c.CostUSD = unknownAttemptFraction * r.wo.Policy.Budget.MaxUSD
+			c.CostUSD += unknownAttemptFraction * r.wo.Policy.Budget.MaxUSD
 			attrs["cost_reason"] = fmt.Sprintf("agent did not report its spend: charged %.0f%% of max_usd", unknownAttemptFraction*100)
 		}
 		attrs["cost_usd"] = fmt.Sprintf("%.2f", c.CostUSD)

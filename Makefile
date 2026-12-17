@@ -95,7 +95,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app --profile otel down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order

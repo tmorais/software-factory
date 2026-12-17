@@ -37,6 +37,7 @@ type Input struct {
 
 // AgentRequest asks an agent (Strands on AgentCore Runtime) to make the change.
 type AgentRequest struct {
+	SpentUSD  float64             `json:"spent_usd,omitempty"`
 	WorkOrder workorder.WorkOrder `json:"work_order"`
 	Shadow    bool                `json:"shadow"` // A0: push to a shadow branch, never open a PR
 }
@@ -60,6 +61,7 @@ type ChecksResult struct {
 
 // AutoFixRequest asks the fixer agent to heal failing checks.
 type AutoFixRequest struct {
+	SpentUSD  float64             `json:"spent_usd,omitempty"`
 	WorkOrder workorder.WorkOrder `json:"work_order"`
 	Agent     AgentResult         `json:"agent"`
 	Checks    ChecksResult        `json:"checks"`
