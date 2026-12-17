@@ -182,14 +182,10 @@ services:
     # (HTTP). Not on the ci network: ci-runner has no telemetry wiring and no route to it.
     profiles: ["otel"]
     image: otel/opentelemetry-collector-contrib:0.167.0
-    networks: [default, agent-net]   # agent-net: factoryd and the agent send OTLP here; default: host ports + Jaeger
+    networks: [agent-net, obs]   # internal OTLP ingestion and Jaeger export
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
-    ports:
-      - "127.0.0.1:4317:4317"   # OTLP gRPC (for `make run` on the host)
-      - "127.0.0.1:4318:4318"   # OTLP HTTP
-      - "127.0.0.1:8889:8889"   # metrics, Prometheus format
     depends_on: [jaeger]
     restart: on-failure
     read_only: true
@@ -198,10 +194,8 @@ services:
 
   jaeger:
     profiles: ["otel"]
-    networks: [default, obs]   # obs: factoryd reads traces here (internal, no route out); default: collector + host UI port
+    networks: [obs]
     image: jaegertracing/jaeger:2.23.0          # all-in-one: OTLP receiver on :4317/:4318, in-memory storage
-    ports:
-      - "127.0.0.1:16686:16686"   # Jaeger UI and query API
     restart: on-failure
     read_only: true   # verified: in-memory all-in-one needs no writable path (ADR-0020)
     cap_drop: ["ALL"]
@@ -249,6 +243,25 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  host-edge-otel:
+    # Fixed incoming TCP relays only. Telemetry services stay off the default network.
+    profiles: ["otel"]
+    image: software-factory/egress:local
+    command: ["relay", "4317=otel-collector:4317", "4318=otel-collector:4318", "8889=otel-collector:8889", "16686=jaeger:16686"]
+    environment:
+      EGRESS_HEALTH_PORT: "16686"
+    ports:
+      - "127.0.0.1:4317:4317"   # OTLP gRPC (for `make run` on the host)
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+      - "127.0.0.1:8889:8889"   # metrics, Prometheus format
+      - "127.0.0.1:16686:16686"   # Jaeger UI and query API
+    networks: [default, obs]
+    depends_on: [otel-collector, jaeger]
+    restart: on-failure
+    read_only: true
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
 
@@ -334,7 +347,7 @@ networks:
   ci:
     internal: true                              # no route out: verify commands cannot download or exfiltrate
   obs:
-    internal: true # factoryd + jaeger only: factoryd queries traces for the console (spec 42); agent and ci-runner are not on it
+    internal: true # factoryd, Jaeger, Collector and loopback telemetry relay (specs 42 and 73)
   store:
     internal: true   # postgres + factoryd only; postgres also joins default to publish 127.0.0.1:5432
   console-net:
