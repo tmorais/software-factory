@@ -28,7 +28,7 @@ func run() error {
 		specPath  = flag.String("spec", "", "spec path, docs/specs/<issue>-<slug>.md")
 		id        = flag.String("id", "", "Work Order id, wo-YYYY-NNNNNN")
 		issueFile = flag.String("issue-file", "", "issue JSON (gh issue view --json number,title,labels,state); default: run gh")
-		cfgFile   = flag.String("config", "", "optional JSON overrides: budget_usd, forbidden_always, forbidden_first_cutover, autonomy, repo, base_branch, verify")
+		cfgFile   = flag.String("config", "", "optional JSON overrides: budget_usd, forbidden_always, forbidden_first_cutover, autonomy, repo, base_branch")
 		out       = flag.String("out", "", "write the Work Order here instead of stdout")
 		root      = flag.String("root", ".", "repo root (spec and pointer record live under it)")
 		created   = flag.String("created-at", "", "optional RFC3339 created_at")
@@ -99,7 +99,6 @@ type fileConfig struct {
 	Autonomy        workorder.AutonomyLevel `json:"autonomy"`
 	Repo            string                  `json:"repo"`
 	BaseBranch      string                  `json:"base_branch"`
-	Verify          string                  `json:"verify"`
 }
 
 func applyConfig(cfg *wocompile.Config, path string) error {
@@ -130,9 +129,6 @@ func applyConfig(cfg *wocompile.Config, path string) error {
 	}
 	if fc.BaseBranch != "" {
 		cfg.BaseBranch = fc.BaseBranch
-	}
-	if fc.Verify != "" {
-		cfg.Verify = fc.Verify
 	}
 	return nil
 }

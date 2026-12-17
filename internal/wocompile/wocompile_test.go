@@ -128,6 +128,7 @@ func TestIntentRefAndPointer(t *testing.T) { // spec: S70-6
 	require.Contains(t, res.PointerBody, specPath)
 	require.Contains(t, res.PointerBody, "#70")
 	require.NoError(t, ValidatePointer(res.PointerBody, specPath, 70))
+	require.Error(t, ValidatePointer("see #700 "+specPath, specPath, 70))
 	require.Error(t, ValidatePointer("# nothing", specPath, 70))
 	require.Error(t, ValidatePointer("see "+specPath, specPath, 70))
 }

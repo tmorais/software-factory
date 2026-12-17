@@ -32,7 +32,6 @@ type Config struct {
 	Repo            string
 	BaseBranch      string
 	Principal       string
-	Verify          string
 	BudgetTier      string
 	BudgetUSD       map[workorder.WorkClass]float64
 	ForbiddenAlways []string
@@ -49,7 +48,6 @@ func DefaultConfig() Config {
 		Repo:       "tmorais/software-factory",
 		BaseBranch: "main",
 		Principal:  "agent://factory/self-hosting@software-factory",
-		Verify:     "make verify",
 		BudgetTier: "self",
 		BudgetUSD: map[workorder.WorkClass]float64{
 			workorder.ClassFeature:           15,
@@ -167,7 +165,7 @@ func Compile(in Input) (Result, error) {
 		Plan: workorder.Plan{
 			Units:               units,
 			Contracts:           []string{"spec:" + in.SpecPath, fmt.Sprintf("issue:%s#%d", cfg.Repo, in.Issue.Number)},
-			VerificationCommand: cfg.Verify,
+			VerificationCommand: "make verify",
 		},
 		Policy: workorder.Policy{
 			RiskCeiling:    risk,
@@ -207,7 +205,7 @@ func ValidatePointer(body, specPath string, issue int) error {
 	if !strings.Contains(body, specPath) {
 		return fmt.Errorf("pointer record does not link the spec %s", specPath)
 	}
-	if !strings.Contains(body, fmt.Sprintf("#%d", issue)) {
+	if !regexp.MustCompile(fmt.Sprintf("#%d\\b", issue)).MatchString(body) {
 		return fmt.Errorf("pointer record does not mention issue #%d", issue)
 	}
 	return nil
