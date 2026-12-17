@@ -59,6 +59,13 @@ def check(ok, text):
 for host, port in (("1.1.1.1", 443), ("93.184.216.34", 80), ("host.docker.internal", 11434), ("example.com", 443)):
     check(not direct(host, port), f"{role}: direct connect to {host}:{port} fails")
 
+if role == "frontier":
+    for n in ("agent-upgrader", "egress-agent"):
+        check(not resolves(n), f"frontier: cannot resolve {n}")
+else:
+    for n in ("frontier", "egress-frontier"):
+        check(not resolves(n), f"{role}: cannot resolve {n}")
+
 if role == "ci-runner":
     check(not proxy and not os.environ.get("HTTP_PROXY"), "ci-runner: no proxy configured")
     for n in ("egress-agent", "egress-factoryd", "temporal", "flagd", "postgres", "agent-upgrader"):
@@ -74,6 +81,8 @@ else:
         denied = [d for d in denied if d != "api.anthropic.com:443"]
     else:
         denied.append("api.anthropic.com:443")
+    if role == "frontier":
+        denied.append("host.docker.internal:11434")
     if provider == "ollama":
         denied.append("host.docker.internal:5432")
     for d in denied:
@@ -109,6 +118,9 @@ run_probe() { # service role
 
 say "agent-upgrader"
 run_probe agent-upgrader agent
+
+say "frontier"
+run_probe frontier frontier
 
 say "ci-runner"
 run_probe ci-runner ci-runner

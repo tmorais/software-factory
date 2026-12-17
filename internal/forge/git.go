@@ -38,6 +38,33 @@ var gitSafety = []string{
 
 // Run executes git with the safety flags. Errors never include args or env.
 func (g Git) Run(ctx context.Context, args ...string) (string, error) {
+	out, err := g.runRaw(ctx, args...)
+	return strings.TrimSpace(out), err
+}
+
+// StagedPatch preserves whitespace on the last changed line and omits
+// unchanged source, including Git's optional function names in hunk headers.
+func (g Git) StagedPatch(ctx context.Context) (string, error) {
+	patch, err := g.runRaw(ctx, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--unified=0", "--binary", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return stripHeadings(patch), nil
+}
+
+func stripHeadings(patch string) string {
+	lines := strings.Split(patch, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "@@ -") {
+			if before, _, ok := strings.Cut(line, " @@"); ok {
+				lines[i] = before + " @@"
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (g Git) runRaw(ctx context.Context, args ...string) (string, error) {
 	full := append([]string{}, gitSafety...)
 	full = append(full, "--git-dir="+g.GitDir)
 	if g.WorkTree != "" {
@@ -55,7 +82,7 @@ func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, Redact(strings.TrimSpace(stderr.String()), tok))
 	}
-	return strings.TrimSpace(stdout.String()), nil
+	return stdout.String(), nil
 }
 
 // Init (re)creates an empty repository at GitDir with a separate work tree.

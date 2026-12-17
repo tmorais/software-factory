@@ -22,13 +22,28 @@ func sha(parts ...any) string {
 // Agent fakes the Strands agent. CostUSD is charged per call.
 type Agent struct {
 	CostUSD float64
-	mu      sync.Mutex
-	prs     int
+	// Fail scripts failures: call n (Run and AutoFix share the count) returns Fail[n] when it is
+	// non-nil; calls past the end succeed. Build errors with playbook.WithAttemptCost.
+	Fail  []error
+	mu    sync.Mutex
+	prs   int
+	calls int
+}
+
+func (a *Agent) next() error {
+	a.calls++
+	if a.calls <= len(a.Fail) {
+		return a.Fail[a.calls-1]
+	}
+	return nil
 }
 
 func (a *Agent) Run(_ context.Context, req playbook.AgentRequest) (playbook.AgentResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.next(); err != nil {
+		return playbook.AgentResult{}, err
+	}
 	res := playbook.AgentResult{
 		Branch:  "factory/" + req.WorkOrder.ID,
 		HeadSHA: sha(req.WorkOrder.ID, 0),
@@ -45,6 +60,11 @@ func (a *Agent) Run(_ context.Context, req playbook.AgentRequest) (playbook.Agen
 }
 
 func (a *Agent) AutoFix(_ context.Context, req playbook.AutoFixRequest) (playbook.AgentResult, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.next(); err != nil {
+		return playbook.AgentResult{}, err
+	}
 	r := req.Agent
 	r.HeadSHA = sha(req.WorkOrder.ID, req.Attempt)
 	r.CostUSD = a.CostUSD

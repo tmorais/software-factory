@@ -57,7 +57,8 @@ services:
       TEMPORAL_ADDRESS: temporal:7233
       FLAGD_HOST: flagd
       AGENT_URL: http://agent-upgrader:8080
-      FACTORY_AGENT: ${FACTORY_AGENT:-fake}     # http = real agent + GitHub (local-profile step 3)
+      FRONTIER_URL: http://frontier:8080
+      FACTORY_AGENT: ${FACTORY_AGENT:-hybrid}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}           # from deploy/local/.env via interpolation; factoryd only
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}                      # GitHub App (step 4) wins over GITHUB_TOKEN; key file comes from
       GITHUB_APP_INSTALLATION_ID: ${GITHUB_APP_INSTALLATION_ID:-}  # docker-compose.github-app.yml, layered on by the Makefile
@@ -77,10 +78,10 @@ services:
       HTTPS_PROXY: http://egress-factoryd:3128
       http_proxy: http://egress-factoryd:3128
       https_proxy: http://egress-factoryd:3128
-      NO_PROXY: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
-      no_proxy: temporal,flagd,postgres,agent-upgrader,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
+      NO_PROXY: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
+      no_proxy: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
     # Every network factoryd is on is internal: no direct route out. GitHub goes through egress-factoryd (ADR-0020).
-    networks: [control, agent-net, gh-egress, ci, store, obs, console-net]
+    networks: [control, agent-net, frontier-net, gh-egress, ci, store, obs, console-net]
     volumes:
       - workspace:/workspace
       - citree:/ci                              # CI checkouts: factoryd + ci-runner only
@@ -98,6 +99,45 @@ services:
         condition: service_healthy
     restart: on-failure
     read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  # Separate tool-free Strands endpoint. No workspace, GitHub credentials or host port.
+  frontier:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/agent.Dockerfile
+      target: agent
+    image: software-factory/frontier:local
+    environment:
+      FACTORY_FRONTIER_ONLY: "1"
+      FACTORY_MODEL_PROVIDER: anthropic
+      FACTORY_MODEL_ID: ${FACTORY_FRONTIER_MODEL_ID:-}
+      ANTHROPIC_API_KEY: ${FACTORY_FRONTIER_API_KEY:-}
+      HTTPS_PROXY: http://egress-frontier:3128
+      NO_PROXY: localhost,127.0.0.1
+    networks: [frontier-net, frontier-egress]
+    depends_on:
+      egress-frontier:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  egress-frontier:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/egress.Dockerfile
+    image: software-factory/egress:local
+    command: ["proxy"]
+    environment:
+      EGRESS_MODEL_PROVIDER: anthropic
+    networks: [default, frontier-egress]
+    read_only: true
+    tmpfs: [/tmp]
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
 
@@ -281,6 +321,10 @@ services:
 networks:
   control:
     internal: true   # temporal + flagd + factoryd: the agent and ci-runner are not on it
+  frontier-net:
+    internal: true
+  frontier-egress:
+    internal: true
   agent-net:
     internal: true   # factoryd, agent, telemetry collector, host-edge
   agent-egress:

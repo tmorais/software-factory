@@ -8,6 +8,8 @@ VENV    := agents/.venv
 ENV     := deploy/local/.env
 # Agent tests use the project venv when it exists (make setup), else whatever `python` is on PATH.
 PG_DSN  ?= postgres://factory:factory@localhost:5432/factory?sslmode=disable
+# host:port only, for logs: the DSN itself is never echoed (spec 59, S59-4).
+PG_HOSTPORT = $(firstword $(subst /, ,$(lastword $(subst @, ,$(firstword $(subst ?, ,$(PG_DSN)))))))
 PY      := $(if $(wildcard $(VENV)/bin/python),$(abspath $(VENV))/bin/python,python)
 
 help: ## List targets
@@ -62,7 +64,8 @@ test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
 
 test-pg: ## Postgres store contract, audit chain and lander lock tests against PG_DSN (make up first; CI uses a service container)
-	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
+	@echo "test-pg: Postgres at $(PG_HOSTPORT)"
+	@FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 
 lint: ## gofmt + go vet
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
@@ -92,7 +95,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app --profile otel down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order
