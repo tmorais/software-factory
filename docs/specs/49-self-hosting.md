@@ -393,7 +393,7 @@ run on the real local stack against `tmorais/factory-sandbox` (exit row 8).
 
 ## Fitness function (ADR-0025)
 - 100% of factory-landed PRs to this repo have a `gate.human-decided` audit event by an allow-listed principal, a
-  `proof_ref`, and a squash commit whose SHA equals the decided `head_sha`.
+  `proof_ref`, and a squash merge pinned to the decided PR `head_sha`, with the resulting squash commit SHA recorded separately.
 - Zero factory-landed PRs touch the guardrail set.
 - Change failure rate of factory-landed changes is at or below the subagent-flow baseline (exit row 9), measured as
   reverts and red-`main` events per 30 days. Demote to the subagent flow on any breach.
