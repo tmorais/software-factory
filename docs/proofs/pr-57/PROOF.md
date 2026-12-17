@@ -1,36 +1,57 @@
-# Proof of work: PR #57
+# PR #57 · Console agent runs
 
-- PR: #57, closes #42 (sub-issue of #36), spec `docs/specs/42-agent-runs.md`
-- Reviewed SHA: 0f4ee10bf24301928f0e733e60058f49cf011f3f (round 3; PR head after merging main with #55; reviewed delta since cf9f3b1: queue and agent-runs routes, fields, wiring and docs both intact)
-- Merge base: 19c8de5 (main)
-- Date (UTC): 2026-12-14
-- Toolchain: go1.27.5 darwin/arm64, Docker 29.8.1, Python 3.12 venv from `make setup-agents` (agents/.venv)
+Issue #42 · ADR-0015, ADR-0019, ADR-0020 · Thu Dec 17 16:30:27 UTC 2026
 
-## Commands
-| Command | Exit | Result | Log |
-|---|---|---|---|
-| `make lint` | 0 | pass | lint.log |
-| `make test` (Go + pytest) | 0 | pass, 77 pytest tests | unit.log |
-| `go test -race -count=5 ./internal/api` | 0 | pass | race.log |
-| `make test-e2e` | 0 | pass | e2e.log |
-| `make test-pg` (throwaway postgres:16, 127.0.0.1:55057, container rv-pg-57, removed after) | 0 | pass | pg.log |
-| CI (`go`, `agents`, `egress`, `compose-demo`, `images`, `work-item`) | | checked on the merge head before merge | |
+Reviewed `fa8e700da56ea7991afa5d558fb56f2d8d0d550b` on merge base `dcaa37e6c6949a846ab0f54b758cc186efe79da8`.
+go version go1.27.5 darwin/arm64 · Python 3.9.6 · Docker version 29.10.2, build 57d3ebd · Tests: Python 3.14.8
 
-## Spec trace (internal/api/agentruns_test.go)
-| Scenario | Summary | Test | Result |
-|---|---|---|---|
-| S42-1 | span invocations with model, tokens, tools, audit cost | TestAgentRunsReturnsInvocationsFromSpans, TestAgentRunsFallsBackToChatSpansForModelAndTokens (:120, :155) | PASS |
-| S42-2 | prompts, tool args, file contents never returned | TestAgentRunsNeverReturnsContent (:175) | PASS |
-| S42-3 | Jaeger off, 500, closed, bad JSON: degraded with reason, audit still filled | TestAgentRunsDegradesWithAReason (:188) | PASS |
-| S42-4 | unknown Work Order: 404, Jaeger not queried | TestAgentRunsUnknownWorkOrderIs404 (:241) | PASS |
-| S42-5 | limit 1..50, timeout, 8 MiB cap, truncation, tool name cap | TestAgentRunsLookupIsBounded (:248) | PASS |
-| S42-6 | deep links from browser-facing UI URL | TestAgentRunsDeepLinksUseTheBrowserFacingURL (:327) | PASS |
-| S42-7 | obs is internal, jaeger in NO_PROXY, no new port | TestComposeKeepsJaegerQueryOnAnInternalNetwork (:357) | PASS |
+## Verification
 
-## Notes
-- Redaction: only allow-listed tag keys are read (gen_ai.agent.name, model, usage tokens, tool name, error status); names are regex-checked; no tag or log is copied.
-- Network: `obs` is `internal: true`, shared by factoryd and jaeger only; no new published port. Live `make egress-check` not run locally; CI `egress` job covers the app profile.
-- Run of `make test` first failed in this environment only because `python` was not on PATH and no venv existed; rerun after `make setup-agents` passed. No log trimming.
-- Egress (#60, bug #73): Jaeger and the Collector already had internet egress on main; this PR only adds the internal `obs` network (factoryd + jaeger), no new egress.
-- Round 2: all commands rerun on cf9f3b1; S42-1..S42-7 pass.
-- Round 3: all commands rerun on 0f4ee10; S42-1..S42-7 pass; decision log regenerates with no diff. pytest ran with the agents venv python (`python` not on PATH).
+All local checks passed. Go counts include an additional JSON run against the same disposable PostgreSQL. Each committed log keeps its last 300 lines and all FAIL, SKIP or panic lines, with local details sanitized.
+
+| Command | Exit | Passed | Failed | Skipped | Seconds |
+|---|---:|---|---:|---:|---:|
+| `make lint` | 0 | format and vet | 0 | 0 | 1 |
+| `make test` | 0 | 368 Go including subtests, 104 Python | 0 | 0 | 18 |
+| `make test-e2e` | 0 | 1 Temporal package | 0 | 0 | 8 |
+| `make test-pg` | 0 | 68 tests and subtests | 0 | 0 | 1 |
+| `go test -race -count=1 ./internal/api` | 0 | 1 API package | 0 | 0 | 5 |
+
+## Scenario trace
+
+The independent probe against Jaeger 2.23.0 returned HTTP 200 for the tagged synthetic trace and a structured 404 for an unrelated ID.
+
+| Scenario | Given / When / Then | Test | Location | Result |
+|---|---|---|---|---|
+| S42-1 | With spans and audit events, GET returns ordered invocations and cost | `TestAgentRunsReturnsInvocationsFromSpans` | internal/api/agentruns_test.go:139 | PASS |
+| S42-1 | With spans and audit events, GET returns ordered invocations and cost | `TestAgentRunsFallsBackToChatSpansForModelAndTokens` | internal/api/agentruns_test.go:174 | PASS |
+| S42-2 | With planted content, GET omits sensitive text and masks unsafe names | `TestAgentRunsNeverReturnsContent` | internal/api/agentruns_test.go:194 | PASS |
+| S42-3 | When Jaeger fails, GET degrades with audit data intact | `TestAgentRunsDegradesWithAReason` | internal/api/agentruns_test.go:207 | PASS |
+| S42-4 | For unknown IDs, GET returns 404 without querying Jaeger | `TestAgentRunsUnknownWorkOrderIs404` | internal/api/agentruns_test.go:261 | PASS |
+| S42-5 | With large or slow queries, GET enforces bounds and timeout | `TestAgentRunsLookupIsBounded` | internal/api/agentruns_test.go:268 | PASS |
+| S42-6 | With a separate UI base, links use it and exclude invalid IDs | `TestAgentRunsDeepLinksUseTheBrowserFacingURL` | internal/api/agentruns_test.go:348 | PASS |
+| S42-7 | Under Compose, factoryd reaches Jaeger directly over internal obs | `TestComposeKeepsJaegerQueryOnAnInternalNetwork` | internal/api/agentruns_test.go:378 | PASS |
+
+## CI on reviewed head
+
+- [agents](https://github.com/tmorais/software-factory/actions/runs/50101710369/job/154474791762) passed
+- [work-item](https://github.com/tmorais/software-factory/actions/runs/50101710695/job/154474793078) passed
+- [go](https://github.com/tmorais/software-factory/actions/runs/50101710369/job/154474791561) passed
+- [compose-demo](https://github.com/tmorais/software-factory/actions/runs/50101710369/job/154474791871) passed
+- [images](https://github.com/tmorais/software-factory/actions/runs/50101710369/job/154474791385) passed
+- [egress](https://github.com/tmorais/software-factory/actions/runs/50101710369/job/154474791357) passed
+
+## Merge gates
+
+| Gate | Result | Evidence |
+|---|---|---|
+| 1 Link | PASS | main, #42, P10, ADR-0015, local-14, docs/specs/42-agent-runs.md. Prior proof commits are reviewer work. |
+| 2 CI | PASS | Six checks including compose-demo passed on the reviewed head. |
+| 3 Scope | PASS | Agent read API, Jaeger links, internal wiring, tests and documentation. |
+| 4 Invariants | PASS | Bounded read-only request, field allow-list, no workflow or policy change. |
+| 5 Decisions | PASS | Existing Jaeger and stdlib client. Generated decision log unchanged. |
+| 6 Verification | PASS | Local suite, isolated Postgres on 55057, API race detector. |
+| 7 Spec | PASS | S42-1 through S42-7 exercised by eight passing tests. |
+| 8 Hygiene | PASS | ADR-linked work, no generated binaries or credentials. |
+
+The owner approved the third-round escalation and internal Compose wiring directly under the review question.

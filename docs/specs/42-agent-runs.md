@@ -29,8 +29,8 @@ cost, in the `agent.completed` audit event. Nothing reads either today.
   (one entry per `agent.completed`: time, branch, cost) next to `status: "degraded"` and a reason. The view degrades to
   less detail, not to an error.
 - Rejected: reading OTLP from the Collector directly (no query API; would add a store). Rejected: a new trace store
-  (a new technology, ADR-0019 already chose Jaeger). The Jaeger query API (`/api/traces`) is the same one the Jaeger UI uses;
-  it is plain JSON over HTTP, so the stdlib client is enough and no Go dependency is added.
+  (a new technology, ADR-0019 already chose Jaeger). The Jaeger query API (`/api/v3/traces`) streams OTLP JSON envelopes. A structured 404 with “No traces found” is an empty search.
+  It is plain JSON over HTTP, so the stdlib client is enough and no Go dependency is added.
 - Trace lookup: `service=factory-agent` and tag `factory.work_order_id=<id>` (set by the agent via Strands
   `trace_attributes`). The Jaeger API returns the whole trace of each match, so child `chat` and `execute_tool` spans come with
   it; they are attached to their `invoke_agent` span by walking parent references.
@@ -97,7 +97,7 @@ cost, in the `agent.completed` audit event. Nothing reads either today.
 ### S42-5: Bounded trace lookup
 - **Given** a `limit` query value, a Jaeger that is slow, and a Jaeger that returns more traces than asked
 - **When** the endpoint is called
-- **Then** the Jaeger request carries `limit=<n>` (default 20, max 50, 400 outside 1..50) and a lookback; a call slower than the
+- **Then** the Jaeger request carries `query.search_depth=<n>` (default 20, max 50, 400 outside 1..50) and a lookback; a call slower than the
   timeout returns `degraded` with `jaeger timeout` within the bound; the response body read is capped; more invocations than
   `limit` are cut and `truncated` is true; tool-call names per invocation are capped
 - **Test level:** unit
