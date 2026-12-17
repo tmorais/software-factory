@@ -120,7 +120,7 @@ func (h *Hybrid) verify(ctx context.Context, g forge.Git, wo workorder.WorkOrder
 	if err != nil {
 		return "", "", err
 	}
-	diff, err := g.Run(ctx, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--unified=0", "--binary", "HEAD")
+	diff, err := g.StagedPatch(ctx)
 	if err != nil {
 		return "", "", err
 	}

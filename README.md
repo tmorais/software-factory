@@ -80,7 +80,7 @@ Each attempt runs inside the existing Temporal agent activity.
 | Review | Fresh Claude session, no tools | Task, plan, verified tree ID and changed lines → exact `APPROVE` required |
 | Publish | factoryd | Check the commit tree, push the approved SHA, continue the existing playbook |
 
-**Before running**, authorize sending task text and changed lines to Anthropic. In
+**Before running**, authorize sending task text, plans, patch metadata and changed lines to Anthropic. In
 `deploy/local/.env`, configure GitHub authentication, `FACTORY_FRONTIER_API_KEY`
 and `FACTORY_MODEL_PROVIDER=ollama`. Leave the legacy `ANTHROPIC_API_KEY` unset.
 Run Ollama with `OLLAMA_NO_CLOUD=1` and pull the writer model with `make ollama-pull`.
