@@ -38,7 +38,7 @@ COPY --from=gotoolchain /usr/local/go /usr/local/go
 # GOTMPDIR (where `go test` links and runs test binaries) is /gotmp, an exec tmpfs only this target mounts
 # (deploy/local/docker-compose.selfhost.yml).
 ENV PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-mod=readonly \
-    GOMODCACHE=/opt/gomodcache GOCACHE=/tmp/go-build GOTMPDIR=/gotmp
+    GOMODCACHE=/opt/gomodcache GOCACHE=/tmp/go-build GOTMPDIR=/gotmp TMPDIR=/gotmp
 WORKDIR /build
 COPY go.mod go.sum ./
 RUN GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org go mod download \
