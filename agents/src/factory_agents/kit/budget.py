@@ -31,3 +31,18 @@ class BudgetGuard:
     def charge_usage(self, usage: dict) -> float:
         """Charge a Strands accumulated_usage dict (inputTokens / outputTokens)."""
         return self.charge(int(usage.get("inputTokens", 0)), int(usage.get("outputTokens", 0)))
+
+
+def partial_cost(agent: object, guard: BudgetGuard) -> float | None:
+    """What a failed Strands run spent so far, or None when its usage cannot be read.
+
+    Reads `agent.event_loop_metrics.accumulated_usage` and never raises: a failure path must not
+    hide the original error."""
+    try:
+        usage = agent.event_loop_metrics.accumulated_usage  # type: ignore[attr-defined]
+        cost = (int(usage.get("inputTokens", 0)) * guard.price.usd_per_mtok_in
+                + int(usage.get("outputTokens", 0)) * guard.price.usd_per_mtok_out) / 1_000_000
+    except Exception:
+        return None
+    guard.spent_usd += cost
+    return cost

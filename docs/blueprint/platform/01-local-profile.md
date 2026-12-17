@@ -29,15 +29,15 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | Temporal dev server + flagd + Postgres in Compose | Works (`make up`) |
 | Work Order store | In-memory by default; Postgres with `-store=postgres` (on in `make up-app`), survives factoryd restarts |
 | Audit sink | Logging fake by default; append-only, hash-chained Postgres table with `-audit=postgres` (on in `make up-app`), `make audit-verify` |
-| Factory API + playbook worker | Fakes by default; on the host (`make run`) or in a container (`make up-app`). Every port has a real local adapter behind a flag (below) |
+| Factory API + playbook worker | Hybrid agent by default, explicit `FACTORY_AGENT=fake` for demos. Run on the host (`make run`) or in a container (`make up-app`). Every port has a real local adapter behind a flag (below) |
 | Agent container (`deploy/docker/agent.Dockerfile`) | Stdlib HTTP runtime on the AgentCore contract (`/ping`, `/invocations`), host :8090; verified against host Ollama |
 | Kill switch (fail-closed) | Works against local flagd |
 | Model provider config (`anthropic` / `ollama`, fail-closed) | Done, `agents/src/factory_agents/kit/models.py` |
 | `deploy/local/.env` | Interpolated by Compose into explicit per-service env allowlists (no `env_file`): factoryd gets GitHub vars and no model keys; the agent gets model vars and no GitHub credential; ci-runner gets nothing |
-| Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs `-agent=http`) |
+| Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs hybrid or `-agent=http`) |
 | Policy gate | Go green-lane rule by default (`-policy=legacy`); Cedar policies in `policies/` evaluated in process with `-policy=cedar` / `FACTORY_POLICY=cedar` |
-| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs `-agent=http`) |
-| Agent runner | Fake by default; clone → HTTP agent → commit/push → PR with `-agent=http` / `FACTORY_AGENT=http` |
+| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs hybrid or `-agent=http`) |
+| Agent runner | [Hybrid by default](../decisions/ADR-0026-hybrid-routing.md). Single provider with `-agent=http` / `FACTORY_AGENT=http` |
 | CI | Fake by default; exact-SHA checkout + `ci-runner` + GitHub check runs with `-ci=container` / `FACTORY_CI=container` |
 | GitHub identity | GitHub App installation tokens when `GITHUB_APP_*` is set (overlay `docker-compose.github-app.yml`); `GITHUB_TOKEN` fallback |
 | Telemetry | Off by default; traces and metrics to the OTel Collector → Jaeger with `make up-otel` (ADR-0019) |
@@ -73,7 +73,7 @@ In order. Each step should be demoable on its own.
 - Only for host development (`make run`, `make test`): Go 1.26+ and Python 3.12+. The Compose stack needs neither.
 
 ## How step 3 works
-- `factoryd -agent=http` (`FACTORY_AGENT=http`) swaps the fake agent for `internal/agenthttp.Runner`. Fakes stay the default.
+- `factoryd -agent=http` (`FACTORY_AGENT=http`) swaps the fake agent for `internal/agenthttp.Runner`. The default hybrid route adds planning, isolated verification and review before push.
 - Per attempt: fresh work tree at `/workspace/<id>` from `target.base_branch`, agent called with the task built from
   `plan.units` (the v0 contract has no task field), then commit, force-push `factory/<id>` (`shadow/<id>` for A0), and
   find-or-open the PR. Retries reuse the branch and the PR.
