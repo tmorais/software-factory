@@ -1,0 +1,55 @@
+Base commit: 6314b1b1e1774a5b2d0af56a8c593cfe2b3fe9a7
+Fixture SHA256: 4a9d4d7251ddcf7e4069d8e1d96d690dff1594462635f6951f9975dc392b46c0
+
+added 1 package in 214ms
+
+> factory-console@0.1.0 test
+> tsc -p tsconfig.json && node --test 'test/*.test.mjs'
+
+✔ list requests /v1/workorders and maps the page (0.983125ms)
+✔ list passes filters and returns next_cursor (0.087666ms)
+✔ get and timeline use encoded ids (0.146042ms)
+✔ system maps kill switch and components (0.089ms)
+✔ errors carry status and the server message (0.235292ms)
+✔ a network failure and a wrong shape are API errors with status 0 (0.110458ms)
+✔ the client only ever asks for same-origin /v1 paths (0.09375ms)
+✔ fmtTime formats timezone offset correctly (0.854875ms)
+✔ fmtTime handles empty string (0.379333ms)
+✔ fmtTime preserves invalid timestamp (0.06775ms)
+✔ routes parse from hashes (0.6005ms)
+✔ link then parse is the identity, for special characters too (0.14525ms)
+✔ fleet query keeps only known, non-empty keys in a fixed order (0.115083ms)
+✔ submitting the filter form drops the cursor and blanks (0.082958ms)
+✔ every route view has a custom element tag (0.10325ms)
+✔ hostile API values become text nodes, never elements (2.233125ms)
+✔ a hostile repo never becomes a GitHub link, a good one does (0.498834ms)
+✔ the node builder refuses dangerous tags and attributes (0.250416ms)
+✔ no source file uses an HTML sink or dynamic code (0.396625ms)
+✔ no source file names another origin or opens another channel (0.314125ms)
+✔ index.html loads only same-origin assets and has no inline script or style (0.123125ms)
+✔ index.html has lang, title, skip link, landmarks and a viewport (0.351667ms)
+✔ the stylesheet keeps focus visible and respects dark mode (0.111333ms)
+✔ the Caddyfile sends a strict CSP, proxies only GET and HEAD of /v1, and serves static files (0.474625ms)
+✔ the Caddyfile suits a read-only, non-root container (0.10975ms)
+✔ ADR-0023 fitness function: zero runtime dependencies, typescript pinned as the only devDependency (0.340125ms)
+✔ fleet renders one row per Work Order with a deep link (1.579041ms)
+✔ fleet says when run status is unavailable (0.119375ms)
+✔ filters show the current values and the Older link carries them (0.1715ms)
+✔ no Older link on the last page, a Newest link when a cursor is set (0.478542ms)
+✔ an unknown filter value from the URL stays visible in the form (0.06475ms)
+✔ the Work Order page shows the record and the timeline in order (0.283375ms)
+✔ an empty timeline explains why (0.158583ms)
+✔ a record without live run state still renders (0.081542ms)
+✔ system shows kill switch and health (0.139375ms)
+✔ error states say what failed, offer retry, and are never blank (0.147708ms)
+✔ a rejected filter keeps the form on screen (0.06125ms)
+✔ empty states differ for no data and no match (0.059333ms)
+✔ tables have captions and header scopes, controls have labels, status is text (0.126ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 92.613417
