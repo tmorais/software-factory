@@ -26,7 +26,7 @@ type Issue struct {
 }
 
 // Config holds everything an operator may tune. DefaultConfig follows the
-// spec-49 recommendations, pending ADR-0025 (#61).
+// spec-49 defaults (ADR-0025, #61).
 type Config struct {
 	Tenant          workorder.Tenant
 	Repo            string

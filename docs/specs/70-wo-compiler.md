@@ -18,10 +18,10 @@ and makes no model call.
 - **Out:** submitting the Work Order to the API; allocating the next free `wo-<year>-<seq>` id (the caller passes `-id`);
   checking that the issue is on the project with Pillar, ADR and Step set; the red-`main` and kill-flag check (S49-17);
   any Work Order or schema change (invariant 1). Those need the API, `gh project` or a later slice.
-- **Defaults pending ADR-0025 (#61).** Budget per class, the forbidden-path sets and the start autonomy follow the
-  spec-49 recommendations. The owner's answers to #49's open questions are not formally recorded yet, so all of them are
-  configurable (`-config` JSON). The model is not a Work Order field; it stays factoryd configuration
-  (`FACTORY_MODEL_PROVIDER`), so the compiler does not emit it.
+- **Defaults (ADR-0025, #61).** Budget per class, forbidden paths and initial autonomy default to
+  the values in spec 49. The compiler accepts operator configuration via `-config` JSON. Compiling
+  a plan does not authorize its execution or override the repo's A0–A2 waiver.
+  The model stays in factoryd configuration (`FACTORY_MODEL_PROVIDER`).
 
 ## Contract
 ```
