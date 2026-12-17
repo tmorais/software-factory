@@ -35,6 +35,7 @@ import (
 
 // Runner implements playbook.AgentRunner against an HTTP agent and GitHub.
 type Runner struct {
+	Hybrid        *Hybrid
 	AgentURL      string            // e.g. http://agent-upgrader:8080
 	Tokens        forge.TokenSource // GitHub credential: contents + pull requests write on the target repo (PAT or App installation)
 	GitHubAPI     string            // default https://api.github.com
@@ -58,6 +59,7 @@ var _ playbook.AgentRunner = (*Runner)(nil)
 var safeID = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 type agentResponse struct {
+	Role        string  `json:"role"`
 	WorkOrderID string  `json:"work_order_id"`
 	Status      string  `json:"status"`
 	CostUSD     float64 `json:"cost_usd"`
@@ -65,6 +67,22 @@ type agentResponse struct {
 	Summary     string  `json:"summary"`
 	Error       string  `json:"error"`
 	Details     string  `json:"details"`
+
+	reviewedTree string
+	costKnown    bool // the response carried cost_usd (set by invoke)
+}
+
+// charged attaches what this attempt spent to err (spec 66, invariant 4). ar is the zero value
+// when the agent never ran or never answered: a missing answer after the call started is an
+// unknown spend, a failure before the call is a known zero.
+func charged(err error, ar agentResponse, called bool) error {
+	if err == nil {
+		return nil
+	}
+	if !called {
+		return playbook.WithAttemptCost(err, 0, true)
+	}
+	return playbook.WithAttemptCost(err, ar.CostUSD, ar.costKnown)
 }
 
 // Run makes the change on a fresh tree from the base branch.
@@ -72,7 +90,7 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	wo := req.WorkOrder
 	task, err := TaskFor(wo)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
 	branch := "factory/" + wo.ID
 	if req.Shadow {
@@ -83,15 +101,15 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 
 	g, tree, err := r.prepare(ctx, wo, wo.Target.BaseBranch, branch)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
-	ar, err := r.invoke(ctx, wo, task, tree)
+	ar, err := r.execute(ctx, g, wo, task, tree, branch, req.SpentUSD)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, ar, true)
 	}
 	sha, err := r.commitAndPush(ctx, wo, g, branch, fmt.Sprintf("%s: %s (%s)", wo.WorkClass, firstLine(task), wo.ID), ar)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, ar, true)
 	}
 	res := playbook.AgentResult{Branch: branch, HeadSHA: sha, CostUSD: ar.CostUSD, Summary: ar.Summary}
 	if req.Shadow { // A0: push to shadow branch, never open a PR
@@ -99,7 +117,7 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	}
 	res.PRNumber, err = r.gh().EnsurePR(ctx, wo.Target.Repo, branch, wo.Target.BaseBranch,
 		fmt.Sprintf("[factory] %s: %s", wo.WorkClass, firstLine(task)), prBody(wo, ar))
-	return res, err
+	return res, charged(err, ar, true)
 }
 
 // AutoFix continues on the agent's branch with the failing checks as the task.
@@ -107,7 +125,7 @@ func (r *Runner) AutoFix(ctx context.Context, req playbook.AutoFixRequest) (play
 	wo := req.WorkOrder
 	task, err := TaskFor(wo)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
 	fixTask := fmt.Sprintf("The checks failed on your change (auto-fix attempt %d). Failing checks: %s.\n"+
 		"Fix the cause without weakening tests. Original task: %s", req.Attempt, strings.Join(req.Checks.Failures, ", "), task)
@@ -119,15 +137,15 @@ func (r *Runner) AutoFix(ctx context.Context, req playbook.AutoFixRequest) (play
 
 	g, tree, err := r.prepare(ctx, wo, req.Agent.Branch, req.Agent.Branch)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
-	ar, err := r.invoke(ctx, wo, fixTask, tree)
+	ar, err := r.execute(ctx, g, wo, fixTask, tree, req.Agent.Branch, req.SpentUSD)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, ar, true)
 	}
 	sha, err := r.commitAndPush(ctx, wo, g, req.Agent.Branch, fmt.Sprintf("auto-fix %d: %s (%s)", req.Attempt, strings.Join(req.Checks.Failures, ", "), wo.ID), ar)
 	if err != nil {
-		return playbook.AgentResult{}, err
+		return playbook.AgentResult{}, charged(err, ar, true)
 	}
 	res := req.Agent
 	res.HeadSHA, res.CostUSD, res.Summary = sha, ar.CostUSD, ar.Summary
@@ -178,43 +196,74 @@ func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, bran
 }
 
 func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree string) (agentResponse, error) {
-	body, err := json.Marshal(map[string]any{"work_order": wo, "task": task, "workspace": tree})
+	return r.call(ctx, r.AgentURL, map[string]any{"work_order": wo, "task": task, "workspace": tree}, wo.ID, "")
+}
+func (r *Runner) call(ctx context.Context, url string, payload map[string]any, id, role string) (agentResponse, error) {
+	notSent := agentResponse{costKnown: true} // failed before the agent was called: spent nothing
+	body, err := json.Marshal(payload)
 	if err != nil {
-		return agentResponse{}, err
+		return notSent, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(r.AgentURL, "/")+"/invocations", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(url, "/")+"/invocations", bytes.NewReader(body))
 	if err != nil {
-		return agentResponse{}, err
+		return notSent, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	// W3C traceparent: the agent's GenAI spans join this trace (no-op unless telemetry is on).
 	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	resp, err := r.httpClient().Do(req)
 	if err != nil {
-		return agentResponse{}, fmt.Errorf("agent call: %w", err) // retryable
+		return agentResponse{}, fmt.Errorf("agent call: %w", err) // retryable; spend unknown (timeout, crash)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	var ar agentResponse
-	_ = json.Unmarshal(raw, &ar)
+	decodeErr := json.Unmarshal(raw, &ar)
+	var probe struct {
+		Cost *float64 `json:"cost_usd"`
+	}
+	ar.costKnown = json.Unmarshal(raw, &probe) == nil && probe.Cost != nil
+	if role != "" && (ar.CostUSD < 0 || decodeErr != nil) {
+		return agentResponse{}, forge.NonRetryable("InvalidHybridResponse", fmt.Errorf("invalid %s response", role))
+	}
 	switch {
 	case resp.StatusCode >= 500:
 		return ar, fmt.Errorf("agent %d: %s %s", resp.StatusCode, ar.Error, ar.Details) // retryable
 	case resp.StatusCode >= 400:
+		ar.costKnown = true // rejected before it ran
 		return ar, forge.NonRetryable("AgentRejected", fmt.Errorf("agent %d: %s %s", resp.StatusCode, ar.Error, ar.Details))
+	}
+	if role != "" && (resp.StatusCode != 200 || ar.Role != role || ar.WorkOrderID != id || !ar.costKnown || strings.TrimSpace(ar.Summary) == "") {
+		return ar, forge.NonRetryable("InvalidHybridResponse", fmt.Errorf("invalid %s response", role))
 	}
 	if ar.Status != "completed" {
 		return ar, forge.NonRetryable("AgentNotCompleted", fmt.Errorf("agent status %q: nothing pushed", ar.Status))
 	}
-	r.log().InfoContext(ctx, "agent completed", "work_order", wo.ID, "model", ar.Model, "cost_usd", ar.CostUSD)
+	r.log().InfoContext(ctx, "agent completed", "work_order", id, "role", role, "model", ar.Model, "cost_usd", ar.CostUSD)
+	ar.costKnown = true // a completed run's cost is what it says; later failures charge it
 	return ar, nil
+}
+
+func (r *Runner) screen(ctx context.Context, wo workorder.WorkOrder, g forge.Git, branch string) error {
+	// P08, spec 65: forbidden paths and secrets stop here, before anything leaves the machine.
+	chk := prePush{forbidden: wo.Policy.ForbiddenPaths, maxPaths: r.MaxPaths, maxAddedLines: r.MaxAddedLines}
+	ref, err := chk.check(ctx, g)
+	if err != nil {
+		return err
+	}
+	if ref != nil {
+		return r.refuse(ctx, wo, branch, ref)
+	}
+	return nil
 }
 
 // commitAndPush stages everything, refuses an empty change or one the pre-push check denies, commits and force-pushes the
 // fixed branch (each attempt rebuilds the branch, so force is what makes retries idempotent).
 func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g forge.Git, branch, msg string, ar agentResponse) (string, error) {
-	if _, err := g.Run(ctx, "add", "--all"); err != nil {
-		return "", err
+	if r.Hybrid == nil {
+		if _, err := g.Run(ctx, "add", "--all"); err != nil {
+			return "", err
+		}
 	}
 	st, err := g.Run(ctx, "status", "--porcelain")
 	if err != nil {
@@ -223,14 +272,10 @@ func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g fo
 	if st == "" {
 		return "", forge.NonRetryable("NoChanges", errors.New("agent completed but changed no files"))
 	}
-	// P08, spec 65: forbidden paths and secrets stop here, before anything leaves the machine.
-	chk := prePush{forbidden: wo.Policy.ForbiddenPaths, maxPaths: r.MaxPaths, maxAddedLines: r.MaxAddedLines}
-	ref, err := chk.check(ctx, g)
-	if err != nil {
-		return "", err
-	}
-	if ref != nil {
-		return "", r.refuse(ctx, wo, branch, ref)
+	if r.Hybrid == nil {
+		if err := r.screen(ctx, wo, g, branch); err != nil {
+			return "", err
+		}
 	}
 	if _, err := g.Run(ctx, "commit", "--quiet", "--no-verify", "-m", msg, "-m", truncate(ar.Summary, 4000)); err != nil {
 		return "", err
@@ -239,7 +284,16 @@ func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g fo
 	if err != nil {
 		return "", err
 	}
-	if _, err := g.Run(ctx, "push", "--quiet", "--force", g.Remote, "HEAD:refs/heads/"+branch); err != nil {
+	if r.Hybrid != nil {
+		actual, err := g.Run(ctx, "rev-parse", sha+"^{tree}")
+		if err != nil {
+			return "", err
+		}
+		if actual != ar.reviewedTree {
+			return "", forge.NonRetryable("ReviewMismatch", errors.New("commit differs from reviewed tree"))
+		}
+	}
+	if _, err := g.Run(ctx, "push", "--quiet", "--force", g.Remote, sha+":refs/heads/"+branch); err != nil {
 		return "", err
 	}
 	return sha, nil

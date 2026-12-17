@@ -147,6 +147,15 @@ func TestGlobSemanticsMatchTheSandbox(t *testing.T) {
 		{"deploy/flags/**", "deploy/flags/flagd.json", true},
 		{"deploy/flags/**", "deploy/flagsx/a", false},
 		{"?.md", "a.md", true},
+		{"a?b", "a/b", true},
+		{"café/[a-z].txt", "extra/café/z.txt", true},
+		{"pkg/[!a-z].go", "pkg/a.go", false},
+		{"pkg/[!a-z].go", "pkg/B.go", true},
+		{"pkg/[!a-z].go", "deep/pkg/B.go", true},
+		{"pkg/*", "deep/pkg/x/y", false},
+		{"file[", "file[", true},
+		{"[z-a]", "x", false},
+		{"literal/dir/file", "sub/literal/dir/file", true},
 		{"?.md", "ab.md", false},
 	}
 	for _, c := range cases {

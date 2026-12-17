@@ -265,3 +265,110 @@ func TestFailureClassification(t *testing.T) {
 		})
 	}
 }
+
+// attemptCost reads the spend a failed attempt carries.
+func attemptCost(t *testing.T, err error) (playbook.AttemptCost, bool) {
+	t.Helper()
+	var ae *temporal.ApplicationError
+	require.True(t, errors.As(err, &ae), err.Error())
+	var c playbook.AttemptCost
+	if !ae.HasDetails() {
+		return c, false
+	}
+	require.NoError(t, ae.Details(&c))
+	return c, true
+}
+
+func TestFailedAttemptsCarryTheirSpend(t *testing.T) { // spec: S66-3, S66-7
+	writeFile := func(p map[string]any) {
+		_ = os.WriteFile(filepath.Join(p["workspace"].(string), "x"), []byte("x"), 0o644)
+	}
+	cases := []struct {
+		name      string
+		agent     func(w http.ResponseWriter, p map[string]any)
+		breakPush bool
+		wantCost  float64
+		wantKnown bool
+		wantType  string // application error type kept
+	}{
+		{"5xx with cost", func(w http.ResponseWriter, _ map[string]any) {
+			w.WriteHeader(500)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "RuntimeError", "cost_usd": 1.5})
+		}, false, 1.5, true, ""},
+		{"5xx without cost is unknown", func(w http.ResponseWriter, _ map[string]any) {
+			w.WriteHeader(500)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "RuntimeError"})
+		}, false, 0, false, ""},
+		{"4xx spent nothing", func(w http.ResponseWriter, _ map[string]any) {
+			w.WriteHeader(400)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "Invalid payload"})
+		}, false, 0, true, "AgentRejected"},
+		{"budget-exceeded", func(w http.ResponseWriter, p map[string]any) {
+			writeFile(p)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "budget-exceeded: spent $6 of $5", "cost_usd": 6.0})
+		}, false, 6, true, "AgentNotCompleted"},
+		{"no changes", func(w http.ResponseWriter, _ map[string]any) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "cost_usd": 2.25})
+		}, false, 2.25, true, "NoChanges"},
+		{"push failure", func(w http.ResponseWriter, p map[string]any) {
+			writeFile(p)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "cost_usd": 3.0})
+		}, true, 3, true, ""},
+		{"connection dropped is unknown", func(w http.ResponseWriter, _ map[string]any) {
+			hj, ok := w.(http.Hijacker)
+			require.True(t, ok)
+			conn, _, err := hj.Hijack()
+			require.NoError(t, err)
+			_ = conn.Close()
+		}, false, 0, false, ""},
+	}
+	for _, tc := range cases {
+		for _, op := range []string{"run", "autofix"} {
+			t.Run(tc.name+"/"+op, func(t *testing.T) {
+				f := newFixture(t)
+				f.agent = tc.agent
+				if tc.breakPush {
+					breakPush(t, f)
+				}
+				var err error
+				if op == "run" {
+					_, err = f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo()})
+				} else {
+					_, err = f.runner.AutoFix(context.Background(), playbook.AutoFixRequest{
+						WorkOrder: wo(), Agent: playbook.AgentResult{Branch: "main"}, Attempt: 1,
+						Checks: playbook.ChecksResult{Failures: []string{"unit"}},
+					})
+				}
+				require.Error(t, err)
+				c, ok := attemptCost(t, err)
+				require.True(t, ok, "cost details attached")
+				require.Equal(t, tc.wantKnown, c.Known)
+				require.InDelta(t, tc.wantCost, c.CostUSD, 1e-9)
+				var ae *temporal.ApplicationError
+				require.True(t, errors.As(err, &ae))
+				if tc.wantType != "" {
+					require.Equal(t, tc.wantType, ae.Type())
+					require.True(t, ae.NonRetryable())
+				}
+			})
+		}
+	}
+}
+
+// breakPush makes the remote read-only so fetch works and the push fails.
+func breakPush(t *testing.T, f *fixture) {
+	t.Helper()
+	dir := filepath.Join(f.remote, "objects")
+	require.NoError(t, os.Chmod(dir, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+}
+
+func TestPreCallFailureSpentNothing(t *testing.T) { // spec: S66-3
+	f := newFixture(t)
+	w := wo()
+	w.Plan.Units = nil
+	_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: w})
+	c, ok := attemptCost(t, err)
+	require.True(t, ok)
+	require.Equal(t, playbook.AttemptCost{CostUSD: 0, Known: true}, c)
+}

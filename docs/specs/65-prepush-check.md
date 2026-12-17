@@ -13,7 +13,7 @@ branch and any secret are already on GitHub. Invariant 7 and P08 want the denied
 Self-hosting (`docs/specs/49-self-hosting.md`, row 5a) makes this matter more because the target is this repo.
 
 ## Scope
-- **In:** a check in `internal/agenthttp` on the staged diff, called in `commitAndPush` after `git add --all` and
+- **In:** a check in `internal/agenthttp` on the staged diff, called after `git add --all` and
   before `commit`/`push`, for both `Run` and `AutoFix`. It refuses (a) any path matching `policy.forbidden_paths`,
   including both sides of a rename and deleted files, and (b) any added line matching a secret rule. It fails the
   attempt non-retryably (`forge.NonRetryable`) and emits one audit event.
@@ -30,11 +30,11 @@ Self-hosting (`docs/specs/49-self-hosting.md`, row 5a) makes this matter more be
   - `diff too large to scan: <n> files / <m> added lines (caps 2000 / 50000)`
 - Audit event: `Type: "agent.push-refused"`, `WorkOrderID`, `Attrs`: `branch`, `kind` (`forbidden-path`,
   `secret` or `too-large`), `findings` (the same `path`, `path:line rule` strings as the error, never the secret).
+- Hybrid agents screen before isolated CI and frontier review. Also scan the exact outbound patch for credentials, including deleted lines and headers. Refuse with a rule name only if the patch contains a credential outside the added lines.
 - Glob semantics, one function shared with the risk scorer: `rules.MatchForbidden(patterns, path)` runs the scorer's
   lax matcher. Differences, stated:
   - Workspace sandbox (`kit/workspace.py`): `fnmatch.fnmatch(path, pattern) or PurePosixPath(path).match(pattern)`.
-    `*` crosses `/` (fnmatch); `**` is the same as `*`; a pattern with no `/` also matches the file name in any
-    directory (`PurePosixPath.match`). The Go lax matcher reproduces this, with one deliberate difference: `**/`
+    `*` crosses `/` (fnmatch); `**` is the same as `*`; `?` crosses slashes, bracket classes and Unicode are supported. Relative patterns also match trailing path components (`PurePosixPath.match`). The Go lax matcher reproduces this, with one deliberate difference: `**/`
     matches zero or more directories (Python's `fnmatch` needs at least the `/`; so `**/x` also matches `x` in Go).
     Go is never narrower than Python.
   - Cedar gate: it does not match globs. It receives `forbidden_hits` computed by the scorer with this same lax
@@ -107,9 +107,15 @@ Self-hosting (`docs/specs/49-self-hosting.md`, row 5a) makes this matter more be
   and `path:line rule`, no contents); with a nil sink the attempt still fails; a failing sink does not hide the refusal
 - **Test level:** unit and integration
 
+### S65-9: Hybrid attempts screen before frontier review
+- **Given** an initial or Auto-Fix writer staging a forbidden path or a secret (including a secret in a file name or deleted line)
+- **When** the hybrid runner prepares the patch
+- **Then** it returns PrePushRefused, logs one sanitized refusal, and never sends the patch to the frontier or pushes a commit.
+- **Test level:** integration (git and HTTP fixtures)
+
 ## Non-functional
 - Redaction (P08): findings carry path, line number and rule name only. The matched text is never logged, returned or
-  stored.
+  stored. Credential-shaped filenames are refused with the rule name only.
 - Fail closed: any git error while reading the staged diff fails the attempt (retryable, as other git errors are).
 - Cost: one `git diff --cached --numstat -z` and one `git diff --cached -U0`, both on the staged change only.
 

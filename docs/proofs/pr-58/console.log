@@ -1,0 +1,25 @@
+✔ the stylesheet keeps focus visible and respects dark mode (0.132709ms)
+✔ the Caddyfile sends a strict CSP, proxies only GET and HEAD of /v1, and serves static files (0.599375ms)
+✔ the Caddyfile suits a read-only, non-root container (0.086708ms)
+✔ ADR-0023 fitness function: zero runtime dependencies, typescript pinned as the only devDependency (0.314ms)
+✔ fleet renders one row per Work Order with a deep link (1.560875ms)
+✔ fleet says when run status is unavailable (0.110958ms)
+✔ filters show the current values and the Older link carries them (0.153917ms)
+✔ no Older link on the last page, a Newest link when a cursor is set (0.426791ms)
+✔ an unknown filter value from the URL stays visible in the form (0.096583ms)
+✔ the Work Order page shows the record and the timeline in order (0.315083ms)
+✔ an empty timeline explains why (0.167042ms)
+✔ a record without live run state still renders (0.079875ms)
+✔ system shows kill switch and health (0.144583ms)
+✔ error states say what failed, offer retry, and are never blank (0.157334ms)
+✔ a rejected filter keeps the form on screen (0.064334ms)
+✔ empty states differ for no data and no match (0.066292ms)
+✔ tables have captions and header scopes, controls have labels, status is text (0.133541ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 92.4865

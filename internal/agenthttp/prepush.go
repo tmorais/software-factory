@@ -119,6 +119,12 @@ func (c prePush) check(ctx context.Context, g forge.Git) (*refusal, error) {
 	sort.Strings(paths)
 	var hits []string
 	for _, p := range paths {
+		// A secret in the path must never become part of an audit finding.
+		for _, rule := range secretRules {
+			if rule.re.MatchString(p) {
+				return &refusal{kind: "secret", findings: []string{"secret pattern " + rule.name + " in staged path"}}, nil
+			}
+		}
 		if pat, ok := rules.MatchForbidden(c.forbidden, p); ok {
 			hits = append(hits, fmt.Sprintf("forbidden path: %s matches %s", p, pat))
 		}
@@ -131,7 +137,7 @@ func (c prePush) check(ctx context.Context, g forge.Git) (*refusal, error) {
 	if added == 0 {
 		return nil, nil
 	}
-	diff, err := g.Run(ctx, "-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--text")
+	diff, err := g.Run(ctx, "-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv")
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +158,7 @@ func scanDiff(diff string) []string {
 		switch {
 		case strings.HasPrefix(l, "diff --git "):
 			path = ""
-		case strings.HasPrefix(l, "+++ "):
+		case path == "" && strings.HasPrefix(l, "+++ "):
 			path = diffPath(strings.TrimPrefix(l, "+++ "))
 		case strings.HasPrefix(l, "@@"):
 			if m := hunkRe.FindStringSubmatch(l); m != nil {

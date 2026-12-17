@@ -47,3 +47,4 @@ n/a (Proposed).
 
 ## History
 - 2026-12-13: proposed. Extends ADR-0022 with spec, test and proof gates.
+- 2026-12-13: proof commit is gated by one chain, sanitize then `--check` then verify grep; `make test-pg` logs host:port only, never the DSN (#59, spec 59).
