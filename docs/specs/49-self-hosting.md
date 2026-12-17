@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Issue | #49 |
-| Pillar / ADR | P13 (also P15, P02, P09) / ADR-0001, ADR-0003, ADR-0014, ADR-0021, ADR-0022 (ADR-0024 pending, #48), ADR-0025 |
+| Pillar / ADR | P13 (also P15, P02, P09) / ADR-0001, ADR-0003, ADR-0014, ADR-0021, ADR-0022, ADR-0024, ADR-0025 |
 | Status | Approved |
 
 ## Problem

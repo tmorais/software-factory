@@ -50,4 +50,5 @@ The exit criteria are rows 1 to 10 of "Exit criteria for foundation done" in `do
 Any breach of the fitness function, a failed shadow or budget drill, or two consecutive Work Orders on `qwen3.8:27b` that fail a class the baseline lands. The subagent flow is then the default again, and this ADR moves to Retired or is superseded. The status moves to Accepted when the owner records the cutover decision.
 
 ## History
-- 2026-12-13: owner approved in session; owner comment "approved." on #49. Written confirmation that this ADR matches the owner's decisions is requested on the PR that introduces it.
+- 2026-12-13: owner approved in session; owner comment "approved." on #49.
+- 2026-12-17 — The [owner confirmed the model and waiver scope](https://github.com/tmorais/software-factory/pull/77#issuecomment-7806275827) on PR #77.
