@@ -233,11 +233,11 @@ else
   say
   say "factoryd -> jaeger"
   # spec: S60-5: factoryd reaches the Jaeger query API over an internal network, without the proxy.
-  if response=$(fd "wget -Y off -S -T 5 -O /dev/null http://jaeger:16686/api/services") &&
+  if response=$(fd "wget -Y off -S -T 5 -O /dev/null http://jaeger:16686/api/v3/services") &&
      [ "$(awk '/HTTP\// {print $2; exit}' <<<"$response")" = 200 ]; then
-    ok "factoryd: Jaeger query API http://jaeger:16686/api/services answers"
+    ok "factoryd: Jaeger query API http://jaeger:16686/api/v3/services answers"
   else
-    bad "factoryd: cannot reach the Jaeger query API http://jaeger:16686/api/services"
+    bad "factoryd: cannot reach the Jaeger query API http://jaeger:16686/api/v3/services"
   fi
 fi
 

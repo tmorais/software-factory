@@ -66,7 +66,7 @@ is tracked in #73. The check stays enabled and goes green when that lands.
 stays enabled and goes green when that merges.
 
 - **Given** `make up-otel` is running
-- **When** factoryd requests `http://jaeger:16686/api/services` (Console v1 deep links, PR #57)
+- **When** factoryd requests `http://jaeger:16686/api/v3/services` (Console v1 deep links, PR #57)
 - **Then** it answers 200 directly (not through `egress-factoryd`)
 - **Test level:** compose-demo
 
