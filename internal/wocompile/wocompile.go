@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -96,13 +97,17 @@ var (
 		workorder.ClassCVEPatch, workorder.ClassMigration, workorder.ClassFlakyTest, workorder.ClassRefactor,
 	}
 	secretKeyRe  = regexp.MustCompile(`(?i)(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)`)
-	secretTextRe = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b`)
+	secretTextRe = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgithub_pat_[A-Za-z0-9_]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b`)
 )
 
 // Compile validates the inputs and builds the Work Order. Every refusal is an
 // error; nothing is partially emitted.
 func Compile(in Input) (Result, error) {
+	if err := checkSecrets(in.Env, in.SpecText+"\n"+in.Issue.Title); err != nil {
+		return Result{}, err
+	}
 	cfg := in.Config
+	defaults := DefaultConfig()
 	m := specPathRe.FindStringSubmatch(in.SpecPath)
 	if m == nil {
 		return Result{}, fmt.Errorf("spec path must look like docs/specs/<issue>-<slug>.md, got %q", in.SpecPath)
@@ -135,8 +140,11 @@ func Compile(in Input) (Result, error) {
 		return Result{}, fmt.Errorf("autonomy %s is above the charter ceiling %s for %s (workorder.MaxAutonomy)", level, ceiling, class)
 	}
 	usd, ok := cfg.BudgetUSD[class]
-	if !ok || usd <= 0 {
+	if !ok || usd <= 0 || defaults.BudgetUSD[class] == 0 {
 		return Result{}, fmt.Errorf("no budget configured for work class %s", class)
+	}
+	if usd > defaults.BudgetUSD[class] {
+		return Result{}, fmt.Errorf("budget exceeds ADR-0025 limit for %s", class)
 	}
 	risk := workorder.RiskMedium
 	switch class {
@@ -152,7 +160,7 @@ func Compile(in Input) (Result, error) {
 	units = append(units, "Spec: "+in.SpecPath)
 
 	dir := fmt.Sprintf("aidlc/spaces/factory/intents/%d-%s", in.Issue.Number, slug)
-	forbidden := dedupe(append(append([]string{}, cfg.ForbiddenAlways...), cfg.ForbiddenFirst...))
+	forbidden := dedupe(slices.Concat(defaults.ForbiddenAlways, defaults.ForbiddenFirst, cfg.ForbiddenAlways, cfg.ForbiddenFirst))
 
 	wo := workorder.WorkOrder{
 		SchemaVersion: workorder.SchemaVersion,

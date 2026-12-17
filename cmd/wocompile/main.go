@@ -50,7 +50,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("read issue: %w", err)
 	}
-	issue, err := wocompile.IssueFromGHJSON(raw)
+	issue, err := parseIssue(raw, *issueN)
 	if err != nil {
 		return err
 	}
@@ -131,4 +131,15 @@ func applyConfig(cfg *wocompile.Config, path string) error {
 		cfg.BaseBranch = fc.BaseBranch
 	}
 	return nil
+}
+
+func parseIssue(raw []byte, requested int) (wocompile.Issue, error) {
+	issue, err := wocompile.IssueFromGHJSON(raw)
+	if err != nil {
+		return wocompile.Issue{}, err
+	}
+	if issue.Number != requested {
+		return wocompile.Issue{}, fmt.Errorf("requested issue #%d but received #%d", requested, issue.Number)
+	}
+	return issue, nil
 }

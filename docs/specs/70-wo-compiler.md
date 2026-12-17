@@ -77,14 +77,13 @@ missing, validated when present.
 ### S70-4: forbidden paths include the guardrail sets
 - **Given** the default configuration
 - **When** the compiler runs
-- **Then** `policy.forbidden_paths` contains every "always" path and every "first cutover" path, without duplicates
+- **Then** `policy.forbidden_paths` contains every "always" path and every "first cutover" path, without duplicates, even if configured lists are empty. Custom paths are additive
 - **Test level:** unit
 
 ### S70-5: budget follows the work class
 - **Given** issues labelled feature, refactor, bugfix, dependency-upgrade, cve-patch, flaky-test and migration
 - **When** the compiler runs
-- **Then** `max_usd` is 15, 15, 8, 5, 5, 5 and a refusal naming the class for migration; a configured budget overrides
-  the default
+- **Then** `max_usd` is 15, 15, 8, 5, 5, 5 and a refusal naming the class for migration; a configured budget can lower the default but cannot exceed the ADR-0025 class cap or fund migration
 - **Test level:** unit
 
 ### S70-6: intent_ref and pointer record
@@ -121,13 +120,13 @@ missing, validated when present.
 
 ### S70-11: no secrets or environment values in the output
 - **Given** an environment holding a variable named like a secret, and a spec or issue text that contains its value or
-  a token-shaped string
+  a token-shaped string (including fine-grained GitHub tokens), checked before JSON escaping
 - **When** the compiler runs
 - **Then** it refuses; with an ordinary environment the output contains no environment value
 - **Test level:** unit
 
 ### S70-12: bad issue input is refused
-- **Given** an issue with no class label, with two class labels, or a spec file for another issue
+- **Given** an issue with no class label, with two class labels, a spec file for another issue or JSON whose number differs from `-issue`
 - **When** the compiler runs
 - **Then** it returns an error and emits nothing
 - **Test level:** unit

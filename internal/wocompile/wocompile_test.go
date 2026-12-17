@@ -256,3 +256,34 @@ func TestIssueFromGHJSON(t *testing.T) { // spec: S70-12
 	_, err = IssueFromGHJSON([]byte(`nope`))
 	require.Error(t, err)
 }
+
+func TestForbiddenPathsAreAdditive(t *testing.T) { // spec: S70-4
+	in := input("feature")
+	in.Config.ForbiddenAlways = []string{"docs/x"}
+	in.Config.ForbiddenFirst = nil
+	got := mustCompile(t, in).WorkOrder.Policy.ForbiddenPaths
+	require.Subset(t, got, DefaultConfig().ForbiddenAlways)
+	require.Subset(t, got, DefaultConfig().ForbiddenFirst)
+	require.Contains(t, got, "docs/x")
+}
+
+func TestConfiguredBudgetCannotRaiseCap(t *testing.T) { // spec: S70-5
+	for _, class := range []workorder.WorkClass{workorder.ClassFeature, workorder.ClassMigration} {
+		in := input(string(class))
+		in.Config.BudgetUSD[class] = 16
+		_, err := Compile(in)
+		require.ErrorContains(t, err, string(class))
+	}
+}
+
+func TestSecretsBeforeEscaping(t *testing.T) { // spec: S70-11
+	in := input("feature")
+	in.Env = []string{`EXAMPLE_TOKEN=quoted"value`}
+	in.SpecText += `quoted"value`
+	_, err := Compile(in)
+	require.ErrorContains(t, err, "EXAMPLE_TOKEN")
+	in = input("feature")
+	in.Issue.Title = "github_pat_" + strings.Repeat("x", 30)
+	_, err = Compile(in)
+	require.ErrorContains(t, err, "secret-looking")
+}

@@ -16,3 +16,8 @@ func TestConfigRejectsVerificationOverride(t *testing.T) {
 	var cfg wocompile.Config
 	require.ErrorContains(t, applyConfig(&cfg, path), "unknown field \"verify\"")
 }
+
+func TestIssueNumberMismatch(t *testing.T) { // spec: S70-12
+	_, err := parseIssue([]byte(`{"number":70}`), 999)
+	require.ErrorContains(t, err, "requested issue #999 but received #70")
+}
