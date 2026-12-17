@@ -5,6 +5,7 @@ package killswitch
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -56,7 +57,7 @@ func (c *OpenFeatureChecker) WithSelfRepo(repo string) *OpenFeatureChecker {
 // KilledForRepo evaluates SelfHostingFlag only when repo is the self repo. A missing or
 // unreadable flag counts as killed (fail closed, invariant 3).
 func (c *OpenFeatureChecker) KilledForRepo(ctx context.Context, repo string) (bool, string, error) {
-	if repo != c.selfRepo {
+	if !strings.EqualFold(repo, c.selfRepo) {
 		return false, "", nil
 	}
 	v, err := c.client.BooleanValue(ctx, SelfHostingFlag, true, openfeature.EvaluationContext{})
@@ -97,7 +98,7 @@ func (s Static) KilledForRepo(_ context.Context, repo string) (bool, string, err
 	if self == "" {
 		self = DefaultSelfRepo
 	}
-	if repo == self && s.SelfHosting {
+	if strings.EqualFold(repo, self) && s.SelfHosting {
 		return true, "flag " + SelfHostingFlag + " is on", nil
 	}
 	return false, "", nil

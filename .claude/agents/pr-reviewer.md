@@ -57,11 +57,13 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    - `make lint`
    - `make test`: Go and Python unit tests. Run `make setup-agents` first if `agents/.venv` is missing.
    - `make test-e2e`: real in-process Temporal, the whole Work Order flow.
-   - `make test-pg` against a throwaway Postgres. Start one with
-     `docker run -d --rm --name rv-pg-<N> -e POSTGRES_USER=factory -e POSTGRES_PASSWORD=factory -e POSTGRES_DB=factory -p 127.0.0.1:55432:5432 postgres:17-alpine`,
-     wait for `pg_isready`, then run
-     `PG_DSN=postgres://factory:factory@127.0.0.1:55432/factory?sslmode=disable make test-pg`, and
-     `docker stop` it afterwards.
+   - `make test-pg` against a throwaway Postgres, parallel-safe per PR (spec 59). Use port `55000 + (N % 1000)` and
+     container `rv-pg-<N>`. Run `docker ps` first. `bash scripts/reviewer-pg.sh start <N>` starts it, and fails
+     clearly if the port or name is already taken. Then run
+     `PG_DSN=postgres://factory:factory@127.0.0.1:$(bash scripts/reviewer-pg.sh port <N>)/factory?sslmode=disable make test-pg`
+     and finish with `bash scripts/reviewer-pg.sh stop <N>`. Never stop or remove a container you didn't start. If
+     the port is busy, report it as blocked instead of freeing it.
+   - Live Compose runs use `COMPOSE_PROJECT_NAME=rv<N>` so parallel reviews don't collide.
    - CI's `compose-demo` job (the containerized end-to-end run to `landed`) must be green on the reviewed SHA.
 
    A flaky or skipped test counts as red. Record each command's pass or fail in your report and in the merge
@@ -117,11 +119,26 @@ The owner may audit any merged PR from its proof, so make the proof stand on its
    Then verify: `grep -rEn 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|/Users/|/home/|@[a-z0-9-]+\.[a-z]{2,}' docs/proofs/pr-<N>/`
    must print nothing, apart from GitHub URLs and `noreply@anthropic.com`. If anything is left that you can't
    safely redact, don't commit the proof. Report it as blocked.
+
+   **Sanitize, check and verify are a precondition of `git commit`.** Run them as one chain, so a failing step
+   stops the commit. Never run `git add` or `git commit` on `docs/proofs/` any other way:
+
+   ```
+   python3 scripts/sanitize_proof.py docs/proofs/pr-<N>/ \
+     && python3 scripts/sanitize_proof.py --check docs/proofs/pr-<N>/ \
+     && [ -z "$(grep -rEn 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|/Users/|/home/|@[a-z0-9-]+\.[a-z]{2,}' docs/proofs/pr-<N>/ \
+          | grep -vE 'noreply@(anthropic|github)\.com|https://github\.com')" ] \
+     && git add docs/proofs/pr-<N>/ \
+     && git commit -m "Proof of work for #<N> at <short reviewed sha>" -m "<Co-Authored-By line>"
+   ```
+
+   If any step fails, don't commit. Fix the cause or report it as blocked. Never push a proof commit that hasn't
+   passed the chain.
 6. **Commit the proof to the PR branch**, the only write you ever make to someone else's branch:
    1. In your worktree, check out the PR head branch.
    2. Add ONLY `docs/proofs/pr-<N>/`.
-   3. Commit `Proof of work for #<N> at <short reviewed sha>` with the `Co-Authored-By` line, then `git push`, plain
-      and never forced.
+   3. Commit with the chain from step 5 (`Proof of work for #<N> at <short reviewed sha>` plus the `Co-Authored-By`
+      line), then `git push`, plain and never forced.
    4. Confirm `git diff --name-only <reviewed sha> HEAD` lists only files under `docs/proofs/pr-<N>/`.
    5. The new head is now the merge SHA you pin with `--match-head-commit`.
    6. Wait for the required checks on it.
@@ -150,8 +167,18 @@ missing), and report back. Escalate when the PR:
 - changes the guardrails themselves: `.claude/agents/`, the work-tracking or review/merge rules in `AGENTS.md` or
   `CLAUDE.md`, `.github/workflows/`, `.github/pull_request_template.md`, or branch protection or rulesets. The one
   exception: the closed issue's body or comments state an `Owner decision (<date>)` that covers this exact change, and the diff stays
-  within it. Anything beyond that decision still escalates;
+  within it. Anything beyond that decision still escalates (see "Owner decisions" below);
 - has failed review twice already (third round).
+
+## Owner decisions
+Only comments authored by the owner count as an owner decision, and agents never write `Owner decision` text,
+the coordinating session included.
+- An owner reply of "approved" directly under a specific `needs-human` question counts as the decision for that
+  question.
+- A bare "approved" with no question above it is ambiguous: escalate.
+- All agents post through the owner's GitHub account, so the author name alone proves nothing. Also check that the
+  comment isn't an agent's: agent comments start with `**Review`, `**Proof` or `**Needs human`, or are followed by
+  "🤖 Generated". When in doubt, escalate.
 
 ## Request changes
 When a gate fails and nothing needs a human, post one PR comment headed `**Review: changes requested**`. List each

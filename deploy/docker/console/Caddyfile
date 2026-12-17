@@ -1,0 +1,47 @@
+# Factory Console (ADR-0023): static files plus a same-origin, read-only reverse proxy to factoryd.
+# Runs as uid 10001 on a read-only root, so: no admin API, no automatic HTTPS, unprivileged port, no writable state.
+{
+	admin off
+	auto_https off
+	persist_config off
+	log {
+		output stdout
+		format console
+	}
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Cross-Origin-Resource-Policy same-origin
+		-Server
+	}
+
+	handle /healthz {
+		respond 200
+	}
+
+	# The console only reads (ADR-0015): everything but GET and HEAD on /v1 is refused here, before factoryd.
+	handle /v1/* {
+		@write not method GET HEAD
+		respond @write "method not allowed" 405
+		header Cache-Control "no-store"
+		reverse_proxy factoryd:8080 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 15s
+			}
+		}
+	}
+
+	handle {
+		header Cache-Control "no-cache"
+		file_server
+	}
+}

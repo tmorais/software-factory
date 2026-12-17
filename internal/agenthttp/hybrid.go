@@ -1,0 +1,145 @@
+package agenthttp
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/tmorais/software-factory/internal/cicontainer"
+	"github.com/tmorais/software-factory/internal/forge"
+	"github.com/tmorais/software-factory/internal/killswitch"
+	"github.com/tmorais/software-factory/internal/workorder"
+)
+
+// Hybrid separates the tool-free frontier endpoint from the local writer.
+type Hybrid struct {
+	FrontierURL string
+	CI          *cicontainer.CI
+	Kill        interface {
+		killswitch.Checker
+		killswitch.TargetChecker
+	}
+}
+
+func (h *Hybrid) check(ctx context.Context, wo workorder.WorkOrder) error {
+	if h.Kill == nil {
+		return forge.NonRetryable("Killed", fmt.Errorf("missing kill switch"))
+	}
+	killed, reason, err := h.Kill.Killed(ctx, string(wo.WorkClass))
+	if err == nil && !killed {
+		killed, reason, err = h.Kill.KilledForRepo(ctx, wo.Target.Repo)
+	}
+	if err != nil || killed {
+		return forge.NonRetryable("Killed", fmt.Errorf("hybrid stopped: %s (%v)", reason, err))
+	}
+	return nil
+}
+
+func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrder, task, tree string, spent float64) (agentResponse, error) {
+	h := r.Hybrid
+	if h == nil {
+		return r.invoke(ctx, wo, task, tree)
+	}
+	total := agentResponse{costKnown: true}
+	if h.CI == nil || h.CI.CIRoot == "" || h.CI.RunnerURL == "" || h.FrontierURL == "" {
+		return total, forge.NonRetryable("HybridConfig", fmt.Errorf("hybrid requires frontier and ci-runner"))
+	}
+	remaining := wo.Policy.Budget.MaxUSD - spent
+	stage := func(role, prompt string) (string, error) {
+		if remaining <= total.CostUSD {
+			return "", forge.NonRetryable("BudgetExhausted", fmt.Errorf("no budget for %s", role))
+		}
+		if err := h.check(ctx, wo); err != nil {
+			return "", err
+		}
+		url := h.FrontierURL
+		payload := map[string]any{"work_order_id": wo.ID, "role": role, "task": prompt, "remaining_usd": remaining - total.CostUSD}
+		if role == "implement" {
+			url = r.AgentURL
+			payload["workspace"] = tree
+			payload["work_order"] = wo
+		}
+		ar, err := r.call(ctx, url, payload, wo.ID, role)
+		total.CostUSD += ar.CostUSD
+		total.costKnown = ar.costKnown
+		if err != nil {
+			return "", err
+		}
+		provider := "anthropic/"
+		if role == "implement" {
+			provider = "ollama/"
+		}
+		if !strings.HasPrefix(ar.Model, provider) || ar.Model == provider {
+			return "", forge.NonRetryable("HybridProvider", fmt.Errorf("unexpected %s provider", role))
+		}
+		if total.CostUSD > remaining {
+			return "", forge.NonRetryable("BudgetExceeded", fmt.Errorf("budget exceeded at %s", role))
+		}
+		if total.Model != "" {
+			total.Model += " → "
+		}
+		total.Model += ar.Model
+		return strings.TrimSpace(ar.Summary), nil
+	}
+	// Keep Auto-Fix logs on the local side.
+	goal, err := TaskFor(wo)
+	if err != nil {
+		return total, err
+	}
+	plan, err := stage("plan", goal)
+	if err != nil {
+		return total, err
+	}
+	summary, err := stage("implement", task+"\nImplementation plan:\n"+plan)
+	if err != nil {
+		return total, err
+	}
+	total.Summary = summary
+	if err = h.check(ctx, wo); err != nil {
+		return total, err
+	}
+	id, diff, err := h.verify(ctx, g, wo)
+	if err != nil {
+		return total, err
+	}
+	verdict, err := stage("review", fmt.Sprintf("Task:\n%s\nPlan:\n%s\nVerified tree %s passed. Patch:\n%s", goal, plan, id, diff))
+	if err != nil {
+		return total, err
+	}
+	if verdict != "APPROVE" {
+		return total, forge.NonRetryable("ReviewBlocked", fmt.Errorf("frontier did not approve tree %s", id))
+	}
+	total.reviewedTree = id
+	return total, h.check(ctx, wo)
+}
+
+// Freeze the index once. CI gets a separate copy and commitAndPush never
+// re-stages the worker's mutable workspace after review.
+func (h *Hybrid) verify(ctx context.Context, g forge.Git, wo workorder.WorkOrder) (string, string, error) {
+	if _, err := g.Run(ctx, "add", "--all"); err != nil {
+		return "", "", err
+	}
+	id, err := g.Run(ctx, "write-tree")
+	if err != nil {
+		return "", "", err
+	}
+	diff, err := g.StagedPatch(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if diff == "" || len(diff) > 64000 || !utf8.ValidString(diff) || strings.Contains(diff, "GIT binary patch") {
+		return "", "", forge.NonRetryable("UnreviewablePatch", fmt.Errorf("empty, oversized or binary patch"))
+	}
+	dir, err := os.MkdirTemp(h.CI.CIRoot, "hybrid-")
+	if err != nil {
+		return "", "", err
+	}
+	defer os.RemoveAll(dir)
+	if _, err = g.Run(ctx, "checkout-index", "--all", "--prefix="+dir+string(filepath.Separator)); err != nil {
+		return "", "", err
+	}
+	return id, diff, h.CI.VerifyTree(ctx, wo, id, dir)
+}

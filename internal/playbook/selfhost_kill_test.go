@@ -13,14 +13,14 @@ import (
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
-// flipKill turns the self-hosting flag on from the n-th per-repo check onward (mid-run toggle).
-type flipKill struct {
+// selfHostingFlipKill turns the self-hosting flag on from the n-th per-repo check onward (mid-run toggle).
+type selfHostingFlipKill struct {
 	killswitch.Static
 	n     int32
 	calls atomic.Int32
 }
 
-func (f *flipKill) KilledForRepo(ctx context.Context, repo string) (bool, string, error) {
+func (f *selfHostingFlipKill) KilledForRepo(ctx context.Context, repo string) (bool, string, error) {
 	if f.calls.Add(1) >= f.n {
 		return true, "flag " + killswitch.SelfHostingFlag + " is on", nil
 	}
@@ -45,27 +45,31 @@ func TestSelfHostingFlagHaltsBeforeAgent(t *testing.T) {
 	require.Contains(t, h.auditTypes(), "workorder.halted")
 }
 
-// spec: S71-1, S71-6
+// spec: S71-1
+// spec: S71-6
 func TestSelfHostingFlagToggledMidRunHaltsBeforeAutoFix(t *testing.T) {
 	w := selfWO(workorder.A3)
-	k := &flipKill{n: 2} // off before the agent, on before auto-fix
+	k := &selfHostingFlipKill{n: 2} // off before the agent, on before auto-fix
 	h := newHarness(t, w, playbook.Ports{Kill: k, CI: &fakes.CI{FailFirst: 1}})
 	st := h.run(t, w)
 	require.Equal(t, workorder.StatusHalted, st.Status)
 	require.Contains(t, st.Reason, "before auto-fix")
 	require.Contains(t, st.Reason, killswitch.SelfHostingFlag)
 	require.Zero(t, st.AutoFixes)
+	require.Contains(t, h.auditTypes(), "workorder.halted")
 }
 
-// spec: S71-1, S71-6
+// spec: S71-1
+// spec: S71-6
 func TestSelfHostingFlagToggledMidRunHaltsBeforeLand(t *testing.T) {
 	w := selfWO(workorder.A3)
-	k := &flipKill{n: 2} // off before the agent, on before land (CI green first time)
+	k := &selfHostingFlipKill{n: 2} // off before the agent, on before land (CI green first time)
 	h := newHarness(t, w, playbook.Ports{Kill: k})
 	st := h.run(t, w)
 	require.Equal(t, workorder.StatusHalted, st.Status)
 	require.Contains(t, st.Reason, "before land")
 	require.Empty(t, st.MergeSHA)
+	require.Contains(t, h.auditTypes(), "workorder.halted")
 	require.NotContains(t, h.auditTypes(), "land.completed")
 }
 

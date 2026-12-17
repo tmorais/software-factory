@@ -18,6 +18,8 @@ func TestKilledForRepo(t *testing.T) {
 	}{
 		// spec: S71-1
 		{"self repo, flag on", map[string]bool{SelfHostingFlag: true}, DefaultSelfRepo, true},
+		// spec: S71-1
+		{"mixed case", map[string]bool{SelfHostingFlag: true}, "TMorais/Software-Factory", true},
 		// spec: S71-2
 		{"other repo, flag on", map[string]bool{SelfHostingFlag: true}, other, false},
 		// spec: S71-3 (flagd unreachable or flag missing: the provider returns an error)
@@ -48,6 +50,9 @@ func TestKilledForRepoMissingFlagReportsError(t *testing.T) {
 
 // spec: S71-1, S71-2
 func TestWithSelfRepoReplacesDefault(t *testing.T) {
+	if killed, _, _ := (Static{SelfHosting: true, SelfRepo: "Acme/Self"}).KilledForRepo(context.Background(), "acme/self"); !killed {
+		t.Fatal("static self repo match must ignore case")
+	}
 	c := NewOpenFeatureChecker(clientWith(t, map[string]bool{SelfHostingFlag: true})).WithSelfRepo("acme/self")
 	if killed, _, _ := c.KilledForRepo(context.Background(), "acme/self"); !killed {
 		t.Fatal("configured self repo must be governed")

@@ -1,0 +1,144 @@
+package agenthttp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"github.com/tmorais/software-factory/internal/cicontainer"
+	"github.com/tmorais/software-factory/internal/killswitch"
+	"github.com/tmorais/software-factory/internal/playbook"
+)
+
+type hybridTargetSwitch struct {
+	killswitch.Static
+	remaining  int
+	unreadable bool
+}
+
+func (s *hybridTargetSwitch) KilledForRepo(ctx context.Context, repo string) (bool, string, error) {
+	s.remaining--
+	if s.remaining == 0 {
+		if s.unreadable {
+			return false, "", errors.New("flag unavailable")
+		}
+		s.SelfHosting = true
+	}
+	return s.Static.KilledForRepo(ctx, repo)
+}
+
+// spec: S71-7
+// spec: S87-1, S87-2
+func TestHybrid(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		spent, cost float64
+		stages      []string
+	}{
+		{"success", 0, 2, []string{"plan", "implement", "verify", "review"}},
+		{"blocked", 0, 2, []string{"plan", "implement", "verify", "review"}},
+		{"failed verification", 0, 1, []string{"plan", "implement", "verify"}},
+		{"budget", 4.5, 1, []string{"plan"}},
+		{"killed", 0, 0, nil},
+		{"stop planning", 0, 0, nil},
+		{"stop implementation", 0, 1, []string{"plan"}},
+		{"stop verification", 0, 1, []string{"plan", "implement"}},
+		{"stop review", 0, 1, []string{"plan", "implement", "verify"}},
+		{"stop push", 0, 2, []string{"plan", "implement", "verify", "review"}},
+		{"unreadable", 0, 1, []string{"plan"}},
+		{"invalid", 0, 1, []string{"plan", "implement"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			var stages []string
+			var writerPath string
+			change := "requests==2.32.3\n"
+			serve := func(fn func(http.ResponseWriter, map[string]any)) string {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var p map[string]any
+					require.NoError(t, json.NewDecoder(r.Body).Decode(&p))
+					fn(w, p)
+				}))
+				t.Cleanup(srv.Close)
+				return srv.URL
+			}
+			reply := func(w http.ResponseWriter, role, summary, model string, cost float64) {
+				_ = json.NewEncoder(w).Encode(agentResponse{Role: role, WorkOrderID: wo().ID, Status: "completed", CostUSD: cost, Model: model, Summary: summary})
+			}
+			frontier := serve(func(w http.ResponseWriter, p map[string]any) {
+				role := p["role"].(string)
+				stages = append(stages, role)
+				require.NotContains(t, p, "workspace")
+				require.NotContains(t, p, "work_order")
+				require.NotContains(t, p["task"], "raw log")
+				if role == "plan" {
+					reply(w, role, "pin requests", "anthropic/test", 1)
+					return
+				}
+				require.Contains(t, p["task"], "+"+change[:len(change)-1])
+				require.NoError(t, os.WriteFile(writerPath, []byte("late edit"), 0644))
+				verdict := "APPROVE"
+				if tc.name == "blocked" {
+					verdict = "CHANGES_REQUESTED"
+				}
+				reply(w, role, verdict, "anthropic/test", 1)
+			})
+			f.agent = func(w http.ResponseWriter, p map[string]any) {
+				stages = append(stages, p["role"].(string))
+				require.Contains(t, p["task"], "pin requests")
+				writerPath = filepath.Join(p["workspace"].(string), "requirements.txt")
+				require.NoError(t, os.WriteFile(writerPath, []byte(change), 0644))
+				if tc.name == "invalid" {
+					_, _ = w.Write([]byte("{}"))
+					return
+				}
+				reply(w, "implement", "done", "ollama/test", 0)
+			}
+			ci := serve(func(w http.ResponseWriter, p map[string]any) {
+				stages = append(stages, "verify")
+				require.Equal(t, wo().Plan.VerificationCommand, p["verification_command"])
+				data, err := os.ReadFile(filepath.Join(p["dir"].(string), "requirements.txt"))
+				require.NoError(t, err)
+				require.Equal(t, change, string(data))
+				_ = json.NewEncoder(w).Encode(map[string]any{"passed": tc.name != "failed verification", "exit_code": 0})
+			})
+			f.runner.Hybrid = &Hybrid{FrontierURL: frontier, CI: &cicontainer.CI{CIRoot: t.TempDir(), RunnerURL: ci}, Kill: killswitch.Static{Global: tc.name == "killed"}}
+			if strings.HasPrefix(tc.name, "stop ") || tc.name == "unreadable" {
+				f.runner.Hybrid.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: len(tc.stages) + 1, unreadable: tc.name == "unreadable"}
+			}
+			res, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo(), SpentUSD: tc.spent})
+			require.Equal(t, tc.stages, stages)
+			if tc.name != "success" {
+				require.Error(t, err)
+				cost, ok := attemptCost(t, err)
+				require.True(t, ok)
+				require.Equal(t, tc.cost, cost.CostUSD)
+				require.Empty(t, f.ghCalls)
+				require.Empty(t, sh(t, filepath.Dir(f.remote), "git", "--git-dir="+f.remote, "branch", "--list", "factory/*"))
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.cost, res.CostUSD)
+			require.Equal(t, "requests==2.32.3", sh(t, filepath.Dir(f.remote), "git", "--git-dir="+f.remote, "show", res.HeadSHA+":requirements.txt"))
+			stages = nil
+			change = "requests==2.32.4\n"
+			fixed, err := f.runner.AutoFix(context.Background(), playbook.AutoFixRequest{Agent: res, WorkOrder: wo(), SpentUSD: res.CostUSD, Checks: playbook.ChecksResult{Details: "raw log"}})
+			require.NoError(t, err)
+			require.Equal(t, tc.stages, stages)
+			require.NotEqual(t, res.HeadSHA, fixed.HeadSHA)
+			stages = nil
+			f.runner.Hybrid.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: 2}
+			_, err = f.runner.AutoFix(context.Background(), playbook.AutoFixRequest{Agent: fixed, WorkOrder: wo(), SpentUSD: fixed.CostUSD, Checks: playbook.ChecksResult{Details: "raw log"}})
+			require.ErrorContains(t, err, killswitch.SelfHostingFlag)
+			require.Equal(t, []string{"plan"}, stages)
+			require.Equal(t, fixed.HeadSHA, sh(t, filepath.Dir(f.remote), "git", "--git-dir="+f.remote, "rev-parse", fixed.Branch))
+		})
+	}
+}

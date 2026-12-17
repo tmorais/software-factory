@@ -3,6 +3,7 @@ whose tools are bound to one Work Order's sandboxed workspace."""
 from __future__ import annotations
 
 from strands import Agent, tool
+from strands.hooks import BeforeModelCallEvent
 
 from factory_agents.kit.models import ModelConfig, build_model
 from factory_agents.kit.workorder import WorkOrder
@@ -14,11 +15,11 @@ Goal: upgrade the dependency named in the task to the target version with the sm
 Rules:
 - Never edit tests to make them pass by weakening assertions. The landing policy rejects that.
 - Never touch these paths: {forbidden}.
-- Run `verify` after your change. Stop when it passes, or after 3 failed attempts, and explain why.
+- {verification}
 - Finish with a short summary: what changed, why it is safe, what you could not verify."""
 
 
-def build_tools(ws: Workspace):
+def build_tools(ws: Workspace, *, local_only: bool = False):
     @tool
     def list_dir(path: str = ".") -> list[str]:
         """List files in a workspace directory."""
@@ -44,11 +45,14 @@ def build_tools(ws: Workspace):
         ok, tail = ws.verify()
         return ("PASS\n" if ok else "FAIL\n") + tail
 
-    return [list_dir, read_file, write_file, verify]
+    return [list_dir, read_file, write_file] if local_only else [list_dir, read_file, write_file, verify]
 
 
-def system_prompt(wo: WorkOrder) -> str:
+def system_prompt(wo: WorkOrder, *, local_only: bool = False) -> str:
     return SYSTEM_PROMPT.format(
+        verification=("You have two model turns. Read required files first, then write. Factoryd verifies separately."
+                      if local_only else
+                      "Run `verify` after your change. Stop when it passes, or after 3 failed attempts, and explain why."),
         id=wo.id, repo=wo.repo, base=wo.base_branch, level=wo.autonomy_level,
         forbidden=", ".join(wo.forbidden_paths) or "none",
     )
@@ -65,3 +69,19 @@ def build_agent(wo: WorkOrder, ws: Workspace, model=None) -> Agent:
         name="dependency-upgrader",
         trace_attributes={"factory.work_order_id": wo.id, "factory.work_class": wo.work_class},
     )
+
+
+def local_worker(wo: WorkOrder, ws: Workspace, model) -> Agent:
+    prompt = system_prompt(wo, local_only=True)
+    worker = Agent(model=model, system_prompt=prompt, tools=build_tools(ws, local_only=True),
+                   name="local-implementation", callback_handler=None)
+    turns = 0
+
+    def limit(event: BeforeModelCallEvent) -> None:
+        nonlocal turns
+        turns += 1
+        if turns > 2:
+            event.cancel = "Local turn limit reached. Check the staged patch."
+
+    worker.add_hook(limit)
+    return worker

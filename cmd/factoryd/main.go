@@ -56,17 +56,17 @@ func main() {
 		flagdPort    = flag.Int("flagd-port", 8013, "flagd gRPC port")
 		runAPI       = flag.Bool("api", true, "serve the Factory API")
 		runWorker    = flag.Bool("worker", true, "run the playbook worker")
-		ciFailFirst  = flag.Int("fake-ci-fail-first", 1, "fake CI: fail this many check runs before passing (demo Auto-Fix); 0 by default with -agent=http")
-		agentMode    = flag.String("agent", envOr("FACTORY_AGENT", "fake"), "agent runner: fake | http (real Strands agent + GitHub, ADR-0014)")
-		agentURL     = flag.String("agent-url", envOr("AGENT_URL", "http://localhost:8090"), "agent base URL (AgentCore Runtime contract) for -agent=http")
-		githubAPI    = flag.String("github-api", envOr("GITHUB_API", "https://api.github.com"), "GitHub REST API base for -agent=http")
-		wsRoot       = flag.String("workspace-root", envOr("WORKSPACE_ROOT", "/workspace"), "work trees shared with the agent (-agent=http)")
-		gitRoot      = flag.String("git-root", envOr("GIT_ROOT", "/var/lib/factory/git"), "git metadata, never shared with the agent (-agent=http)")
+		ciFailFirst  = flag.Int("fake-ci-fail-first", 1, "fake CI: fail this many check runs before passing (demo Auto-Fix); 0 by default with real agents")
+		agentMode    = flag.String("agent", defaultAgentMode(), "agent runner: hybrid | fake | http (real Strands agent + GitHub, ADR-0014)")
+		agentURL     = flag.String("agent-url", envOr("AGENT_URL", "http://localhost:8090"), "agent base URL (AgentCore Runtime contract) for real agents")
+		githubAPI    = flag.String("github-api", envOr("GITHUB_API", "https://api.github.com"), "GitHub REST API base for real agents")
+		wsRoot       = flag.String("workspace-root", envOr("WORKSPACE_ROOT", "/workspace"), "work trees shared with the agent (http or hybrid)")
+		gitRoot      = flag.String("git-root", envOr("GIT_ROOT", "/var/lib/factory/git"), "git metadata, never shared with the agent (http or hybrid)")
 		ciMode       = flag.String("ci", envOr("FACTORY_CI", "fake"), "CI: fake | container (verification_command in ci-runner + GitHub check runs, ADR-0014 step 5)")
-		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for -ci=container")
-		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (-ci=container)")
-		riskMode     = flag.String("risk", envOr("FACTORY_RISK", "fake"), "risk scorer: fake | rules (deterministic diff rules from GitHub, ADR-0014 step 10; needs -agent=http)")
-		landerMode   = flag.String("lander", envOr("FACTORY_LANDER", "fake"), "merge: fake | github (serial per-repo queue: update branch, re-verify, squash-merge, ADR-0014 step 6; needs -agent=http; slot lock in Postgres with -store=postgres)")
+		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for hybrid or -ci=container")
+		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (hybrid or -ci=container)")
+		riskMode     = flag.String("risk", envOr("FACTORY_RISK", "fake"), "risk scorer: fake | rules (deterministic diff rules from GitHub, ADR-0014 step 10; needs -agent=http or hybrid)")
+		landerMode   = flag.String("lander", envOr("FACTORY_LANDER", "fake"), "merge: fake | github (serial per-repo queue: update branch, re-verify, squash-merge, ADR-0014 step 6; needs -agent=http or hybrid; slot lock in Postgres with -store=postgres)")
 		policyMode   = flag.String("policy", envOr("FACTORY_POLICY", "legacy"), "policy gate: legacy (Go green-lane rule) | cedar (policies/*.cedar in process, ADR-0018)")
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high (for -risk=fake)")
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
@@ -127,11 +127,13 @@ func main() {
 	}
 	defer closeAudit()
 
-	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot)
+	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()).WithSelfRepo(envOr("FACTORY_SELF_REPO", ""))
+	hybrid := &agenthttp.Hybrid{FrontierURL: envOr("FRONTIER_URL", "http://localhost:8092"), Kill: kill, CI: &cicontainer.CI{RunnerURL: *ciURL, CIRoot: *ciRoot}}
+	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot, hybrid)
 	if err != nil {
 		fatal(log, "agent runner", err)
 	}
-	if *agentMode == "http" && !flagSet("fake-ci-fail-first") {
+	if realAgent(*agentMode) && !flagSet("fake-ci-fail-first") {
 		*ciFailFirst = 0 // a made-up CI failure would send the real agent on a pointless auto-fix
 	}
 	ci, err := buildCI(log, *ciMode, *agentMode, *ciURL, *githubAPI, *ciRoot, *gitRoot, *ciFailFirst)
@@ -139,7 +141,6 @@ func main() {
 		fatal(log, "ci", err)
 	}
 
-	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()).WithSelfRepo(envOr("FACTORY_SELF_REPO", ""))
 	land, closeLander, err := buildLander(ctx, log, *landerMode, *agentMode, *ciMode, *githubAPI, *storeMode, *pgDSN, ci, kill)
 	if err != nil {
 		fatal(log, "lander", err)
@@ -250,40 +251,46 @@ func buildAudit(ctx context.Context, log *slog.Logger, mode, dsn string) (playbo
 	return nil, nil, fmt.Errorf("unknown -audit %q (fake | postgres)", mode)
 }
 
-// buildAgent picks the AgentRunner. Fakes stay the default so `make run` / `make up-app`
-// work without a GitHub token.
-func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string) (playbook.AgentRunner, error) {
+func defaultAgentMode() string { return envOr("FACTORY_AGENT", "hybrid") }
+
+func realAgent(mode string) bool { return mode == "http" || mode == "hybrid" }
+func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string, hybrid *agenthttp.Hybrid) (playbook.AgentRunner, error) {
 	switch mode {
 	case "fake":
 		return &fakes.Agent{CostUSD: 4.5}, nil
-	case "http":
+	case "http", "hybrid":
+		if mode == "http" {
+			hybrid = nil
+		} else if hybrid == nil {
+			return nil, errors.New("missing hybrid configuration")
+		}
 		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
 		if err != nil {
 			return nil, err
 		}
 		if url == "" || tokens == nil {
-			return nil, errors.New("-agent=http needs AGENT_URL and " + errNeedsGitHub)
+			return nil, errors.New("real agent needs AGENT_URL and " + errNeedsGitHub)
 		}
 		log.Warn("real agent enabled; merge is a fake unless -lander=github (and CI unless -ci=container, risk unless -risk=rules): the PR stays open even when the workflow reports landed",
 			"agent_url", url, "github_api", ghAPI, "github_auth", auth)
 		return &agenthttp.Runner{
-			AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
+			Hybrid: hybrid, AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
 			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log,
 		}, nil
 	default:
-		return nil, errors.New("-agent must be fake or http, got " + mode)
+		return nil, errors.New("-agent must be hybrid, fake or http, got " + mode)
 	}
 }
 
 // buildRisk picks the risk scorer. The fake stays the default; rules scores the real diff of the
-// head SHA, so like -ci=container it needs real commits (-agent=http).
+// head SHA, so like -ci=container it needs real commits (http or hybrid).
 func buildRisk(log *slog.Logger, mode, agentMode, ghAPI string, fakeLevel workorder.RiskLevel) (playbook.RiskScorer, error) {
 	switch mode {
 	case "fake":
 		return fakes.Risk{Level: fakeLevel}, nil
 	case "rules":
-		if agentMode != "http" {
-			return nil, errors.New("-risk=rules needs -agent=http: fake agent SHAs are not real commits")
+		if !realAgent(agentMode) {
+			return nil, errors.New("-risk=rules needs -agent=http or hybrid: fake agent SHAs are not real commits")
 		}
 		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
 		if err != nil {
@@ -299,7 +306,7 @@ func buildRisk(log *slog.Logger, mode, agentMode, ghAPI string, fakeLevel workor
 	}
 }
 
-// buildLander picks the merge port. fake stays default. github needs real commits (-agent=http)
+// buildLander picks the merge port. fake stays default. github needs real commits (http or hybrid)
 // and a way to verify a head SHA that update-branch changes: with -ci=fake that re-check passes
 // anything, so it warns. The per-repo slot is a Postgres advisory lock when the store is
 // Postgres (correct across several factoryd), else an in-process mutex (single worker only).
@@ -308,8 +315,8 @@ func buildLander(ctx context.Context, log *slog.Logger, mode, agentMode, ciMode,
 	case "fake":
 		return fakes.Lander{}, func() {}, nil
 	case "github":
-		if agentMode != "http" {
-			return nil, nil, errors.New("-lander=github needs -agent=http: fake agent PRs do not exist on GitHub")
+		if !realAgent(agentMode) {
+			return nil, nil, errors.New("-lander=github needs -agent=http or hybrid: fake agent PRs do not exist on GitHub")
 		}
 		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
 		if err != nil {
@@ -370,8 +377,8 @@ func buildCI(log *slog.Logger, mode, agentMode, url, ghAPI, ciRoot, gitRoot stri
 	case "fake":
 		return &fakes.CI{FailFirst: failFirst}, nil
 	case "container":
-		if agentMode != "http" {
-			return nil, errors.New("-ci=container needs -agent=http: fake agent SHAs are not real commits")
+		if !realAgent(agentMode) {
+			return nil, errors.New("-ci=container needs -agent=http or hybrid: fake agent SHAs are not real commits")
 		}
 		tokens, auth, err := githubTokens(os.Getenv, ghAPI)
 		if err != nil {
@@ -397,10 +404,13 @@ func auditReader(a playbook.AuditSink) api.AuditReader {
 // this process was configured to use, so a fake-only run does not show phantom "down" services.
 func healthProbes(agentMode, agentURL, ciMode, ciURL string) []api.Probe {
 	var ps []api.Probe
-	if agentMode == "http" && agentURL != "" {
+	if realAgent(agentMode) && agentURL != "" {
 		ps = append(ps, api.Probe{Name: "agent", URL: strings.TrimRight(agentURL, "/") + "/ping"})
 	}
-	if ciMode == "container" && ciURL != "" {
+	if agentMode == "hybrid" {
+		ps = append(ps, api.Probe{Name: "frontier", URL: strings.TrimRight(envOr("FRONTIER_URL", "http://localhost:8092"), "/") + "/ping"})
+	}
+	if (ciMode == "container" || agentMode == "hybrid") && ciURL != "" {
 		ps = append(ps, api.Probe{Name: "ci-runner", URL: strings.TrimRight(ciURL, "/") + "/ping"})
 	}
 	return ps

@@ -13,7 +13,8 @@ the switch fails closed and is checked before every world-changing step.
 
 ## Scope
 - **In:** flag `factory-kill-self-hosting` in `deploy/flags/`; a per-target check in `internal/killswitch`; a check in
-  the playbook before the agent, Auto-Fix and land steps; the self repo is configurable.
+  the playbook before the agent, Auto-Fix and land steps; the self repo is configurable and compared case-insensitively.
+  Hybrid initial and Auto-Fix attempts recheck before planning, implementation, verification, review and push.
 - **Out:** the Lander's own pre-merge check (it keeps the class and global check; the workflow check before land
   gates the merge), the reviewer reading kill state (spec 49), the compiler refusing self-hosted Work Orders.
 
@@ -29,7 +30,7 @@ the switch fails closed and is checked before every world-changing step.
 ## Scenarios
 
 ### S71-1: The flag halts a self-targeted Work Order before every world-changing step
-- **Given** the flag is on and a Work Order has `target.repo` equal to the self repo
+- **Given** the flag is on and a Work Order has `target.repo` equal to the self repo ignoring case
 - **When** the playbook reaches the agent, Auto-Fix or land check
 - **Then** the Work Order ends `halted`, the reason names the step and the flag, and the audit trail has `workorder.halted`
 - **Test level:** unit and Temporal workflow test
@@ -64,8 +65,14 @@ the switch fails closed and is checked before every world-changing step.
 - **Then** the Work Order halts before the next Auto-Fix or land step
 - **Test level:** Temporal workflow test
 
+### S71-7: Hybrid attempts honor mid-attempt changes
+- **Given** a hybrid initial or Auto-Fix attempt targeting the self repo
+- **When** the flag turns on or becomes unreadable before any stage
+- **Then** stop before that stage, preserve costs already incurred and never push the change
+- **Test level:** agent runner unit tests
+
 ## Non-functional
-Each check is one short activity; no flagd call from workflow code. `deploy/flags/` is in spec 49's guardrail set for
+Workflow checks use short activities, and hybrid checks run inside the agent activity; no flagd call from workflow code. `deploy/flags/` is in spec 49's guardrail set for
 factory agents; this change is made by a human-directed session.
 
 ## Open questions
