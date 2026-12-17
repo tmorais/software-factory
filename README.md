@@ -11,6 +11,7 @@ Rules for anyone (human or agent) changing code are in [`AGENTS.md`](AGENTS.md).
 - [Status](#status-w0-walking-skeleton)
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
+  - [Hybrid development workflow](#hybrid-development-workflow)
 - [Where to start reading](#where-to-start-reading)
 - [Glossary](#glossary)
 - [Next slices](#next-slices)
@@ -65,6 +66,32 @@ curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":
 ```
 
 ## Architecture
+
+### Hybrid development workflow
+
+Developers can opt into the [Orca pilot](docs/blueprint/platform/02-orca-hybrid-pilot.md)
+in a disposable worktree. Frontier models handle decisions and review. A local model
+edits the code. The operator runs the tests independently.
+
+1. **Scope and plan.** Start with one task and its acceptance criteria. Ask Claude to
+   resolve priorities or dependencies as needed. Use the spec directly for small tasks.
+   For ambiguous or cross-cutting work, ask Codex in read-only mode to identify the
+   base commit, allowed files, scenarios, checks and stop conditions.
+2. **Implement locally.** OpenCode sends the task to Qwen 3.5 9B through Ollama on
+   loopback. The [sample profile](tools/hybrid-pilot/opencode.jsonc) allows edits only
+   to the Console timestamp test and caps the worker at two steps. Stop if the scope
+   or budget runs out. Cloud fallback is disabled.
+3. **Verify without a model.** Run `bash tools/hybrid-pilot/verify-console.sh` with
+   dependencies cached. It checks syntax, runs the Console suite offline and verifies
+   that the test file stayed unchanged. Record the base commit and hash the full diff
+   separately from the file digest printed by the script.
+4. **Review the patch.** Give a fresh read-only Claude session the plan, diff, patch
+   digest and summarized results. Its verdict applies only to that patch. Repeat
+   verification and review after edits.
+
+The pilot stops before push. Delivery still requires the tracked issue, applicable
+spec, CI, independent reviewer and proof described in [AGENTS.md](AGENTS.md).
+Factory-mode Work Orders continue through Temporal and Strands as shown below.
 
 ### 1. The big picture: two layers, one contract
 
