@@ -1,8 +1,8 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-console test-integration test-pg lint up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help verify test-verify-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
-COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml)
-WO      ?= examples/workorders/dependency-upgrade.json
+COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
+WO     ?= examples/workorders/dependency-upgrade.json
 ID      ?= wo-2026-000123
 VENV    := agents/.venv
 ENV     := deploy/local/.env
@@ -45,6 +45,16 @@ clean-setup: ## Remove agents/.venv (keeps .env)
 	rm -rf $(VENV)
 
 ## --- Tests ---
+
+# The Work Order's verification_command for this repo (spec 62). Runs in the ci-runner-selfhost image with no network
+# and no .git: lint + Go unit + Python unit. Never e2e, Postgres or Docker. -count=1 and no pytest cache keep it
+# deterministic and free of writes outside /tmp.
+verify: lint ## Lint + Go unit + Python unit (no network, no .git, no Docker; the ci-runner command)
+	go test -count=1 ./...
+	cd agents && $(PY) -m pytest -q -p no:cacheprovider
+
+test-verify-image: ## Build ci-runner-selfhost and run `make verify` in it with no network, read-only rootfs (spec 62)
+	scripts/test-verify-image.sh
 
 test: test-go test-agents ## Unit tests (Go + Python)
 
@@ -112,6 +122,9 @@ demo-store: ## Show Work Order records in the Compose Postgres (FACTORY_STORE=po
 
 demo-audit: ## Show the audit chain for Work Order $(ID) in the Compose Postgres (FACTORY_AUDIT=postgres)
 	$(COMPOSE) exec -T postgres psql -U factory -d factory -c "SELECT seq, type, sha, left(prev_hash, 12) AS prev_hash, left(hash, 12) AS hash, hash = encode(sha256(convert_to(prev_hash || event, 'UTF8')), 'hex') AS hash_ok, event::jsonb->'attrs'->>'reasons' AS risk_reasons, event::jsonb->'attrs'->>'outcome' AS gate_outcome, event::jsonb->'attrs'->>'policy_ids' AS policy_ids, event::jsonb->'attrs'->>'policy_version' AS policy_version FROM audit_events WHERE work_order_id = '$(ID)' ORDER BY seq"
+
+wo-from-spec: ## Compile an Approved spec + its issue into a Work Order (ISSUE=n SPEC=docs/specs/n-slug.md WO_ID=wo-YYYY-NNNNNN [OUT=f ISSUE_FILE=f CONFIG=f])
+	@go run ./cmd/wocompile -issue '$(ISSUE)' -spec '$(SPEC)' -id '$(WO_ID)' $(if $(OUT),-out '$(OUT)') $(if $(ISSUE_FILE),-issue-file '$(ISSUE_FILE)') $(if $(CONFIG),-config '$(CONFIG)')
 
 audit-verify: ## Walk the whole audit chain in PG_DSN; non-zero exit on the first broken link
 	go run ./cmd/auditverify -pg-dsn '$(PG_DSN)'

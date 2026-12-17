@@ -107,6 +107,18 @@ In order. Each step should be demoable on its own.
 - Gaps: verify commands that download dependencies fail until the step-12 egress allow-list; commit statuses
   (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
+- **Self-hosting verify (spec 62, #49 exit row 3).** This repo's verification command is `make verify`: lint, `go test
+  -count=1 ./...` and the agents pytest suite; never e2e, Postgres or Docker. It needs no network and no `.git`. The
+  `ci-runner-selfhost` image target (`deploy/docker/agent.Dockerfile`, about 1.3 GB) is `ci-runner` plus Go 1.26.12, the
+  Go module cache pre-fetched from `go.mod`/`go.sum` (`GOPROXY=off`, `GOTOOLCHAIN=local`) and the agents test
+  dependencies; base images are pinned by digest. Select it with `FACTORY_CI_RUNNER_TARGET=ci-runner-selfhost
+  FACTORY_CI_RUNNER_IMAGE=software-factory/ci-runner-selfhost:local make up-app`. A change to `go.mod`, `go.sum` or
+  `agents/pyproject.toml` needs an image rebuild, or `make verify` fails offline (fail closed). The default `ci-runner`
+  keeps `/tmp` noexec (step 12); `go test` needs an executable directory, so the Makefile layers
+  `deploy/local/docker-compose.selfhost.yml` only when that target is selected, adding an exec tmpfs at `/gotmp`
+  (`GOTMPDIR=/gotmp` in the image). The root filesystem stays read-only.
+  `make test-verify-image` builds the image and runs `make verify` in it with `--network none --read-only --cap-drop
+  ALL`, from a tree with no `.git`, twice.
 
 ## How step 6 works
 - `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
