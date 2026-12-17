@@ -31,6 +31,7 @@
 {{define "workorder"}}{{template "head" .}}{{with .Body}}{{$wo := .Rec.WorkOrder}}
 <h1>{{$wo.ID}} <span class="pill s-{{.Rec.Status}}">{{.Rec.Status}}</span></h1>
 <p class="links">{{if .TemporalURL}}<a href="{{.TemporalURL}}" rel="noopener noreferrer">Temporal workflow history</a>{{end}}
+{{if .JaegerURL}} · <a href="{{.JaegerURL}}" rel="noopener noreferrer">Jaeger agent traces</a>{{end}}
 {{if .PRURL}} · <a href="{{.PRURL}}" rel="noopener noreferrer">GitHub PR #{{.Run.PRNumber}}</a>{{end}}
 · <a href="/v1/workorders/{{$wo.ID}}">JSON</a></p>
 

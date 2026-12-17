@@ -72,6 +72,8 @@ func main() {
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
 		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres and -audit=postgres")
 		temporalUI   = flag.String("temporal-ui", envOr("TEMPORAL_UI_URL", "http://localhost:8233"), "Temporal UI base URL for Factory Console links (browser-facing)")
+		jaegerQuery  = flag.String("jaeger-query", envOr("JAEGER_QUERY_URL", ""), "Jaeger query API base URL factoryd reads agent traces from (internal network; empty = off, ADR-0019)")
+		jaegerUI     = flag.String("jaeger-ui", envOr("JAEGER_UI_URL", "http://localhost:16686"), "Jaeger UI base URL Factory Console links (browser-facing)")
 		auditMode    = flag.String("audit", envOr("FACTORY_AUDIT", "fake"), "audit sink: fake (log) | postgres (append-only hash-chained table, FACTORY_PG_DSN)")
 	)
 	flag.Parse()
@@ -198,6 +200,7 @@ func main() {
 			// Read model and Factory Console (ADR-0015, local-profile step 14).
 			Audit: auditReader(audit), Kill: kill, Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
 			TemporalUIURL: *temporalUI, Namespace: *namespace, Queue: queue,
+			JaegerQueryURL: *jaegerQuery, JaegerUIURL: *jaegerUI,
 		}).Handler(),
 	}
 	go func() {
