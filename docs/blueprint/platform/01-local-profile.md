@@ -107,6 +107,18 @@ In order. Each step should be demoable on its own.
 - Gaps: verify commands that download dependencies fail until the step-12 egress allow-list; commit statuses
   (non-Actions CI) are not read; the token needs Actions read for repos with workflows (GitHub docs), and whatever
   the check-runs endpoint requires (not documented for fine-grained tokens; a 403 names it from `X-Accepted-GitHub-Permissions`).
+- **Self-hosting verify (spec 62, #49 exit row 3).** This repo's verification command is `make verify`: lint, `go test
+  -count=1 ./...` and the agents pytest suite; never e2e, Postgres or Docker. It needs no network and no `.git`. The
+  `ci-runner-selfhost` image target (`deploy/docker/agent.Dockerfile`, about 1.3 GB) is `ci-runner` plus Go 1.26.12, the
+  Go module cache pre-fetched from `go.mod`/`go.sum` (`GOPROXY=off`, `GOTOOLCHAIN=local`) and the agents test
+  dependencies; base images are pinned by digest. Select it with `FACTORY_CI_RUNNER_TARGET=ci-runner-selfhost
+  FACTORY_CI_RUNNER_IMAGE=software-factory/ci-runner-selfhost:local make up-app`. A change to `go.mod`, `go.sum` or
+  `agents/pyproject.toml` needs an image rebuild, or `make verify` fails offline (fail closed). The default `ci-runner`
+  keeps `/tmp` noexec (step 12); `go test` needs an executable directory, so the Makefile layers
+  `deploy/local/docker-compose.selfhost.yml` only when that target is selected, adding an exec tmpfs at `/gotmp`
+  (`GOTMPDIR=/gotmp` in the image). The root filesystem stays read-only.
+  `make test-verify-image` builds the image and runs `make verify` in it with `--network none --read-only --cap-drop
+  ALL`, from a tree with no `.git`, twice.
 
 ## How step 6 works
 - `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
@@ -352,7 +364,7 @@ GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmora
   outcome counts), `factory.lander.slot_wait` and `factory.lander.land_duration` (histograms in seconds by `outcome`, `repo`; the ADR-0004 signals, only
   recorded when the lander is on). The slog line from step 6 stays.
 - **Trust boundaries:** ci-runner keeps its `internal` network and has no telemetry variables and no route to the Collector. The agent still has an explicit
-  env allowlist (two OTEL variables added; no `GITHUB_TOKEN`). Collector and Jaeger publish only on 127.0.0.1. Exporter failures log a warning and never fail a Work Order.
+  env allowlist (two OTEL variables added; no `GITHUB_TOKEN`). The otel-only relay publishes Jaeger and Collector endpoints on 127.0.0.1. Exporter failures log a warning and never fail a Work Order.
 - **Smoke (2026-12-11, `FACTORY_AGENT=fake make up-otel`, `make demo-create`):** Jaeger showed one `factoryd` trace of 53 spans (workflow, every activity,
   the seven `factory.*` spans) and `factory_workorders_total{status="running|landed"}` on :8889. A real agent call (gemma4 on host Ollama, a one-file
   workspace, `traceparent` sent by curl) produced `invoke_agent`, `chat` (input/output tokens), `execute_tool read_file` and `agent.invocation` in the same
@@ -423,15 +435,18 @@ cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-creat
   | `gh-egress` | factoryd, egress-factoryd |
   | `ci` | factoryd, ci-runner |
   | `store` | factoryd, postgres |
+  | `obs` | factoryd, jaeger, otel-collector, host-edge-otel |
 
-  `default` (not internal) holds only what must publish a port or reach the outside: temporal, flagd, postgres, collector, jaeger, the two proxies and host-edge.
+  `default` (not internal) holds only what must publish a port or reach the outside: temporal, flagd, postgres, the proxies, host-edge and host-edge-otel.
 - **Allow-list:**
   - `egress-agent`: the model endpoint from `FACTORY_MODEL_PROVIDER`. `ollama` allows the host:port of `OLLAMA_HOST` (default `host.docker.internal:11434`, resolved through `extra_hosts: host-gateway`, so it works on Docker Desktop and Linux); `anthropic` allows `api.anthropic.com:443`; an unset provider allows nothing. Telemetry bypasses the proxy (collector is in `NO_PROXY`).
   - `egress-factoryd`: `github.com:443`, `api.github.com:443`. Temporal, flagd, postgres, agent, ci-runner and collector are internal and in `NO_PROXY`. Go (net/http, gRPC) and git honour the variables.
 - **Add a host:** put it in `deploy/local/.env` as `FACTORY_EGRESS_ALLOW_AGENT=pypi.org:443,files.pythonhosted.org:443` or `FACTORY_EGRESS_ALLOW_FACTORYD=ghe.example.com:443` (comma separated `host:port`, exact host names, no wildcards), then `make up-app` again. For a GitHub Enterprise `GITHUB_API`, add its host too. Review every addition as a trust decision.
 - **Published ports:** Docker cannot publish ports from containers on internal-only networks, so `host-edge` (socat) listens on `127.0.0.1:8080` and `127.0.0.1:8090` and relays to factoryd and the agent over `agent-net`. factoryd now binds loopback only (it was all interfaces). factoryd to agent traffic does not use `host-edge`.
+- With the `otel` profile, `host-edge-otel` forwards loopback ports 4317 and 4318 (OTLP), 8889 (metrics) and 16686 (Jaeger UI and API) over `obs`. Jaeger and the Collector have no direct external route.
 - **Jaeger** now has `read_only: true`; the in-memory all-in-one image started and served traces with no writable path (uid 10001).
 - **Check:** `make egress-check` (needs `make up-app`) runs inside agent, factoryd and ci-runner. It proves direct connects fail, the proxy answers 403 for example.com, `*.amazonaws.com` (sts, bedrock-runtime, s3), the metadata address, GitHub (from the agent), other host ports and a second model provider, that factoryd reaches only GitHub, that the agent cannot resolve temporal, flagd, postgres or ci-runner, and that ci-runner cannot resolve any proxy. With Ollama up it also checks the model endpoint answers 200 through the proxy; `EGRESS_CHECK_SKIP_MODEL=1` skips that (CI).
+- **Check, otel profile (#60, `docs/specs/60-egress-check-otel.md`):** `EGRESS_CHECK_OTEL=1 make egress-check` after `make up-otel` also probes Jaeger and the Collector from their own network namespace (no internet egress by IP or DNS, published ports on `127.0.0.1` only, factoryd reaches the Jaeger query API). Only `host-edge-otel` publishes the four telemetry ports (#73).
 - **Trust boundaries:** the agent sees only the model endpoint and the collector; factoryd sees only GitHub and its internal peers; ci-runner sees `citree`. Proxy containers hold no secrets and are non-root, read-only, no capabilities. Proxy access logs (host, port, status; no payloads, TLS stays end to end) go to container logs.
 - **Gaps:** (1) the allow-list is by host and port, not content: an allowed host can still receive exfiltrated data (GitHub accepts pushes by design; Ollama on the host is trusted). (2) The proxies and the collector sit on `default` and so have direct egress themselves; only the agent, factoryd and ci-runner are confined. (3) Agent-side verify commands that download dependencies now fail unless the host is added (the ci-runner never could). (4) Postgres, temporal and flagd also join `default` to publish their ports; they hold no model or GitHub credentials. (5) Not a defence against a kernel or Docker escape; plain Docker, trusted repos only (ADR-0014). (6) Squid needs IPv6 disabled in its own netns to reach `host.docker.internal` when it has an unroutable AAAA record. (7) `host.docker.internal:11434` allows whatever listens on that port, bound to the host.
 
@@ -484,6 +499,14 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   needed): `factory_workorders_total{status}`, `factory_workorders_created_total{work_class}`,
   `factory_workorders_duration_seconds{status,work_class}`, `factory_lander_slot_wait_seconds` and
   `factory_lander_land_duration_seconds{outcome,repo}`. No Work Order ID, SHA or PR labels.
+- `GET /v1/runs/{id}/agent?limit=` (spec `docs/specs/42-agent-runs.md`, limit 1..50, default 20; `{id}` is the Work Order ID, 404
+  if unknown): per `invoke_agent` span, model, tokens in and out, duration, tool-call names and a redacted one-line summary,
+  read with one bounded call (3 s, 8 MiB, 7-day lookback) to the Jaeger query API (`-jaeger-query` / `JAEGER_QUERY_URL`, set by
+  `make up-otel`; reached over the new internal `obs` network, direct, not through the egress proxy). Only allow-listed span
+  fields are copied (never tags, logs, prompts, tool arguments or results). Cost is the Work Order total from `agent.completed`
+  audit events (Strands spans carry none). With Jaeger off or failing, the response is `status: "degraded"` with a `reason` and
+  still carries the audit-derived cost and runs. Deep links (`trace_url`, `jaeger_search_url`, and a link on the v0 Work Order
+  page) use the browser-facing `-jaeger-ui` / `JAEGER_UI_URL` (default `http://localhost:16686`).
 - Queue read path (#43, `docs/specs/43-queue-view.md`): `GET /v1/queue[?repo=owner/name]` lists, per repo, the slot holder,
   the waiters (position in arrival order, wait so far; max 100 per repo, 50 repos) and points at the slot-wait and land-duration
   histograms on `/metrics` for history. `GET /v1/workorders/{id}` gains a `queue` field while that Work Order holds or waits
@@ -497,8 +520,8 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   (`event: resync` if over 1000 changed); `: keepalive` every 15 s; at most 32 streams, then `503` with `Retry-After`.
 
 **Not in v0, left for v1** (the web app and image are done, see How the console works): the
-Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views from OTel GenAI spans (`/v1/runs/{id}/agent`,
-needs a trace read path), queue position and wait (API done, see v1 progress; the Queue page is v1 work), Jaeger deep links per Work Order, Grafana panels
+Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views (the API is done, see v1 progress),
+queue position and wait (API done, see v1 progress; the Queue page is v1 work), Grafana panels
 over `/metrics`, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
 stable for a static set; a Work Order updated between two page loads can move across pages.
 

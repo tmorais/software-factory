@@ -73,14 +73,15 @@ services:
       FACTORY_PG_DSN: postgres://factory:factory@postgres:5432/factory?sslmode=disable
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_GRPC:-}   # empty = telemetry off (step 11, ADR-0019); `make up-otel` sets it
       OTEL_SERVICE_NAME: factoryd
+      JAEGER_QUERY_URL: ${FACTORY_JAEGER_QUERY:-}           # Jaeger query API for GET /v1/runs/{id}/agent; empty = off (spec 42). Direct on `obs`, not via the proxy
       HTTP_PROXY: http://egress-factoryd:3128
       HTTPS_PROXY: http://egress-factoryd:3128
       http_proxy: http://egress-factoryd:3128
       https_proxy: http://egress-factoryd:3128
-      NO_PROXY: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,localhost,127.0.0.1
-      no_proxy: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,localhost,127.0.0.1
+      NO_PROXY: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
+      no_proxy: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
     # Every network factoryd is on is internal: no direct route out. GitHub goes through egress-factoryd (ADR-0020).
-    networks: [control, agent-net, frontier-net, gh-egress, ci, store, console-net]
+    networks: [control, agent-net, frontier-net, gh-egress, ci, store, obs, console-net]
     volumes:
       - workspace:/workspace
       - citree:/ci                              # CI checkouts: factoryd + ci-runner only
@@ -181,14 +182,10 @@ services:
     # (HTTP). Not on the ci network: ci-runner has no telemetry wiring and no route to it.
     profiles: ["otel"]
     image: otel/opentelemetry-collector-contrib:0.167.0
-    networks: [default, agent-net]   # agent-net: factoryd and the agent send OTLP here; default: host ports + Jaeger
+    networks: [agent-net, obs]   # internal OTLP ingestion and Jaeger export
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
-    ports:
-      - "127.0.0.1:4317:4317"   # OTLP gRPC (for `make run` on the host)
-      - "127.0.0.1:4318:4318"   # OTLP HTTP
-      - "127.0.0.1:8889:8889"   # metrics, Prometheus format
     depends_on: [jaeger]
     restart: on-failure
     read_only: true
@@ -197,9 +194,8 @@ services:
 
   jaeger:
     profiles: ["otel"]
+    networks: [obs]
     image: jaegertracing/jaeger:2.23.0          # all-in-one: OTLP receiver on :4317/:4318, in-memory storage
-    ports:
-      - "127.0.0.1:16686:16686"   # Jaeger UI and query API
     restart: on-failure
     read_only: true   # verified: in-memory all-in-one needs no writable path (ADR-0020)
     cap_drop: ["ALL"]
@@ -247,6 +243,25 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  host-edge-otel:
+    # Fixed incoming TCP relays only. Telemetry services stay off the default network.
+    profiles: ["otel"]
+    image: software-factory/egress:local
+    command: ["relay", "4317=otel-collector:4317", "4318=otel-collector:4318", "8889=otel-collector:8889", "16686=jaeger:16686"]
+    environment:
+      EGRESS_HEALTH_PORT: "16686"
+    ports:
+      - "127.0.0.1:4317:4317"   # OTLP gRPC (for `make run` on the host)
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+      - "127.0.0.1:8889:8889"   # metrics, Prometheus format
+      - "127.0.0.1:16686:16686"   # Jaeger UI and query API
+    networks: [default, obs]
+    depends_on: [otel-collector, jaeger]
+    restart: on-failure
+    read_only: true
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
 
@@ -298,8 +313,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/agent.Dockerfile
-      target: ci-runner
-    image: software-factory/ci-runner:local
+      target: ${FACTORY_CI_RUNNER_TARGET:-ci-runner}      # ci-runner-selfhost = Go + modules + test deps for `make verify` (spec 62)
+    image: ${FACTORY_CI_RUNNER_IMAGE:-software-factory/ci-runner:local}
     init: true                                  # reap orphans of verify commands
     # Runs repo-controlled commands: no secrets, no egress, no access to the agent (ADR-0014 step 5).
     environment:
@@ -331,6 +346,8 @@ networks:
     internal: true   # factoryd + egress-factoryd only
   ci:
     internal: true                              # no route out: verify commands cannot download or exfiltrate
+  obs:
+    internal: true # factoryd, Jaeger, Collector and loopback telemetry relay (specs 42 and 73)
   store:
     internal: true   # postgres + factoryd only; postgres also joins default to publish 127.0.0.1:5432
   console-net:

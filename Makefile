@@ -1,8 +1,8 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help verify test-verify-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
-COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml)
-WO      ?= examples/workorders/dependency-upgrade.json
+COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
+WO     ?= examples/workorders/dependency-upgrade.json
 ID      ?= wo-2026-000123
 VENV    := agents/.venv
 ENV     := deploy/local/.env
@@ -46,6 +46,16 @@ clean-setup: ## Remove agents/.venv (keeps .env)
 
 ## --- Tests ---
 
+# The Work Order's verification_command for this repo (spec 62). Runs in the ci-runner-selfhost image with no network
+# and no .git: lint + Go unit + Python unit. Never e2e, Postgres or Docker. -count=1 and no pytest cache keep it
+# deterministic and free of writes outside /tmp.
+verify: lint ## Lint + Go unit + Python unit (no network, no .git, no Docker; the ci-runner command)
+	go test -count=1 ./...
+	cd agents && $(PY) -m pytest -q -p no:cacheprovider
+
+test-verify-image: ## Build ci-runner-selfhost and run `make verify` in it with no network, read-only rootfs (spec 62)
+	scripts/test-verify-image.sh
+
 test: test-go test-agents ## Unit tests (Go + Python)
 
 test-console: ## Console v1 (TypeScript): tsc strict build, then node:test on the compiled JS (needs Node 22+)
@@ -78,7 +88,7 @@ up-app: ## Build and start everything in containers (temporal, flagd, postgres, 
 	$(COMPOSE) --profile app up -d --build --wait
 
 up-otel: ## up-app plus OpenTelemetry Collector and Jaeger (UI http://localhost:16686); factoryd and the agent export traces and metrics (ADR-0019)
-	FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(COMPOSE) --profile app --profile otel up -d --build --wait
+	FACTORY_JAEGER_QUERY=http://jaeger:16686 FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(COMPOSE) --profile app --profile otel up -d --build --wait
 
 jaeger: ## Open the Jaeger UI (needs make up-otel)
 	@open http://localhost:16686 2>/dev/null || xdg-open http://localhost:16686 2>/dev/null || echo "http://localhost:16686"
