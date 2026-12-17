@@ -3,10 +3,12 @@ package agenthttp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,6 +17,24 @@ import (
 	"github.com/tmorais/software-factory/internal/playbook"
 )
 
+type hybridTargetSwitch struct {
+	killswitch.Static
+	remaining  int
+	unreadable bool
+}
+
+func (s *hybridTargetSwitch) KilledForRepo(ctx context.Context, repo string) (bool, string, error) {
+	s.remaining--
+	if s.remaining == 0 {
+		if s.unreadable {
+			return false, "", errors.New("flag unavailable")
+		}
+		s.SelfHosting = true
+	}
+	return s.Static.KilledForRepo(ctx, repo)
+}
+
+// spec: S71-7
 // spec: S87-1, S87-2
 func TestHybrid(t *testing.T) {
 	for _, tc := range []struct {
@@ -27,6 +47,12 @@ func TestHybrid(t *testing.T) {
 		{"failed verification", 0, 1, []string{"plan", "implement", "verify"}},
 		{"budget", 4.5, 1, []string{"plan"}},
 		{"killed", 0, 0, nil},
+		{"stop planning", 0, 0, nil},
+		{"stop implementation", 0, 1, []string{"plan"}},
+		{"stop verification", 0, 1, []string{"plan", "implement"}},
+		{"stop review", 0, 1, []string{"plan", "implement", "verify"}},
+		{"stop push", 0, 2, []string{"plan", "implement", "verify", "review"}},
+		{"unreadable", 0, 1, []string{"plan"}},
 		{"invalid", 0, 1, []string{"plan", "implement"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,6 +110,9 @@ func TestHybrid(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"passed": tc.name != "failed verification", "exit_code": 0})
 			})
 			f.runner.Hybrid = &Hybrid{FrontierURL: frontier, CI: &cicontainer.CI{CIRoot: t.TempDir(), RunnerURL: ci}, Kill: killswitch.Static{Global: tc.name == "killed"}}
+			if strings.HasPrefix(tc.name, "stop ") || tc.name == "unreadable" {
+				f.runner.Hybrid.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: len(tc.stages) + 1, unreadable: tc.name == "unreadable"}
+			}
 			res, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo(), SpentUSD: tc.spent})
 			require.Equal(t, tc.stages, stages)
 			if tc.name != "success" {
@@ -104,6 +133,12 @@ func TestHybrid(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tc.stages, stages)
 			require.NotEqual(t, res.HeadSHA, fixed.HeadSHA)
+			stages = nil
+			f.runner.Hybrid.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: 2}
+			_, err = f.runner.AutoFix(context.Background(), playbook.AutoFixRequest{Agent: fixed, WorkOrder: wo(), SpentUSD: fixed.CostUSD, Checks: playbook.ChecksResult{Details: "raw log"}})
+			require.ErrorContains(t, err, killswitch.SelfHostingFlag)
+			require.Equal(t, []string{"plan"}, stages)
+			require.Equal(t, fixed.HeadSHA, sh(t, filepath.Dir(f.remote), "git", "--git-dir="+f.remote, "rev-parse", fixed.Branch))
 		})
 	}
 }

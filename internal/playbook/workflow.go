@@ -101,6 +101,12 @@ func (r *run) killed(step string) bool {
 	if err := workflow.ExecuteActivity(r.short(), r.a.CheckKillSwitch, string(r.wo.WorkClass)).Get(r.ctx, &res); err != nil {
 		res = KillCheckResult{Killed: true, Reason: "kill switch check failed: " + err.Error()}
 	}
+	if !res.Killed && workflow.GetVersion(r.ctx, "selfhost-kill-flag", workflow.DefaultVersion, 1) == 1 {
+		// Global and class flags win (checked first); then the self-hosting flag for this repo (spec 71).
+		if err := workflow.ExecuteActivity(r.short(), r.a.CheckSelfHostingKill, r.wo.Target.Repo).Get(r.ctx, &res); err != nil {
+			res = KillCheckResult{Killed: true, Reason: "self-hosting kill check failed: " + err.Error()}
+		}
+	}
 	if res.Killed {
 		r.st.Reason = fmt.Sprintf("halted before %s: %s", step, res.Reason)
 	}

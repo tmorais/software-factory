@@ -18,7 +18,10 @@ import (
 type Hybrid struct {
 	FrontierURL string
 	CI          *cicontainer.CI
-	Kill        killswitch.Checker
+	Kill        interface {
+		killswitch.Checker
+		killswitch.TargetChecker
+	}
 }
 
 func (h *Hybrid) check(ctx context.Context, wo workorder.WorkOrder) error {
@@ -26,6 +29,9 @@ func (h *Hybrid) check(ctx context.Context, wo workorder.WorkOrder) error {
 		return forge.NonRetryable("Killed", fmt.Errorf("missing kill switch"))
 	}
 	killed, reason, err := h.Kill.Killed(ctx, string(wo.WorkClass))
+	if err == nil && !killed {
+		killed, reason, err = h.Kill.KilledForRepo(ctx, wo.Target.Repo)
+	}
 	if err != nil || killed {
 		return forge.NonRetryable("Killed", fmt.Errorf("hybrid stopped: %s (%v)", reason, err))
 	}
