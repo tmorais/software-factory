@@ -1,0 +1,25 @@
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	0.224s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	6.610s
+ok  	github.com/tmorais/software-factory/internal/api	1.138s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.291s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.599s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	4.021s
+ok  	github.com/tmorais/software-factory/internal/forge	0.414s
+ok  	github.com/tmorais/software-factory/internal/killswitch	0.052s
+ok  	github.com/tmorais/software-factory/internal/lander	1.003s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.232s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.156s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.070s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.177s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.158s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.071s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.466s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+cd agents && $TMPDIR/rv-90-auto/w/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 69%]
+................................                                         [100%]
+104 passed in 10.27s
