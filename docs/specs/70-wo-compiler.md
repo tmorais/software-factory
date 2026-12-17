@@ -43,7 +43,7 @@ including no pointer record.
 | `plan.verification_command` | `make verify` |
 | `policy.risk_ceiling` | `medium`; `low` for dependency-upgrade, cve-patch, flaky-test |
 | `policy.forbidden_paths` | the "always" set, then the "first cutover" set of spec 49 section 2 |
-| `policy.budget` | tier `self`; `max_usd` feature 15, refactor 15, bugfix 8, dependency-upgrade 5, cve-patch 5, flaky-test 5. A class with no budget (migration) is refused until configured |
+| `policy.budget` | tier `self`; `max_usd` feature 15, refactor 15, bugfix 8, dependency-upgrade 5, cve-patch 5, flaky-test 5. A class with no budget (migration) is always refused |
 | `provenance` | `human`, `agent://factory/self-hosting@software-factory` |
 
 Spec format read: a `Status` table row; an `## Open questions` section (empty or "None" means none); a
