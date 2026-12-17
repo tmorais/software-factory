@@ -1,4 +1,4 @@
-.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-integration test-pg lint up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-console test-integration test-pg lint up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml)
@@ -8,6 +8,8 @@ VENV    := agents/.venv
 ENV     := deploy/local/.env
 # Agent tests use the project venv when it exists (make setup), else whatever `python` is on PATH.
 PG_DSN  ?= postgres://factory:factory@localhost:5432/factory?sslmode=disable
+# host:port only, for logs: the DSN itself is never echoed (spec 59, S59-4).
+PG_HOSTPORT = $(firstword $(subst /, ,$(lastword $(subst @, ,$(firstword $(subst ?, ,$(PG_DSN)))))))
 PY      := $(if $(wildcard $(VENV)/bin/python),$(abspath $(VENV))/bin/python,python)
 
 help: ## List targets
@@ -46,6 +48,9 @@ clean-setup: ## Remove agents/.venv (keeps .env)
 
 test: test-go test-agents ## Unit tests (Go + Python)
 
+test-console: ## Console v1 (TypeScript): tsc strict build, then node:test on the compiled JS (needs Node 22+)
+	cd console && npm ci --ignore-scripts --no-audit --no-fund && npm test
+
 test-go: ## Go unit tests
 	go test ./...
 
@@ -59,7 +64,8 @@ test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
 
 test-pg: ## Postgres store contract, audit chain and lander lock tests against PG_DSN (make up first; CI uses a service container)
-	FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
+	@echo "test-pg: Postgres at $(PG_HOSTPORT)"
+	@FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 
 lint: ## gofmt + go vet
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
@@ -68,7 +74,7 @@ lint: ## gofmt + go vet
 up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d
 
-up-app: ## Build and start everything in containers (temporal, flagd, postgres, factoryd :8080, agent :8090, egress proxies); stop `make run` first
+up-app: ## Build and start everything in containers (temporal, flagd, postgres, factoryd :8080, agent :8090, console :8088, egress proxies); stop `make run` first
 	$(COMPOSE) --profile app up -d --build --wait
 
 up-otel: ## up-app plus OpenTelemetry Collector and Jaeger (UI http://localhost:16686); factoryd and the agent export traces and metrics (ADR-0019)
@@ -80,7 +86,7 @@ jaeger: ## Open the Jaeger UI (needs make up-otel)
 egress-check: ## Prove from inside the containers that egress is allow-listed (make up-app first; EGRESS_CHECK_SKIP_MODEL=1 without Ollama; ADR-0020)
 	@COMPOSE='$(COMPOSE)' scripts/egress-check.sh
 
-build-images: ## Build the factoryd and agent images
+build-images: ## Build the factoryd, agent and console images
 	$(COMPOSE) --profile app build
 
 logs: ## Tail logs of the containerized stack
@@ -89,7 +95,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app --profile otel down
 
-run: ## Run Factory API + worker (fakes for agent, CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order

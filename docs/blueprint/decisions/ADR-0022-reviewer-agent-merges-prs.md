@@ -53,3 +53,4 @@ n/a (Proposed).
 ## History
 - 2026-12-13: proposed. Amends the "never merges" wording of ADR-0021.
 - 2026-12-13: ADR-0024 adds reviewer-run full test suite, a spec trace and a committed, sanitized proof of work to the merge gates.
+- 2026-12-13: parallel safety (per-PR Postgres port `55000 + N % 1000` and container `rv-pg-<N>`, `COMPOSE_PROJECT_NAME=rv<N>`), sanitize-then-check as a precondition of the proof commit, and owner-only `Owner decision` comments (#59, spec 59).
