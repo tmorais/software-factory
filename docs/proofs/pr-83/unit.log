@@ -22,7 +22,7 @@ ok  	github.com/tmorais/software-factory/internal/workorder	0.287s
 ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	1.053s
 ?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
 ?   	github.com/tmorais/software-factory/policies	[no test files]
-cd agents && /var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T//worktree/agents/.venv/bin/python -m pytest -q
+cd agents && $TMPDIR/worktree/agents/.venv/bin/python -m pytest -q
 ........................................................................ [ 62%]
 ............................................                             [100%]
 116 passed in 10.81s
