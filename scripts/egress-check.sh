@@ -180,7 +180,7 @@ otel_ports() { # service container-id
   [ "$n" -gt 0 ] || bad "$1: publishes no ports (expected loopback bindings)"
 }
 
-if [ -z "${EGRESS_CHECK_OTEL:-}" ]; then
+if [ "${EGRESS_CHECK_OTEL:-}" != 1 ]; then
   say
   say "otel profile: skipped (set EGRESS_CHECK_OTEL=1 after make up-otel to check Jaeger and the Collector)"   # spec: S60-1
 else
@@ -191,23 +191,28 @@ else
     say "$svc"
     cid=$(otel_cid "$svc")
     if [ -z "$cid" ]; then bad "$svc: not running (make up-otel)"; continue; fi
-    # spec: S60-2 (jaeger: IP and DNS) and S60-3 (collector: IP and DNS)
-    out=$(docker run --rm -i --network "container:$cid" --entrypoint python software-factory/ci-runner:local - "$svc" <<<"$OTEL_PROBE" 2>&1) || true
+    # spec: S60-2 (jaeger: IP and DNS)
+    # spec: S60-3 (collector: IP and DNS)
+    # spec: S60-6 (a partial or failed probe must never pass)
+    out=$(docker run --rm -i --network "container:$cid" --entrypoint python software-factory/ci-runner:local - "$svc" <<<"$OTEL_PROBE" 2>&1) || bad "$svc: probe exited with status $?"
+    results=0
     [ -n "$out" ] || { bad "$svc: probe produced no output (is software-factory/ci-runner:local built? make up-otel)"; continue; }
     while IFS= read -r l; do
       case "$l" in
-        "PASS "*) ok "${l#PASS }" ;;
-        "FAIL "*) bad "${l#FAIL }" ;;
+        "PASS $svc: "*) results=$((results + 1)); ok "${l#PASS }" ;;
+        "FAIL $svc: "*) results=$((results + 1)); bad "${l#FAIL }" ;;
         *) bad "$svc: unexpected probe output: $l" ;;
       esac
     done <<<"$out"
+    [ "$results" = 7 ] || bad "$svc: expected four connection and three DNS results, got $results"
     otel_ports "$svc" "$cid"   # spec: S60-4 (loopback-only published ports)
   done
 
   say
   say "factoryd -> jaeger"
   # spec: S60-5: factoryd reaches the Jaeger query API over an internal network, without the proxy.
-  if fd "wget -q -T 5 -O /dev/null http://jaeger:16686/api/services"; then
+  if response=$(fd "wget -Y off -S -T 5 -O /dev/null http://jaeger:16686/api/services") &&
+     [ "$(awk '/HTTP\// {print $2; exit}' <<<"$response")" = 200 ]; then
     ok "factoryd: Jaeger query API http://jaeger:16686/api/services answers"
   else
     bad "factoryd: cannot reach the Jaeger query API http://jaeger:16686/api/services"
