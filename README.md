@@ -37,29 +37,29 @@ Rules for anyone (human or agent) changing code are in [`AGENTS.md`](AGENTS.md).
 
 ## Quick start
 
-Prereqs: Go 1.26+, Python 3.12+, Docker, `jq`; Ollama or an Anthropic API key for real agent runs.
+Prereqs: Go 1.26+, Python 3.12+, Docker, `jq`; hybrid runs require Ollama, Anthropic and GitHub access.
 `make doctor` checks them (read-only); `make setup` creates `agents/.venv`, `deploy/local/.env` and pulls images.
 
 ```bash
 make doctor setup               # check the machine, one-time local setup
 make test test-e2e              # everything green before you touch anything
 make up                         # Temporal dev server (UI on :8233) + flagd + Postgres
-make run                        # Factory API on :8080 + playbook worker, fakes for external systems
-# or, all in containers: make up-app   (factoryd :8080, agent :8090/ping, ci-runner, egress proxies; stop `make run` first; `make egress-check` proves the egress allow-list)
-# optional telemetry: make up-otel   (adds OTel Collector + Jaeger UI on :16686; `make jaeger` opens it, ADR-0019)
+FACTORY_AGENT=fake make run     # Factory API on :8080 + playbook worker, fakes for external systems
+# or, all in containers: FACTORY_AGENT=fake make up-app   (factoryd :8080, agent :8090/ping, ci-runner, egress proxies; stop `make run` first; `make egress-check` proves the egress allow-list)
+# optional telemetry: FACTORY_AGENT=fake make up-otel   (adds OTel Collector + Jaeger UI on :16686; `make jaeger` opens it, ADR-0019)
 make demo-create                # submit examples/workorders/dependency-upgrade.json
 make demo-get                   # Work Order + live workflow state
 make down                       # stop everything
 ```
 
-Real run against a sandbox repo (needs `FACTORY_AGENT=http`, `FACTORY_CI=container` and GitHub App credentials (or `GITHUB_TOKEN`) in
+Real run against a sandbox repo (uses hybrid by default with `FACTORY_CI=container` and GitHub App credentials (or `GITHUB_TOKEN`) in
 `deploy/local/.env`; add `FACTORY_RISK=rules` for the rules-only risk scorer, `FACTORY_POLICY=cedar` for the Cedar policy gate, `FACTORY_LANDER=github` for the real squash-merge queue (merges the sandbox PR for real); see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
 `make up-app && make demo-sandbox && make demo-get`.
 
 Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` in
 `deploy/flags/factory-flags.flagd.json` (flagd hot-reloads), then submit a new Work Order.
 
-Human gate demo: `go run ./cmd/factoryd -fake-risk=medium`, submit a Work Order with `risk_ceiling: medium`, then:
+Human gate demo: `go run ./cmd/factoryd -agent=fake -fake-risk=medium`, submit a Work Order with `risk_ceiling: medium`, then:
 
 ```bash
 curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"thiago"}'
@@ -68,6 +68,33 @@ curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":
 ## Architecture
 
 ### Hybrid development workflow
+
+**`factoryd` defaults to `-agent=hybrid`** for both initial changes and Auto-Fix.
+Each attempt runs inside the existing Temporal agent activity.
+
+| Stage | Executor | Handoff |
+|---|---|---|
+| Plan | Claude via Strands, no tools | Work Order task → implementation plan |
+| Implement | Local Qwen via Ollama | Plan and task → sandboxed edits in at most two model turns |
+| Verify | Isolated ci-runner | Staged Git tree → receipt-bound check result |
+| Review | Fresh Claude session, no tools | Task, plan, verified tree ID and changed lines → exact `APPROVE` required |
+| Publish | factoryd | Check the commit tree, push the approved SHA, continue the existing playbook |
+
+**Before running**, authorize sending task text and changed lines to Anthropic. In
+`deploy/local/.env`, configure GitHub authentication, `FACTORY_FRONTIER_API_KEY`
+and `FACTORY_MODEL_PROVIDER=ollama`. Leave the legacy `ANTHROPIC_API_KEY` unset.
+Run Ollama with `OLLAMA_NO_CLOUD=1` and pull the writer model with `make ollama-pull`.
+Override `FACTORY_MODEL_ID` for the writer or `FACTORY_FRONTIER_MODEL_ID` for Claude.
+Use `make up-app` to start the services. For host deployments set `FRONTIER_URL`,
+`AGENT_URL` and `CI_URL` to their respective Strands and CI endpoints.
+
+A missing provider, failed verification, exhausted budget or blocked review stops publication.
+There is no automatic fallback. `FACTORY_AGENT=http` selects the single-provider runner.
+`FACTORY_AGENT=fake` runs the offline demo. Post-push CI, risk and landing still default
+to simulations. Select `FACTORY_CI=container` for real post-push checks.
+See [ADR-0026](docs/blueprint/decisions/ADR-0026-hybrid-routing.md).
+
+#### Interactive workflow
 
 Developers can opt into the [Orca pilot](docs/blueprint/platform/02-orca-hybrid-pilot.md)
 in a disposable worktree. Frontier models handle decisions and review. A local model
@@ -347,7 +374,7 @@ flowchart LR
    [`charter.go`](internal/workorder/charter.go) → [`activities.go`](internal/playbook/activities.go) (the ports) →
    [`workflow.go`](internal/playbook/workflow.go) → [`api.go`](internal/api/api.go) →
    [`cmd/factoryd/main.go`](cmd/factoryd/main.go) (wiring and flags).
-4. Run it: `make doctor setup test test-e2e`, then `make up-app demo-create demo-get`, and open the Temporal UI at
+4. Run it: `make doctor setup test test-e2e`, then `FACTORY_AGENT=fake make up-app demo-create demo-get`, and open the Temporal UI at
    http://localhost:8233 to watch the workflow.
 5. Pick up the next step in [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md).
 
