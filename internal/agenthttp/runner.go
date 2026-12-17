@@ -48,6 +48,10 @@ type Runner struct {
 	// Heartbeat is called every HeartbeatEvery while the activity works. Default activity.RecordHeartbeat.
 	Heartbeat      func(ctx context.Context)
 	HeartbeatEvery time.Duration
+	// Audit receives agent.push-refused when the pre-push check refuses a change (optional).
+	Audit playbook.AuditSink
+	// MaxPaths and MaxAddedLines cap the pre-push check; zero means the defaults.
+	MaxPaths, MaxAddedLines int
 }
 
 var _ playbook.AgentRunner = (*Runner)(nil)
@@ -99,11 +103,11 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
-	ar, err := r.execute(ctx, g, wo, task, tree, req.SpentUSD)
+	ar, err := r.execute(ctx, g, wo, task, tree, branch, req.SpentUSD)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
-	sha, err := r.commitAndPush(ctx, g, branch, fmt.Sprintf("%s: %s (%s)", wo.WorkClass, firstLine(task), wo.ID), ar)
+	sha, err := r.commitAndPush(ctx, wo, g, branch, fmt.Sprintf("%s: %s (%s)", wo.WorkClass, firstLine(task), wo.ID), ar)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
@@ -135,11 +139,11 @@ func (r *Runner) AutoFix(ctx context.Context, req playbook.AutoFixRequest) (play
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
-	ar, err := r.execute(ctx, g, wo, fixTask, tree, req.SpentUSD)
+	ar, err := r.execute(ctx, g, wo, fixTask, tree, req.Agent.Branch, req.SpentUSD)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
-	sha, err := r.commitAndPush(ctx, g, req.Agent.Branch, fmt.Sprintf("auto-fix %d: %s (%s)", req.Attempt, strings.Join(req.Checks.Failures, ", "), wo.ID), ar)
+	sha, err := r.commitAndPush(ctx, wo, g, req.Agent.Branch, fmt.Sprintf("auto-fix %d: %s (%s)", req.Attempt, strings.Join(req.Checks.Failures, ", "), wo.ID), ar)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
@@ -240,9 +244,22 @@ func (r *Runner) call(ctx context.Context, url string, payload map[string]any, i
 	return ar, nil
 }
 
-// commitAndPush stages everything, refuses an empty change, commits and force-pushes the
+func (r *Runner) screen(ctx context.Context, wo workorder.WorkOrder, g forge.Git, branch string) error {
+	// P08, spec 65: forbidden paths and secrets stop here, before anything leaves the machine.
+	chk := prePush{forbidden: wo.Policy.ForbiddenPaths, maxPaths: r.MaxPaths, maxAddedLines: r.MaxAddedLines}
+	ref, err := chk.check(ctx, g)
+	if err != nil {
+		return err
+	}
+	if ref != nil {
+		return r.refuse(ctx, wo, branch, ref)
+	}
+	return nil
+}
+
+// commitAndPush stages everything, refuses an empty change or one the pre-push check denies, commits and force-pushes the
 // fixed branch (each attempt rebuilds the branch, so force is what makes retries idempotent).
-func (r *Runner) commitAndPush(ctx context.Context, g forge.Git, branch, msg string, ar agentResponse) (string, error) {
+func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g forge.Git, branch, msg string, ar agentResponse) (string, error) {
 	if r.Hybrid == nil {
 		if _, err := g.Run(ctx, "add", "--all"); err != nil {
 			return "", err
@@ -254,6 +271,11 @@ func (r *Runner) commitAndPush(ctx context.Context, g forge.Git, branch, msg str
 	}
 	if st == "" {
 		return "", forge.NonRetryable("NoChanges", errors.New("agent completed but changed no files"))
+	}
+	if r.Hybrid == nil {
+		if err := r.screen(ctx, wo, g, branch); err != nil {
+			return "", err
+		}
 	}
 	if _, err := g.Run(ctx, "commit", "--quiet", "--no-verify", "-m", msg, "-m", truncate(ar.Summary, 4000)); err != nil {
 		return "", err

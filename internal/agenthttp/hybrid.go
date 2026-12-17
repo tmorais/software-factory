@@ -38,7 +38,7 @@ func (h *Hybrid) check(ctx context.Context, wo workorder.WorkOrder) error {
 	return nil
 }
 
-func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrder, task, tree string, spent float64) (agentResponse, error) {
+func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrder, task, tree, branch string, spent float64) (agentResponse, error) {
 	h := r.Hybrid
 	if h == nil {
 		return r.invoke(ctx, wo, task, tree)
@@ -101,7 +101,7 @@ func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrde
 	if err = h.check(ctx, wo); err != nil {
 		return total, err
 	}
-	id, diff, err := h.verify(ctx, g, wo)
+	id, diff, err := r.verify(ctx, g, wo, branch)
 	if err != nil {
 		return total, err
 	}
@@ -118,12 +118,16 @@ func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrde
 
 // Freeze the index once. CI gets a separate copy and commitAndPush never
 // re-stages the worker's mutable workspace after review.
-func (h *Hybrid) verify(ctx context.Context, g forge.Git, wo workorder.WorkOrder) (string, string, error) {
+func (r *Runner) verify(ctx context.Context, g forge.Git, wo workorder.WorkOrder, branch string) (string, string, error) {
+	h := r.Hybrid
 	if _, err := g.Run(ctx, "add", "--all"); err != nil {
 		return "", "", err
 	}
 	id, err := g.Run(ctx, "write-tree")
 	if err != nil {
+		return "", "", err
+	}
+	if err := r.screen(ctx, wo, g, branch); err != nil {
 		return "", "", err
 	}
 	diff, err := g.StagedPatch(ctx)
@@ -132,6 +136,12 @@ func (h *Hybrid) verify(ctx context.Context, g forge.Git, wo workorder.WorkOrder
 	}
 	if diff == "" || len(diff) > 64000 || !utf8.ValidString(diff) || strings.Contains(diff, "GIT binary patch") {
 		return "", "", forge.NonRetryable("UnreviewablePatch", fmt.Errorf("empty, oversized or binary patch"))
+	}
+	// The frontier sees removals and diff headers as well as additions.
+	for _, rule := range secretRules {
+		if rule.re.MatchString(diff) {
+			return "", "", r.refuse(ctx, wo, branch, &refusal{kind: "secret", findings: []string{"secret pattern " + rule.name + " in outbound patch"}})
+		}
 	}
 	dir, err := os.MkdirTemp(h.CI.CIRoot, "hybrid-")
 	if err != nil {

@@ -55,6 +55,9 @@ func newFixture(t *testing.T) *fixture {
 	sh(t, root, "git", "init", "--quiet", "--bare", "--initial-branch=main", f.remote)
 	sh(t, root, "git", "init", "--quiet", "--initial-branch=main", seed)
 	require.NoError(t, os.WriteFile(filepath.Join(seed, "requirements.txt"), []byte("requests==2.31.0\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(seed, "policies"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(seed, "policies", "a.cedar"), []byte("permit(principal, action, resource);\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(seed, "notes.md"), []byte("notes\n"), 0o644))
 	sh(t, seed, "git", "add", ".")
 	sh(t, seed, "git", "commit", "--quiet", "-m", "seed")
 	sh(t, seed, "git", "push", "--quiet", f.remote, "main")
@@ -171,7 +174,7 @@ func TestPlantedGitConfigInWorkTreeIsIgnored(t *testing.T) {
 	_, statErr := os.Stat(marker)
 	require.True(t, os.IsNotExist(statErr), "planted fsmonitor/hook must not execute")
 	files := sh(t, ".", "git", "--git-dir="+f.remote, "ls-tree", "-r", "--name-only", res.HeadSHA)
-	require.Equal(t, "requirements.txt", files, "planted .git must not be committed")
+	require.Equal(t, "notes.md\npolicies/a.cedar\nrequirements.txt", files, "planted .git must not be committed")
 }
 
 func TestRetryReusesOpenPR(t *testing.T) {

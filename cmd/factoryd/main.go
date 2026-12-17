@@ -131,7 +131,7 @@ func main() {
 
 	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()).WithSelfRepo(envOr("FACTORY_SELF_REPO", ""))
 	hybrid := &agenthttp.Hybrid{FrontierURL: envOr("FRONTIER_URL", "http://localhost:8092"), Kill: kill, CI: &cicontainer.CI{RunnerURL: *ciURL, CIRoot: *ciRoot}}
-	agent, err := buildAgent(log, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot, hybrid)
+	agent, err := buildAgent(log, audit, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot, hybrid)
 	if err != nil {
 		fatal(log, "agent runner", err)
 	}
@@ -257,7 +257,7 @@ func buildAudit(ctx context.Context, log *slog.Logger, mode, dsn string) (playbo
 func defaultAgentMode() string { return envOr("FACTORY_AGENT", "hybrid") }
 
 func realAgent(mode string) bool { return mode == "http" || mode == "hybrid" }
-func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string, hybrid *agenthttp.Hybrid) (playbook.AgentRunner, error) {
+func buildAgent(log *slog.Logger, audit playbook.AuditSink, mode, url, ghAPI, wsRoot, gitRoot string, hybrid *agenthttp.Hybrid) (playbook.AgentRunner, error) {
 	switch mode {
 	case "fake":
 		return &fakes.Agent{CostUSD: 4.5}, nil
@@ -278,7 +278,7 @@ func buildAgent(log *slog.Logger, mode, url, ghAPI, wsRoot, gitRoot string, hybr
 			"agent_url", url, "github_api", ghAPI, "github_auth", auth)
 		return &agenthttp.Runner{
 			Hybrid: hybrid, AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
-			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log,
+			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log, Audit: audit,
 		}, nil
 	default:
 		return nil, errors.New("-agent must be hybrid, fake or http, got " + mode)

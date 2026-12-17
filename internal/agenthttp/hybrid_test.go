@@ -142,3 +142,77 @@ func TestHybrid(t *testing.T) {
 		})
 	}
 }
+
+// spec: S65-9
+func TestHybridScreensBeforeReview(t *testing.T) {
+	for _, attempt := range []string{"initial", "auto-fix"} {
+		for _, kind := range []string{"secret", "forbidden-path", "removed-secret", "secret-name"} {
+			t.Run(attempt+"/"+kind, func(t *testing.T) {
+				f := newFixture(t)
+				if kind == "removed-secret" {
+					seed := filepath.Join(filepath.Dir(f.remote), "seed")
+					write(t, seed, "key.txt", fakeGHToken+"\n")
+					sh(t, seed, "git", "add", "key.txt")
+					sh(t, seed, "git", "commit", "-m", "fixture")
+					sh(t, seed, "git", "push", f.remote, "main")
+				}
+				a := &auditRec{}
+				f.runner.Audit = a
+				w := wo()
+				w.Policy.ForbiddenPaths = []string{"policies/**"}
+				ctx := context.Background()
+				var first playbook.AgentResult
+				if attempt == "auto-fix" {
+					var err error
+					first, err = f.runner.Run(ctx, playbook.AgentRequest{WorkOrder: w})
+					require.NoError(t, err)
+				}
+				reply := func(rw http.ResponseWriter, role, model string) {
+					_ = json.NewEncoder(rw).Encode(agentResponse{Role: role, WorkOrderID: w.ID, Status: "completed", CostUSD: 0.25, Model: model, Summary: "pin requests"})
+				}
+				frontier := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+					var p map[string]any
+					if err := json.NewDecoder(req.Body).Decode(&p); err != nil || p["role"] != "plan" {
+						t.Error("unexpected frontier review or CI call")
+						http.Error(rw, "blocked", 400)
+						return
+					}
+					reply(rw, "plan", "anthropic/test")
+				}))
+				defer frontier.Close()
+				f.runner.Hybrid = &Hybrid{FrontierURL: frontier.URL, CI: &cicontainer.CI{CIRoot: t.TempDir(), RunnerURL: frontier.URL}, Kill: killswitch.Static{}}
+				f.agent = func(rw http.ResponseWriter, p map[string]any) {
+					ws := p["workspace"].(string)
+					switch kind {
+					case "secret":
+						write(t, ws, "key.txt", "++ "+fakeGHToken+"\n")
+					case "forbidden-path":
+						write(t, ws, "policies/new.cedar", "x\n")
+					case "secret-name":
+						write(t, ws, "policies/"+fakeGHToken, "x\n")
+					case "removed-secret":
+						require.NoError(t, os.Remove(filepath.Join(ws, "key.txt")))
+					}
+					reply(rw, "implement", "ollama/test")
+				}
+				var err error
+				if attempt == "auto-fix" {
+					_, err = f.runner.AutoFix(ctx, playbook.AutoFixRequest{WorkOrder: w, Agent: first, Attempt: 1})
+					require.Equal(t, first.HeadSHA, remoteHead(t, f, first.Branch))
+				} else {
+					_, err = f.runner.Run(ctx, playbook.AgentRequest{WorkOrder: w})
+					require.False(t, remoteHasBranch(f, "factory/"+w.ID))
+				}
+				require.Equal(t, ErrTypePrePush, nonRetryableType(err), "%v", err)
+				require.NotContains(t, err.Error(), fakeGHToken)
+				require.Len(t, a.events, 1)
+				b, e := json.Marshal(a.events)
+				require.NoError(t, e)
+				require.NotContains(t, string(b), fakeGHToken)
+				cost, ok := attemptCost(t, err)
+				require.True(t, ok)
+				require.Equal(t, 0.5, cost.CostUSD)
+			})
+		}
+	}
+}

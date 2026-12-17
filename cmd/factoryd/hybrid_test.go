@@ -19,7 +19,7 @@ func TestAgentModes(t *testing.T) {
 	t.Setenv("GITHUB_APP_PRIVATE_KEY_FILE", "")
 	for _, mode := range []string{"hybrid", "http", "fake"} {
 		t.Setenv("FACTORY_AGENT", mode)
-		a, err := buildAgent(slog.Default(), defaultAgentMode(), "http://worker", "", "", "", &agenthttp.Hybrid{})
+		a, err := buildAgent(slog.Default(), nil, defaultAgentMode(), "http://worker", "", "", "", &agenthttp.Hybrid{})
 		require.NoError(t, err)
 		if mode == "fake" {
 			require.IsType(t, &fakes.Agent{}, a)
