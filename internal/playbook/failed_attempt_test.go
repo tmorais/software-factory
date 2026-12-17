@@ -45,6 +45,16 @@ func known(cost float64) error {
 	return playbook.WithAttemptCost(errors.New("agent 500"), cost, true)
 }
 
+func TestHybridPartialSpend(t *testing.T) { // spec: S87-2
+	w := wo(workorder.A3)
+	w.Policy.Budget.MaxUSD = 40
+	failure := playbook.WithAttemptCost(errors.New("review timeout"), 2, false)
+	h := newHarness(t, w, playbook.Ports{Agent: &fakes.Agent{CostUSD: 5, Fail: []error{failure}}})
+	st := h.run(t, w)
+	require.Equal(t, workorder.StatusLanded, st.Status)
+	require.InDelta(t, 17, st.SpentUSD, 0.001, "plan + unknown review estimate + retry")
+}
+
 func TestFailedAttemptBudget(t *testing.T) {
 	t.Run("S66-1 success charges as today", func(t *testing.T) { // spec: S66-1
 		w := wo(workorder.A3)
