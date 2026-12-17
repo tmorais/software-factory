@@ -352,7 +352,7 @@ GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmora
   outcome counts), `factory.lander.slot_wait` and `factory.lander.land_duration` (histograms in seconds by `outcome`, `repo`; the ADR-0004 signals, only
   recorded when the lander is on). The slog line from step 6 stays.
 - **Trust boundaries:** ci-runner keeps its `internal` network and has no telemetry variables and no route to the Collector. The agent still has an explicit
-  env allowlist (two OTEL variables added; no `GITHUB_TOKEN`). Collector and Jaeger publish only on 127.0.0.1. Exporter failures log a warning and never fail a Work Order.
+  env allowlist (two OTEL variables added; no `GITHUB_TOKEN`). The otel-only relay publishes Jaeger and Collector endpoints on 127.0.0.1. Exporter failures log a warning and never fail a Work Order.
 - **Smoke (2026-12-11, `FACTORY_AGENT=fake make up-otel`, `make demo-create`):** Jaeger showed one `factoryd` trace of 53 spans (workflow, every activity,
   the seven `factory.*` spans) and `factory_workorders_total{status="running|landed"}` on :8889. A real agent call (gemma4 on host Ollama, a one-file
   workspace, `traceparent` sent by curl) produced `invoke_agent`, `chat` (input/output tokens), `execute_tool read_file` and `agent.invocation` in the same
@@ -423,13 +423,15 @@ cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-creat
   | `gh-egress` | factoryd, egress-factoryd |
   | `ci` | factoryd, ci-runner |
   | `store` | factoryd, postgres |
+  | `obs` | factoryd, jaeger, otel-collector, host-edge-otel |
 
-  `default` (not internal) holds only what must publish a port or reach the outside: temporal, flagd, postgres, collector, jaeger, the two proxies and host-edge.
+  `default` (not internal) holds only what must publish a port or reach the outside: temporal, flagd, postgres, the proxies, host-edge and host-edge-otel.
 - **Allow-list:**
   - `egress-agent`: the model endpoint from `FACTORY_MODEL_PROVIDER`. `ollama` allows the host:port of `OLLAMA_HOST` (default `host.docker.internal:11434`, resolved through `extra_hosts: host-gateway`, so it works on Docker Desktop and Linux); `anthropic` allows `api.anthropic.com:443`; an unset provider allows nothing. Telemetry bypasses the proxy (collector is in `NO_PROXY`).
   - `egress-factoryd`: `github.com:443`, `api.github.com:443`. Temporal, flagd, postgres, agent, ci-runner and collector are internal and in `NO_PROXY`. Go (net/http, gRPC) and git honour the variables.
 - **Add a host:** put it in `deploy/local/.env` as `FACTORY_EGRESS_ALLOW_AGENT=pypi.org:443,files.pythonhosted.org:443` or `FACTORY_EGRESS_ALLOW_FACTORYD=ghe.example.com:443` (comma separated `host:port`, exact host names, no wildcards), then `make up-app` again. For a GitHub Enterprise `GITHUB_API`, add its host too. Review every addition as a trust decision.
 - **Published ports:** Docker cannot publish ports from containers on internal-only networks, so `host-edge` (socat) listens on `127.0.0.1:8080` and `127.0.0.1:8090` and relays to factoryd and the agent over `agent-net`. factoryd now binds loopback only (it was all interfaces). factoryd to agent traffic does not use `host-edge`.
+- With the `otel` profile, `host-edge-otel` forwards loopback ports 4317 and 4318 (OTLP), 8889 (metrics) and 16686 (Jaeger UI and API) over `obs`. Jaeger and the Collector have no direct external route.
 - **Jaeger** now has `read_only: true`; the in-memory all-in-one image started and served traces with no writable path (uid 10001).
 - **Check:** `make egress-check` (needs `make up-app`) runs inside agent, factoryd and ci-runner. It proves direct connects fail, the proxy answers 403 for example.com, `*.amazonaws.com` (sts, bedrock-runtime, s3), the metadata address, GitHub (from the agent), other host ports and a second model provider, that factoryd reaches only GitHub, that the agent cannot resolve temporal, flagd, postgres or ci-runner, and that ci-runner cannot resolve any proxy. With Ollama up it also checks the model endpoint answers 200 through the proxy; `EGRESS_CHECK_SKIP_MODEL=1` skips that (CI).
 - **Trust boundaries:** the agent sees only the model endpoint and the collector; factoryd sees only GitHub and its internal peers; ci-runner sees `citree`. Proxy containers hold no secrets and are non-root, read-only, no capabilities. Proxy access logs (host, port, status; no payloads, TLS stays end to end) go to container logs.

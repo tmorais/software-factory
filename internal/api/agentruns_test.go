@@ -417,5 +417,16 @@ func TestComposeKeepsJaegerQueryOnAnInternalNetwork(t *testing.T) { // spec: S42
 	for _, k := range []string{"NO_PROXY", "no_proxy"} {
 		require.Contains(t, strings.Split(c.Services["factoryd"].Environment[k], ","), "jaeger")
 	}
-	require.Equal(t, []string{"127.0.0.1:16686:16686"}, c.Services["jaeger"].Ports, "no new published port")
+	// spec: S73-3
+	require.Empty(t, c.Services["jaeger"].Ports, "Jaeger must not publish directly")
+	var bindings []string
+	for name, svc := range c.Services {
+		for _, port := range svc.Ports {
+			if strings.HasSuffix(port, ":16686") {
+				require.Equal(t, "host-edge-otel", name)
+				bindings = append(bindings, port)
+			}
+		}
+	}
+	require.Equal(t, []string{"127.0.0.1:16686:16686"}, bindings, "no new published port")
 }
