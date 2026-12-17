@@ -60,8 +60,12 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 - One issue per PR. A follow-up found mid-work gets its own issue.
 
 ## Review and merge (ADR-0022)
-- Every PR is reviewed and squash-merged by a reviewer agent that did not write it, pinned to the reviewed SHA,
-  after the merge gates in `.claude/agents/pr-reviewer.md`.
+- An independent reviewer agent reviews each PR it did not write. Once every gate in
+  `.claude/agents/pr-reviewer.md` passes, the reviewer automatically squash-merges the PR pinned to the
+  verified head SHA without asking for routine confirmation. Green CI alone is insufficient.
+- Hold a PR with an unresolved `needs-human` decision. Continue reviewing other PRs. After the owner
+  answers, verify the decision covers the current diff and recheck the gates before merging.
+- Merge one PR at a time. Verify CI on the resulting `main` commit is green before the next merge.
 - Humans do not approve routine PRs. They decide only the escalations listed there: new technology or stack,
   one-way doors, loosening policy, kill switch or budget, credentials, destructive data, guardrail changes, and a
   third review round.

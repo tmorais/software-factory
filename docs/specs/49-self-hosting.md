@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Issue | #49 |
-| Pillar / ADR | P13 (also P15, P02, P09) / ADR-0001, ADR-0003, ADR-0014, ADR-0021, ADR-0022 (ADR-0024 pending, #48) |
-| Status | Draft |
+| Pillar / ADR | P13 (also P15, P02, P09) / ADR-0001, ADR-0003, ADR-0014, ADR-0021, ADR-0022, ADR-0024, ADR-0025 |
+| Status | Approved |
 
 ## Problem
 The owner decided on 2026-12-13 (#49) that, once the foundation is finished, new features of this repo are built by
@@ -20,7 +20,7 @@ requires that no self-modification reaches production without a human-merged PR 
 ## Scope
 - **In:** exit criteria for "foundation done"; the spec-and-issue to Work Order flow; the autonomy level per work
   class for self-changes; where the reviewer and the proof of work sit in the loop; kill switch, budget and model
-  rules for self-hosted runs; scenarios `S49-<n>` for all of it; the open questions the owner must answer.
+  rules for self-hosted runs; scenarios `S49-<n>` for all of it; the owner decisions, recorded under Decisions.
 - **Out:** any code, test, schema, policy or workflow change. Each implementation slice gets its own issue and, where
   it adds technology or reverses a decision, its own ADR. A Council decision on the charter. Self-hosting of other
   repos. Anything from ADR-0024 itself (spec template, proof format); this spec only depends on it.
@@ -47,7 +47,7 @@ gate on the method.
 | 7 | A Work Order compiler turns an approved spec plus its issue into a valid Work Order (proposed: `make wo-from-spec SPEC=docs/specs/<n>-<slug>.md`, built on `workorder.Validate`) | S49-2 |
 | 8 | Live evidence on `factory-sandbox` with the exact self-hosting configuration: at least 5 Work Orders, at least 4 landed, and each of these seen once: Auto-Fix recovers red CI; a forbidden-path change is denied; a kill-switch halt; a budget halt; a human-gate approval and a human-gate rejection | The run list and audit chains; `make audit-verify` is OK; the owner reads the Console |
 | 9 | Baseline of the subagent flow, measured before cutover on the PRs delivered so far: cost per merged PR, wall-clock per PR, review rounds per PR, share of PRs the reviewer sent back. Cutover is not judged "better" without it | A short table in the cutover decision comment on #49 (P11, tenet 5) |
-| 10 | Spec-driven development is in place: ADR-0024 is merged (spec template, scenario IDs, proof of work, reviewer gates 6 and 7), and an ADR for this decision is Accepted | The files exist on `main`; ADR numbering is ADR-0025 or later (ADR-0023 is reserved for Console v1) |
+| 10 | Spec-driven development is in place: ADR-0024 is merged (spec template, scenario IDs, proof of work, reviewer gates 6 and 7), and ADR-0025 (this decision) is Accepted | The files exist on `main`; ADR-0025 moves from Experimental to Accepted when the owner records the cutover decision (ADR-0023 is reserved for Console v1) |
 
 Blueprint items that gate cutover, and the ones that do not:
 
@@ -62,7 +62,7 @@ Blueprint items that gate cutover, and the ones that do not:
 | P09-D02 audit fields (`evidence_hashes`, `decision`, `trace_id`) | No for A2, yes before any A3 self-change class | A2 has a recorded human decision; A3 relies on policy evidence alone |
 | P07 blast radius and mutation score in the risk score | No for A2, yes before A3 | The A2 gate is a decision by a reviewer, not by the score |
 | P13 loops (paper cuts, rule learning, FactoryBench) | No | Self-hosting is the first use of P13; those loops come later |
-| P15 promotion evidence (50 shadow runs, dwell time) | No for A2 under a waiver (open question 4) | Needs the pillar lead's waiver for one repo |
+| P15 promotion evidence (50 shadow runs, dwell time) | No for A2 under a waiver (Decision 4, ADR-0025) | Needs the pillar lead's waiver for one repo |
 
 ### 2. Flow: issue and spec to Work Order (proposed)
 ```
@@ -85,7 +85,7 @@ with Pillar, ADR and Step set, or when `main` has a red required check (S49-17).
 | `target` | `{repo: "tmorais/software-factory", base_branch: "main"}` |
 | `work_class` | the issue's class label (`feature`, `bugfix`, `refactor`, `dependency-upgrade`, `cve-patch`, `flaky-test`, `migration`); a missing label stops the compiler |
 | `autonomy_level` | the table in Autonomy below, never above `workorder.MaxAutonomy` |
-| `intent_ref` | required for `feature` and `refactor` (`aidlc/spaces/` prefix, validated). Proposed: a pointer record `aidlc/spaces/factory/intents/<issue>-<slug>/` that links the approved spec, added in the same PR as the spec (open question 6) |
+| `intent_ref` | required for `feature` and `refactor` (`aidlc/spaces/` prefix, validated). Proposed: a pointer record `aidlc/spaces/factory/intents/<issue>-<slug>/` that links the approved spec, added in the same PR as the spec (Decision 6, ADR-0025) |
 | `plan.units` | one unit per scenario, in ID order: `S<issue>-<n>: <title>. Given <...>. When <...>. Then <...>. Add a test tagged "spec: S<issue>-<n>" at level <level>.` The agent's task is built from the units (local-profile step 3), so units are its whole instruction; the spec path is added as the last unit |
 | `plan.contracts` | `spec:docs/specs/<n>-<slug>.md`, `issue:tmorais/software-factory#<n>`, plus the Contract section's interface names. These are free-form strings in v0; a typed `source` field is a later, additive contract change (invariant 1) |
 | `plan.verification_command` | `make verify` (criterion 3). The agent cannot change it (invariant 7) |
@@ -107,7 +107,7 @@ with Pillar, ADR and Step set, or when `main` has a red required check (S49-17).
 | `AGENTS.md`, `CLAUDE.md` | the review and work-tracking rules |
 | `deploy/flags/**` | kill-switch definitions (invariant 3) |
 
-For the first cutover, also forbidden, and lifted one by one by owner decision (open question 3):
+For the first cutover, also forbidden, and lifted one by one by owner decision (Decision 3, ADR-0025):
 `internal/playbook/workflow.go` (determinism and `GetVersion`, invariant 6), `internal/killswitch/**`,
 `internal/lander/**`, `internal/policy/**`, `internal/risk/**`, `internal/audit/**`, `internal/forge/**`,
 `contracts/workorder/**`, `Makefile`, `deploy/**`, `scripts/**`, `.gitignore`. The rule behind the list: in the first
@@ -128,7 +128,7 @@ Ceilings are in `charter.go` and are not changed by this spec (invariant 2).
 
 Why start every class at A2, not A0 or A1: A2 adds Auto-Fix (workflow: Auto-Fix needs rank >= A2) and keeps a human
 gate. P15 asks for dwell time and shadow evidence per level (P15-D03); this spec asks for a waiver for one repo
-(open question 4) because 50 shadow runs and 8 weeks per level cannot be collected on one repo at the pace of one
+(Decision 4, ADR-0025) because 50 shadow runs and 8 weeks per level cannot be collected on one repo at the pace of one
 feature at a time.
 
 **How the A2 human gate maps to the `pr-reviewer` agent.**
@@ -156,7 +156,7 @@ feature at a time.
   ADR-0022 already lets the reviewer stand in for the owner as merger for this repo's PRs, and the charter's
   ceilings, classes and the Cedar green-lane rule stay as they are. It would be a charter change, and a one-way door
   (ADR-0003, P15-D05: Council), the moment an agent satisfies a human gate for any other repo, for a class at A3 or
-  above, or in `aws`. The first case is for the owner to decide (open question 1); the other three are out of scope
+  above, or in `aws`. The first case is for the owner to decide (Decision 1, ADR-0025); the other three are out of scope
   and need Council. P13 section 3 ("no self-modification reaches production without a human-merged PR") is read as
   "merged under the ADR-0022 rule". If the owner disagrees, the fallback is that the owner posts the decision and the
   reviewer only advises.
@@ -187,7 +187,7 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
   so into `gate.human-decided`, and into the project's Proof field.
 - **Conflict to resolve.** #48 has the reviewer commit `docs/proofs/pr-<N>/` to the PR branch. For a factory PR that
   commit moves the head, which the Lander treats as `HeadMoved`, and the path is on `forbidden_paths`, which the scorer and
-  the `forbidden-paths` policy would deny. See open question 5 for the options and the recommendation.
+  the `forbidden-paths` policy would deny. Decision 5 (ADR-0025): the proof goes in a follow-up docs-only PR, not on the factory branch.
 
 ### 5. Kill switch
 - Invariant 3 holds unchanged: the global flag `factory-kill-global` and the per-class flags
@@ -223,15 +223,17 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
 
 ### 7. Model and provider
 - Local profile, per ADR-0014: `FACTORY_MODEL_PROVIDER` is explicit and fails closed; never `model=None`.
-- **Proposed:** self-hosted runs use `anthropic` with `claude-sonnet-5-5` for the implementing agent. The one live
-  `ollama` run (`qwen3.8:27b`) landed a one-file change, while the earlier default (`gemma4`) failed closed on a trailing
-  newline; neither shows that a local model can change this repo's Go and Temporal code. `ollama` is allowed for
-  shadow (`A0`) comparison runs and cheap classes only after FactoryBench-style results exist (ADR-0005), reported per
-  provider and never mixed (ADR-0014).
-- The API key lives in the agent's environment only (ADR-0014 rule 3); factoryd holds none. The egress allow-list for the
-  agent is `api.anthropic.com:443` (ADR-0020).
-- The reviewer is a Claude Code subagent on Sonnet (`.claude/agents/pr-reviewer.md`), so it shares a model family with the
-  implementing agent, the risk ADR-0022 names. The mitigation stays: fresh context, re-derived facts, written gates, and
+- **Decided (ADR-0025):** self-hosted runs use `ollama` with `qwen3.8:27b` for the implementing agent. This differs from
+  this spec's earlier recommendation (`anthropic` with `claude-sonnet-5-5`); the owner chose the local model on
+  2026-12-13. One live `ollama` run (`qwen3.8:27b`) landed a one-file change, while the earlier default (`gemma4`) failed
+  closed on a trailing newline; neither shows yet that a local model can change this repo's Go and Temporal code, so
+  the budget caps, exit row 8 (run on `factory-sandbox` first) and the failure-rate guardrail in the fitness function
+  are the checks. Results are reported per provider and never mixed (ADR-0005, ADR-0014). Moving a class to
+  `anthropic` is a two-way change recorded in ADR-0025's history.
+- No model API key is needed for `ollama`; factoryd holds no model credentials (ADR-0014 rule 3). The egress allow-list for the
+  agent is the local Ollama endpoint only (ADR-0020), not `api.anthropic.com`.
+- The reviewer is a Claude Code subagent on Sonnet (`.claude/agents/pr-reviewer.md`), and the implementing agent is now a different
+  model family, which lowers the shared-family risk ADR-0022 names. The mitigation stays: fresh context, re-derived facts, written gates, and
   the forbidden-paths list. If a defect escapes, ADR-0022's trigger applies and the reviewer moves to a different model.
 
 ### 8. Self-protection rules
@@ -297,7 +299,7 @@ run on the real local stack against `tmorais/factory-sandbox` (exit row 8).
 - **Given** a factory PR waiting at the human gate that violates a gate (for example, a scenario has no tagged test)
 - **When** the reviewer posts `approve=false` with a reason
 - **Then** the Work Order is `rejected` with `rejected by agent://reviewer/...: <reason>`; the PR stays open with the review
-  comment; nothing lands; a follow-up is a new Work Order (open question 7)
+  comment; nothing lands; a follow-up is a new Work Order (Decision 7, ADR-0025)
 - **Test level:** e2e (future)
 
 ### S49-8: A scenario without a passing test cannot be approved
@@ -387,60 +389,39 @@ run on the real local stack against `tmorais/factory-sandbox` (exit row 8).
 - **Recovery.** If the factory breaks itself (a landed change breaks `make up-app` or the e2e suite), the global kill
   flag stops new runs, and recovery is a human or coordinating-session PR through the existing ADR-0022 path.
 - **Decision hygiene.** This spec states a policy for self-changes and proposes allow-listed decision principals and a
-  kill flag. When the owner approves it, an ADR (ADR-0025 or later, door type recorded, fitness function below) captures it.
+  kill flag. The owner approved it on 2026-12-13, and an ADR (ADR-0025, with door type and the fitness function below) captures it.
 
-## Fitness function (proposed, for the ADR)
+## Fitness function (ADR-0025)
 - 100% of factory-landed PRs to this repo have a `gate.human-decided` audit event by an allow-listed principal, a
-  `proof_ref`, and a squash commit whose SHA equals the decided `head_sha`.
+  `proof_ref`, and a squash merge pinned to the decided PR `head_sha`, with the resulting squash commit SHA recorded separately.
 - Zero factory-landed PRs touch the guardrail set.
 - Change failure rate of factory-landed changes is at or below the subagent-flow baseline (exit row 9), measured as
   reverts and red-`main` events per 30 days. Demote to the subagent flow on any breach.
 
-## Open questions
-Cutover does not start until the owner answers 1 to 4. Each has a recommendation.
+## Decisions
+Owner decisions of 2026-12-13 (comment "approved." on #49), recorded in ADR-0025. They replace the open questions
+this spec carried as a Draft; the numbers are kept so earlier references still resolve. Each states where it differs
+from the recommendation the Draft made.
 
-1. **May the reviewer agent stand in for the A2 human gate on self-changes?**
-   *Recommendation: yes, for `tmorais/software-factory` only, for `feature`, `refactor` and `bugfix` at A2.* The owner records
-   `Owner decision (<date>)` on #49. The reviewer decides and the Lander merges (never both). The delegation is not a
-   charter change as long as it stays scoped to this repo and below A3; widening it is a Council one-way door.
-   If the owner says no, the reviewer only advises and the owner posts the decision.
-2. **Which model or provider runs self-hosted?**
-   *Recommendation: `anthropic` with `claude-sonnet-5-5` for the implementing agent; no Ollama in the first cutover.* Revisit
-   `claude-opus-5-5` for a feature that fails twice on Sonnet. Keep the reviewer on Sonnet, and move it to a different model
-   if a defect escapes (ADR-0022 trigger). Ollama comes back for A0 comparison runs after a FactoryBench-style result
-   exists.
-3. **Which paths are forbidden, and which are lifted first?**
-   *Recommendation: the "always" set plus the "first cutover" set in Contract section 2.* Lift, in this order and one owner
-   decision each, once five features have landed cleanly: `deploy/**` and `scripts/**` first, `internal/risk/**` and
-   `internal/audit/**` second; keep `workflow.go`, `lander`, `policy`, `killswitch`, `charter.go`, `policies/**`
-   and `.claude/**` and `.github/**` forbidden for good until a human-led review of each.
-4. **What is the budget per Work Order, and may P15's promotion evidence be waived for this repo?**
-   *Recommendation:* caps of 15 USD (feature, refactor), 8 USD (bugfix), 5 USD (dependency, CVE, flaky), recalibrated after
-   5 runs, no monthly cap yet but one active Work Order at a time. For P15-D03: the pillar lead (owner) waives the shadow
-   and dwell evidence for A0 to A2 on this repo only, on the condition that cutover rows 8 and 9 pass; A3 for any self-change
-   class keeps the full evidence and Council approval.
-5. **How does the proof of work get committed for a factory PR?** The #48 flow (reviewer commits `docs/proofs/pr-<N>/`
-   to the PR branch) moves the head and touches a forbidden path.
-   *Recommendation:* for the first cutover the reviewer does not commit to factory branches. It publishes the sanitized proof
-   as a separate docs-only PR after the merge (merged by a second, fresh reviewer run under the docs-only exemption), and
-   the decision's `proof_ref` is the sha256 of the sanitized `PROOF.md`, which the follow-up PR commits unchanged. Moving to the
-   branch commit later needs a workflow change behind `workflow.GetVersion` and a narrow, owner-approved exemption
-   for `docs/proofs/pr-<N>/**`, so it is a separate spec. This deviates from #48's "goes in with the squash merge", and
-   the owner should confirm it.
-6. **How does a feature meet the `intent_ref` rule (`aidlc/spaces/` prefix, required for feature and refactor)?**
-   There is no `aidlc/` directory in this repo.
-   *Recommendation:* a pointer record `aidlc/spaces/factory/intents/<issue>-<slug>/README.md` added in the same PR as the
-   spec, linking the Approved spec and the issue. No contract change. Do not loosen the schema pattern; that is a contract
-   change (invariant 1) and ADR-0001 territory.
-7. **What happens after a rejection?**
-   *Recommendation:* `rejected` stays terminal. The reviewer's comment is the change request; the owner or coordinator
-   edits the spec or units and compiles a new Work Order that references the old one in `plan.contracts`
-   (`supersedes:wo-...`). A loop-back to the agent inside the same Work Order is a later workflow change.
-8. **Which work classes go first?**
-   *Recommendation:* (1) small `feature` Work Orders of size S with 1-3 scenarios, because that is the owner's decision and
-   A2 is where a feature always stays; (2) `bugfix` with a failing repro test; (3) `refactor`; defer `dependency-upgrade`,
-   `cve-patch` and `flaky-test` until a signal feed exists for this repo (they are the classes that can reach A4 later).
-   Run the first feature on `factory-sandbox` with the exact configuration (exit row 8) before pointing at this repo.
-9. **Who triggers the reviewer?**
-   *Recommendation:* the coordinating session, on `awaiting-human`, for the first cutover; a Compose-hosted reviewer service
-   is a follow-up spec. The coordinating session never decides and never merges (ADR-0021, ADR-0022).
+1. **A2 gate.** The `pr-reviewer` agent stands in for the A2 human gate on self-changes: `feature`, `refactor` and
+   `bugfix`, on `tmorais/software-factory` only. The factory's Lander merges; the reviewer decides and never merges.
+   Extending this to other repos, to A3 or above, or to the `aws` profile stays a Council one-way door. See ADR-0025.
+2. **Model.** The self-hosted implementing agent uses local Ollama `qwen3.8:27b`. This **differs from the Draft's
+   recommendation** (`anthropic` with `claude-sonnet-5-5`, no Ollama in the first cutover). Section 7 is updated. The
+   reviewer stays a Claude Code subagent on Sonnet. See ADR-0025.
+3. **Forbidden paths.** Accepted as recommended: the "always" set plus the "first cutover" set in Contract section 2.
+   Lifting follows the Draft's order, one owner decision each, after five features land cleanly. See ADR-0025.
+4. **Budget and P15 evidence.** Per Work Order: 15 USD `feature`/`refactor`, 8 USD `bugfix`, 5 USD
+   `dependency-upgrade`/`cve-patch`/`flaky-test`. One active Work Order at a time, recalibrated after 5 runs, no
+   monthly cap yet. The P15-D03 shadow and dwell waiver applies for A0 to A2 on this repo only, conditional on cutover
+   rows 8 and 9. See ADR-0025.
+5. **Proofs.** Proofs for factory-built PRs go in a follow-up docs-only PR; the decision records the `PROOF.md`
+   sha256 (`proof_ref`). Subagent-built PRs keep the in-branch proof commit (ADR-0024). See ADR-0025.
+6. **`intent_ref`.** Accepted as recommended: a pointer record `aidlc/spaces/factory/intents/<issue>-<slug>/README.md`
+   in the same PR as the spec; no schema change. See ADR-0025.
+7. **After a rejection.** Accepted as recommended: `rejected` stays terminal; a superseding Work Order references the
+   old one (`supersedes:wo-...`). See ADR-0025.
+8. **Order of work classes.** Accepted as recommended: small features first, then bugfix, then refactor; the first run
+   is on `factory-sandbox` with the exact configuration. See ADR-0025.
+9. **Who triggers the reviewer.** Accepted as recommended: the coordinating session, on `awaiting-human`. It never
+   decides and never merges. See ADR-0025.
