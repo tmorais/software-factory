@@ -313,8 +313,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/agent.Dockerfile
-      target: ci-runner
-    image: software-factory/ci-runner:local
+      target: ${FACTORY_CI_RUNNER_TARGET:-ci-runner}      # ci-runner-selfhost = Go + modules + test deps for `make verify` (spec 62)
+    image: ${FACTORY_CI_RUNNER_IMAGE:-software-factory/ci-runner:local}
     init: true                                  # reap orphans of verify commands
     # Runs repo-controlled commands: no secrets, no egress, no access to the agent (ADR-0014 step 5).
     environment:

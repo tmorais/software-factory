@@ -129,7 +129,7 @@ func main() {
 	}
 	defer closeAudit()
 
-	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient())
+	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()).WithSelfRepo(envOr("FACTORY_SELF_REPO", ""))
 	hybrid := &agenthttp.Hybrid{FrontierURL: envOr("FRONTIER_URL", "http://localhost:8092"), Kill: kill, CI: &cicontainer.CI{RunnerURL: *ciURL, CIRoot: *ciRoot}}
 	agent, err := buildAgent(log, audit, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot, hybrid)
 	if err != nil {
