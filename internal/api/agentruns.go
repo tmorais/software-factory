@@ -8,6 +8,7 @@ package api
 // Jaeger or audit trouble degrades the response with a reason; it is never a 500.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -182,29 +183,81 @@ func (s *Server) auditAgentCost(ctx context.Context, id string) (AgentCost, []Au
 	return cost, runs
 }
 
-// Jaeger query API (the JSON the Jaeger UI itself uses): only the fields read below are decoded.
-type jaegerResponse struct {
-	Data []jaegerTrace `json:"data"`
-}
-
+// Jaeger v3 streams OTLP JSON envelopes, potentially splitting a trace across resources.
 type jaegerTrace struct {
-	TraceID string       `json:"traceID"`
-	Spans   []jaegerSpan `json:"spans"`
+	TraceID string
+	Spans   []jaegerSpan
 }
 
 type jaegerSpan struct {
-	SpanID        string `json:"spanID"`
-	OperationName string `json:"operationName"`
-	References    []struct {
-		RefType string `json:"refType"`
-		SpanID  string `json:"spanID"`
-	} `json:"references"`
-	StartTime int64 `json:"startTime"` // microseconds since epoch
-	Duration  int64 `json:"duration"`  // microseconds
-	Tags      []struct {
+	TraceID       string `json:"traceId"`
+	SpanID        string `json:"spanId"`
+	Parent        string `json:"parentSpanId"`
+	OperationName string `json:"name"`
+	StartTime     int64  `json:"startTimeUnixNano,string"`
+	EndTime       int64  `json:"endTimeUnixNano,string"`
+	Status        struct {
+		Code int `json:"code"`
+	} `json:"status"`
+	Tags []struct {
 		Key   string `json:"key"`
-		Value any    `json:"value"`
-	} `json:"tags"`
+		Value struct {
+			Text    string `json:"stringValue"`
+			Integer string `json:"intValue"`
+			Bool    bool   `json:"boolValue"`
+		} `json:"value"`
+	} `json:"attributes"`
+}
+
+func decodeTraces(body []byte) ([]jaegerTrace, string) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	var traces []jaegerTrace
+	index := make(map[string]int)
+	for {
+		var msg struct {
+			Error *struct {
+				HTTPCode int    `json:"httpCode"`
+				Message  string `json:"message"`
+			} `json:"error"`
+			Result *struct {
+				Resources []struct {
+					Scopes []struct {
+						Spans []jaegerSpan `json:"spans"`
+					} `json:"scopeSpans"`
+				} `json:"resourceSpans"`
+			} `json:"result"`
+		}
+		if err := dec.Decode(&msg); err == io.EOF && len(traces) > 0 {
+			return traces, ""
+		} else if err != nil {
+			return nil, "jaeger response invalid"
+		}
+		if msg.Error != nil {
+			if msg.Error.HTTPCode == 404 && msg.Error.Message == "No traces found" && len(traces) == 0 {
+				return nil, ""
+			}
+			return nil, "jaeger error"
+		}
+		if msg.Result == nil {
+			return nil, "jaeger response invalid"
+		}
+		for _, resource := range msg.Result.Resources {
+			for _, scope := range resource.Scopes {
+				for _, span := range scope.Spans {
+					if span.TraceID == "" || span.SpanID == "" || span.StartTime < 0 || span.EndTime < span.StartTime {
+						return nil, "jaeger response invalid"
+					}
+					i, ok := index[span.TraceID]
+					if !ok {
+						i = len(traces)
+						index[span.TraceID] = i
+						traces = append(traces, jaegerTrace{TraceID: span.TraceID})
+					}
+					traces[i].Spans = append(traces[i].Spans, span)
+				}
+			}
+		}
+	}
 }
 
 // fetchJaegerTraces runs the single, bounded trace query. The returned reason is "" on success.
@@ -212,14 +265,14 @@ func (s *Server) fetchJaegerTraces(ctx context.Context, base *url.URL, id string
 	now := s.clock()
 	tags, _ := json.Marshal(map[string]string{workOrderTag: id})
 	q := url.Values{
-		"service": {agentService},
-		"tags":    {string(tags)},
-		"limit":   {strconv.Itoa(limit)},
-		"start":   {strconv.FormatInt(now.Add(-jaegerLookback).UnixMicro(), 10)},
-		"end":     {strconv.FormatInt(now.UnixMicro(), 10)},
+		"query.service_name":   {agentService},
+		"query.attributes":     {string(tags)},
+		"query.search_depth":   {strconv.Itoa(limit)},
+		"query.start_time_min": {now.Add(-jaegerLookback).UTC().Format(time.RFC3339Nano)},
+		"query.start_time_max": {now.UTC().Format(time.RFC3339Nano)},
 	}
 	u := *base
-	u.Path = strings.TrimRight(u.Path, "/") + "/api/traces"
+	u.Path = strings.TrimRight(u.Path, "/") + "/api/v3/traces"
 	u.RawQuery = q.Encode()
 
 	ctx, cancel := context.WithTimeout(ctx, jaegerTimeout)
@@ -243,7 +296,7 @@ func (s *Server) fetchJaegerTraces(ctx context.Context, base *url.URL, id string
 		return nil, "jaeger unreachable"
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotFound {
 		s.logf("jaeger query", fmt.Errorf("HTTP %d", resp.StatusCode))
 		return nil, "jaeger error"
 	}
@@ -258,22 +311,19 @@ func (s *Server) fetchJaegerTraces(ctx context.Context, base *url.URL, id string
 	if len(body) > maxJaegerBody {
 		return nil, "jaeger response invalid"
 	}
-	var jr jaegerResponse
-	if err := json.Unmarshal(body, &jr); err != nil {
-		s.logf("jaeger decode", err)
-		return nil, "jaeger response invalid"
+	traces, reason := decodeTraces(body)
+	// Jaeger v3 returns HTTP 404 with a structured no-match envelope for an empty search.
+	if resp.StatusCode == http.StatusNotFound && (reason != "" || len(traces) != 0) {
+		return nil, "jaeger error"
 	}
-	return jr.Data, ""
+	return traces, reason
 }
 
-// tagString and tagInt read one allow-listed tag; other tags are never looked at.
 func (sp jaegerSpan) tagString(keys ...string) string {
-	for _, k := range keys {
-		for _, t := range sp.Tags {
-			if t.Key == k {
-				if v, ok := t.Value.(string); ok {
-					return v
-				}
+	for _, key := range keys {
+		for _, attr := range sp.Tags {
+			if attr.Key == key && attr.Value.Text != "" {
+				return attr.Value.Text
 			}
 		}
 	}
@@ -281,19 +331,17 @@ func (sp jaegerSpan) tagString(keys ...string) string {
 }
 
 func (sp jaegerSpan) tagInt(keys ...string) *int64 {
-	for _, k := range keys {
-		for _, t := range sp.Tags {
-			if t.Key != k {
+	for _, key := range keys {
+		for _, attr := range sp.Tags {
+			if attr.Key != key {
 				continue
 			}
-			switch v := t.Value.(type) {
-			case float64:
-				n := int64(v)
+			v := attr.Value.Integer
+			if v == "" {
+				v = attr.Value.Text
+			}
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
 				return &n
-			case string:
-				if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-					return &n
-				}
 			}
 		}
 	}
@@ -310,20 +358,11 @@ func (sp jaegerSpan) operation() string {
 
 func (sp jaegerSpan) failed() bool {
 	for _, t := range sp.Tags {
-		if (t.Key == "error" && t.Value == true) || (t.Key == "otel.status_code" && t.Value == "ERROR") {
+		if (t.Key == "error" && t.Value.Bool) || (t.Key == "otel.status_code" && t.Value.Text == "ERROR") {
 			return true
 		}
 	}
-	return false
-}
-
-func (sp jaegerSpan) parent() string {
-	for _, r := range sp.References {
-		if r.RefType == "CHILD_OF" {
-			return r.SpanID
-		}
-	}
-	return ""
+	return sp.Status.Code == 2
 }
 
 // safe returns v when it is a plain identifier; anything else is replaced, so content cannot ride in a name.
@@ -353,7 +392,7 @@ func buildInvocations(traces []jaegerTrace, limit int, uiBase string) ([]AgentIn
 			if op != "execute_tool" && op != "chat" {
 				continue
 			}
-			p := sp.parent()
+			p := sp.Parent
 			for depth := 0; p != "" && depth < 32; depth++ {
 				anc, ok := byID[p]
 				if !ok {
@@ -372,7 +411,7 @@ func buildInvocations(traces []jaegerTrace, limit int, uiBase string) ([]AgentIn
 					}
 					break
 				}
-				p = anc.parent()
+				p = anc.Parent
 			}
 		}
 		for _, sp := range tr.Spans {
@@ -387,8 +426,8 @@ func buildInvocations(traces []jaegerTrace, limit int, uiBase string) ([]AgentIn
 				TraceID: tr.TraceID, SpanID: sp.SpanID,
 				Agent:      safe(safeNameRE, "agent", sp.tagString("gen_ai.agent.name")),
 				Model:      safe(safeModelRE, "model", sp.tagString("gen_ai.request.model", "gen_ai.response.model")),
-				StartedAt:  time.UnixMicro(sp.StartTime).UTC(),
-				DurationMS: sp.Duration / 1000,
+				StartedAt:  time.Unix(0, sp.StartTime).UTC(),
+				DurationMS: (sp.EndTime - sp.StartTime) / int64(time.Millisecond),
 				Outcome:    "ok", ToolCalls: []string{},
 			}
 			if sp.failed() {

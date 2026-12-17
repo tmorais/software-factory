@@ -31,11 +31,7 @@ func tags(kv ...any) []tag {
 }
 
 func span(id, parent, op string, start, dur int64, tg []tag) map[string]any {
-	sp := map[string]any{"traceID": "abc123", "spanID": id, "operationName": op, "startTime": start, "duration": dur, "tags": tg}
-	if parent != "" {
-		sp["references"] = []tag{{"refType": "CHILD_OF", "traceID": "abc123", "spanID": parent}}
-	}
-	return sp
+	return map[string]any{"spanId": id, "parentSpanId": parent, "name": op, "startTimeUnixNano": fmt.Sprint(start * 1000), "endTimeUnixNano": fmt.Sprint((start + dur) * 1000), "tags": tg}
 }
 
 const startUS = int64(1_765_000_000_000_000)
@@ -73,7 +69,30 @@ type fakeJaeger struct {
 
 func newFakeJaeger(t *testing.T, traces ...map[string]any) *fakeJaeger {
 	t.Helper()
-	fj := &fakeJaeger{status: http.StatusOK, body: map[string]any{"data": traces}}
+	fj := &fakeJaeger{status: http.StatusOK}
+	if len(traces) == 0 {
+		fj.status = http.StatusNotFound
+		fj.raw = `{"error":{"httpCode":404,"message":"No traces found"}}`
+	}
+	for _, tr := range traces {
+		spans := tr["spans"].([]map[string]any)
+		for _, sp := range spans {
+			sp["traceId"] = tr["traceID"]
+			var attrs []tag
+			for _, a := range sp["tags"].([]tag) {
+				kind := "stringValue"
+				if _, ok := a["value"].(float64); ok {
+					kind = "intValue"
+				}
+				attrs = append(attrs, tag{"key": a["key"], "value": tag{kind: fmt.Sprint(a["value"])}})
+			}
+			sp["attributes"] = attrs
+			delete(sp, "tags")
+		}
+		b, err := json.Marshal(tag{"result": tag{"resourceSpans": []tag{{"scopeSpans": []tag{{"spans": spans}}}}}})
+		require.NoError(t, err)
+		fj.raw += string(b) + "\n"
+	}
 	fj.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fj.hits.Add(1)
 		fj.last.Store(r)
@@ -146,9 +165,9 @@ func TestAgentRunsReturnsInvocationsFromSpans(t *testing.T) { // spec: S42-1
 	require.Equal(t, "factory/wo-1", out.AuditRuns[0].Branch)
 
 	q := fj.lastQuery()
-	require.Equal(t, "factory-agent", q.Get("service"))
-	require.JSONEq(t, `{"factory.work_order_id":"wo-1"}`, q.Get("tags"))
-	require.Equal(t, "/api/traces", fj.last.Load().(*http.Request).URL.Path)
+	require.Equal(t, "factory-agent", q.Get("query.service_name"))
+	require.JSONEq(t, `{"factory.work_order_id":"wo-1"}`, q.Get("query.attributes"))
+	require.Equal(t, "/api/v3/traces", fj.last.Load().(*http.Request).URL.Path)
 	require.Equal(t, http.MethodGet, fj.last.Load().(*http.Request).Method)
 }
 
@@ -191,6 +210,7 @@ func TestAgentRunsDegradesWithAReason(t *testing.T) { // spec: S42-3
 	bad500 := newFakeJaeger(t)
 	bad500.status = http.StatusInternalServerError
 	badJSON := newFakeJaeger(t)
+	badJSON.status = http.StatusOK
 	badJSON.raw = "{not json"
 	redirect := newFakeJaeger(t)
 	redirect.status = http.StatusFound
@@ -264,8 +284,8 @@ func TestAgentRunsLookupIsBounded(t *testing.T) { // spec: S42-5
 			require.Equal(t, c.code, rec.Code, c.query)
 			if c.code == 200 {
 				q := fj.lastQuery()
-				require.Equal(t, c.limit, q.Get("limit"))
-				start, end := q.Get("start"), q.Get("end")
+				require.Equal(t, c.limit, q.Get("query.search_depth"))
+				start, end := q.Get("query.start_time_min"), q.Get("query.start_time_max")
 				require.NotEmpty(t, start)
 				require.NotEmpty(t, end)
 				require.NotEqual(t, start, end, "lookback window")
@@ -290,6 +310,7 @@ func TestAgentRunsLookupIsBounded(t *testing.T) { // spec: S42-5
 
 	t.Run("body cap", func(t *testing.T) {
 		fj := newFakeJaeger(t)
+		fj.status = http.StatusOK
 		fj.raw = `{"data":[],"pad":"` + strings.Repeat("x", maxJaegerBody+10) + `"}`
 		out := decodeRuns(t, get(agentServer(t, fj).Handler(), "/v1/runs/wo-1/agent"))
 		require.Equal(t, "jaeger response invalid", out.Reason)
