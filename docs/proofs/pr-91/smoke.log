@@ -1,0 +1,52 @@
+ Network rv91_default Creating 
+ Network rv91_obs Creating 
+ Network rv91_agent-net Creating 
+ Network rv91_default Created 
+ Network rv91_agent-net Created 
+ Network rv91_obs Created 
+ Container rv91-jaeger-1 Creating 
+ Container rv91-jaeger-1 Created 
+ Container rv91-otel-collector-1 Creating 
+ Container rv91-otel-collector-1 Created 
+ Container rv91-host-edge-otel-1 Creating 
+ Container rv91-host-edge-otel-1 Created 
+ Container rv91-jaeger-1 Starting 
+ Container rv91-jaeger-1 Started 
+ Container rv91-otel-collector-1 Starting 
+ Container rv91-otel-collector-1 Started 
+ Container rv91-host-edge-otel-1 Starting 
+ Container rv91-host-edge-otel-1 Started 
+ Container rv91-jaeger-1 Waiting 
+ Container rv91-host-edge-otel-1 Waiting 
+ Container rv91-otel-collector-1 Waiting 
+ Container rv91-otel-collector-1 Healthy 
+ Container rv91-jaeger-1 Healthy 
+ Container rv91-host-edge-otel-1 Healthy 
+/rv91-jaeger-1 {"13132/tcp":null,"13133/tcp":null,"14250/tcp":null,"14268/tcp":null,"16686/tcp":null,"4317/tcp":null,"4318/tcp":null,"5778/tcp":null,"5779/tcp":null,"9411/tcp":null}
+No external DNS or default route
+/rv91-otel-collector-1 {"4317/tcp":null,"4318/tcp":null,"55679/tcp":null}
+No external DNS or default route
+Loopback 4317 OK
+Loopback 4318 OK
+Loopback 8889 OK
+Loopback 16686 OK
+Connection to 127.0.0.1 port 4317 [tcp/*] succeeded!
+{"partialSuccess":{}}{"services":[]} All endpoints OK
+ Container rv91-host-edge-otel-1 Stopping 
+ Container rv91-host-edge-otel-1 Stopped 
+ Container rv91-host-edge-otel-1 Removing 
+ Container rv91-host-edge-otel-1 Removed 
+ Container rv91-otel-collector-1 Stopping 
+ Container rv91-otel-collector-1 Stopped 
+ Container rv91-otel-collector-1 Removing 
+ Container rv91-otel-collector-1 Removed 
+ Container rv91-jaeger-1 Stopping 
+ Container rv91-jaeger-1 Stopped 
+ Container rv91-jaeger-1 Removing 
+ Container rv91-jaeger-1 Removed 
+ Network rv91_agent-net Removing 
+ Network rv91_obs Removing 
+ Network rv91_default Removing 
+ Network rv91_agent-net Removed 
+ Network rv91_default Removed 
+ Network rv91_obs Removed 
