@@ -78,7 +78,7 @@ up-app: ## Build and start everything in containers (temporal, flagd, postgres, 
 	$(COMPOSE) --profile app up -d --build --wait
 
 up-otel: ## up-app plus OpenTelemetry Collector and Jaeger (UI http://localhost:16686); factoryd and the agent export traces and metrics (ADR-0019)
-	FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(COMPOSE) --profile app --profile otel up -d --build --wait
+	FACTORY_JAEGER_QUERY=http://jaeger:16686 FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(COMPOSE) --profile app --profile otel up -d --build --wait
 
 jaeger: ## Open the Jaeger UI (needs make up-otel)
 	@open http://localhost:16686 2>/dev/null || xdg-open http://localhost:16686 2>/dev/null || echo "http://localhost:16686"
