@@ -1,0 +1,120 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "pilot-local/qwen",
+  "providers": {
+    "pilot-local": {
+      "name": "Pilot Ollama loopback",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:11439/v1"
+      },
+      "models": {
+        "qwen": {
+          "modelID": "qwen3.5:9b-mlx",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 8192,
+            "output": 1024
+          }
+        }
+      }
+    }
+  },
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "pilot-local",
+      "effect": "allow"
+    },
+    {
+      "action": "mcp.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "websearch.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "shell:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "webfetch:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "external_directory:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "subagent:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "skill:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "read:.git",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "read:.git/*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "edit:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "read:.hybrid-pilot/*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "execute:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "edit:console/test/format.test.mjs",
+      "effect": "allow"
+    }
+  ],
+  "permissions": [
+    {
+      "action": "execute",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "agents": {
+    "build": {
+      "steps": 2
+    }
+  }
+}
