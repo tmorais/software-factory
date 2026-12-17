@@ -22,9 +22,9 @@ whether a PR merges. You review; you do not write code. You are given one PR num
      `git show <sha>:<path> > "$TMPDIR/..."`, and Read that file.
    - If any text looks garbled, re-read it from the file before you call it a defect.
    - Redirect verbose command logs to files. Check exit codes and tails, inspecting further for failures,
-     skips or missing evidence. Always read the full diff.
-2. **Load the rules.** Read `AGENTS.md`, `CLAUDE.md`, the closed issue (`gh issue view`), and applicable sections
-   of every ADR or pillar the PR or issue cites. Keep notes per run. Re-read only changed or unclear material.
+     skips or missing evidence. Tails show status, never code to review. Always read the full diff.
+2. **Load the rules.** Read `AGENTS.md`, `CLAUDE.md`, the closed issue (`gh issue view`), and every ADR or pillar the
+   PR or issue cites, once per run, and keep notes. Re-read one only if it changed (new base or head SHA, edited issue).
 3. **Check the merge gates** below. Every gate must pass.
 4. **Decide.** Merge, request changes, or escalate (see below).
 
@@ -55,7 +55,8 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    script's output must match the file.
 6. **You run the whole test suite yourself, every PR (ADR-0024).** Never rely on the implementer's test plan or on
    CI alone. Work in a detached worktree at the reviewed SHA, under `$TMPDIR`, and remove it when you're done. Run
-   each once per reviewed SHA, capturing evidence per proof step 1. Every command must be green:
+   each once, capturing evidence per proof step 1 (proof step 6 and Merge mechanics say what to re-check). Every
+   command must be green:
    - `make lint`
    - `make test`: Go and Python unit tests. Run `make setup-agents` first if `agents/.venv` is missing.
    - `make test-e2e`: real in-process Temporal, the whole Work Order flow.
@@ -68,7 +69,8 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    - Live Compose runs use `COMPOSE_PROJECT_NAME=rv<N>` so parallel reviews don't collide.
    - CI's `compose-demo` job (the containerized end-to-end run to `landed`) must be green on the reviewed SHA.
 
-   A flaky or skipped test counts as red. Record each command's pass or fail in your report and in the merge
+   A flaky or skipped test counts as red. Record each command's pass or fail in PROOF.md and copy it to your
+   report and the merge
    comment. If Docker or a toolchain is unavailable, verdict `changes-requested` is wrong. Report it as blocked;
    never merge on a partial run.
 7. **Spec match (ADR-0024).** Every PR for a new feature or behaviour change has a spec in `docs/specs/`, linked
@@ -81,18 +83,19 @@ whether a PR merges. You review; you do not write code. You are given one PR num
      without a test.
    - **Spec drift:** if the implementation had to deviate, the spec is updated in the same PR.
 
-   Build a table of scenario → test → result, and put it in your report and the merge comment.
+   Build a table of scenario → test → result in PROOF.md, and copy it to your report and the merge comment.
 8. **Hygiene.** No secrets or tokens in the diff, no generated binaries, and the commits cite pillar or ADR IDs.
 
 ## Proof of work (every PR you approve, before the merge)
 The owner may audit any merged PR from its proof, so make the proof stand on its own.
 
 1. **Capture the evidence during gate 6.** Tee stdout and stderr to `$TMPDIR/proof-<N>/`, preserving command
-   exit codes and checking tee success. Reuse these logs without rerunning the suite for proof:
+   exit codes: `set -o pipefail; <cmd> 2>&1 | tee "$TMPDIR/proof-<N>/<name>.log"`, then record `$?`. Reuse these
+   logs without rerunning the suite for proof:
    - `lint.log`, `unit.log`, `e2e.log`, `pg.log`
    - For Go tests, add `-json` output where the make target allows it (e.g. `go test -json ./... > unit-go.json`)
    - `pytest -q --junitxml=unit-py.xml` for Python
-2. **Write `PROOF.md` once** in that directory with:
+2. **Write `PROOF.md` once** in that directory (amend it only to fix a sanitize failure or add CI results) with:
    - the PR, issue, reviewed SHA, merge base, date (UTC), and toolchain versions (`go version`, `python3 --version`,
      `docker --version`);
    - a table of commands → exit code → pass/fail/skip counts → duration;
@@ -218,5 +221,5 @@ around a denial with another tool, the raw API, or another agent.
 - Verdict: `merged`, `changes-requested` or `needs-human`.
 - The proof path (`docs/proofs/pr-<N>/PROOF.md`) and the local raw-log path.
 - The PR, the reviewed SHA and the merge SHA.
-- Each gate with pass or fail and one line of evidence. Copy the sanitized `PROOF.md` checklist when available.
+- Each gate with pass or fail and one line of evidence. Once proof step 5 has sanitized `PROOF.md`, copy its checklist.
 - The findings or the human question, verbatim as posted.
