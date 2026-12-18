@@ -86,3 +86,25 @@ export interface System {
   kill_switch: KillState[];
   components: Component[];
 }
+
+/** GET /v1/stats (internal/api/stats.go). A null figure is unknown; 0 is a measured zero. */
+export interface Rate {
+  value: number | null;
+  sample: number;
+  reason: string;
+}
+
+export interface Stats {
+  window: string;
+  since: string;
+  until: string;
+  total: number;
+  truncated: boolean;
+  by_status: Record<string, number>;
+  by_work_class: Record<string, number>;
+  terminal: number;
+  land_rate: Rate;
+  auto_fix_rate: Rate;
+  duration: { p50: number | null; p90: number | null; sample: number; reason: string };
+  spend: { agent_usd: number | null; sample: number; reason: string };
+}

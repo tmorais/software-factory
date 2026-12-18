@@ -53,3 +53,13 @@ thead th { border-bottom: 2px solid var(--line); }
 .attrs dt { color: var(--muted); }
 .attrs dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 40rem) { header { flex-direction: column; gap: 0.25rem; } .facts { grid-template-columns: 1fr; } }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin: 0; }
+.figure { border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 0.8rem; }
+.figure dt { color: var(--muted); font-weight: 600; }
+.figure dd { margin: 0; }
+.figure p { margin: 0.2rem 0 0; }
+.value { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+.value.unavailable { font-size: 1rem; color: var(--warn); border-left: 4px solid var(--warn); padding-left: 0.5rem; }
+.notice { border: 1px solid var(--warn); border-left-width: 6px; padding: 0.5rem 1rem; border-radius: 4px; }
+.tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.5rem; }
+tfoot th, tfoot td { border-bottom: 0; border-top: 2px solid var(--line); font-weight: 700; }

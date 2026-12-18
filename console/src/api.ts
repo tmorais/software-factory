@@ -1,6 +1,6 @@
 // API client for the /v1 read model (S41-1, S41-6). Same-origin only: Caddy proxies /v1 to factoryd (ADR-0023).
 import { fleetSearch, type FleetQuery } from "./router.js";
-import type { ListPage, System, Timeline, WorkOrderRecord } from "./model.js";
+import type { ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
 
 /** status 0 means the server could not be reached or sent something that is not the read model. */
 export class ApiError extends Error {
@@ -22,6 +22,7 @@ export interface Api {
   getWorkOrder(id: string): Promise<WorkOrderRecord>;
   getTimeline(id: string): Promise<Timeline>;
   getSystem(): Promise<System>;
+  getStats(): Promise<Stats>;
 }
 
 export function createApi(fetchFn: FetchLike): Api {
@@ -81,6 +82,35 @@ export function createApi(fetchFn: FetchLike): Api {
         }),
       };
     },
+    async getStats() {
+      const body = await get("/v1/stats?window=24h");
+      if (!isObject(body) || !isCount(body["total"])) throw shape("stats");
+      const rate = (v: unknown): Rate => {
+        const o = isObject(v) ? v : {};
+        return { value: ratio(o["value"]), sample: count(o["sample"]), reason: str(o["reason"]) };
+      };
+      const dur = isObject(body["duration_seconds"]) ? body["duration_seconds"] : {};
+      const spend = isObject(body["spend"]) ? body["spend"] : {};
+      return {
+        window: str(body["window"]),
+        since: str(body["since"]),
+        until: str(body["until"]),
+        total: body["total"],
+        truncated: body["truncated"] === true,
+        by_status: counts(body["by_status"]),
+        by_work_class: counts(body["by_work_class"]),
+        terminal: count(body["terminal"]),
+        land_rate: rate(body["land_rate"]),
+        auto_fix_rate: rate(body["auto_fix_rate"]),
+        duration: {
+          p50: seconds(dur["p50"]),
+          p90: seconds(dur["p90"]),
+          sample: count(dur["sample"]),
+          reason: str(dur["reason"]),
+        },
+        spend: { agent_usd: seconds(spend["agent_usd"]), sample: count(spend["sample"]), reason: str(spend["reason"]) },
+      };
+    },
     async getSystem() {
       const body = await get("/v1/system");
       if (!isObject(body)) throw shape("system");
@@ -131,6 +161,30 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 function str(v: unknown): string {
   return typeof v === "string" ? v : v === undefined || v === null ? "" : String(v);
+}
+
+function isCount(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0;
+}
+
+function count(v: unknown): number {
+  return isCount(v) ? v : 0;
+}
+
+/** Only a finite number >= 0 is a measurement; anything else (null, missing, text) stays unknown. */
+function seconds(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+function ratio(v: unknown): number | null {
+  const n = seconds(v);
+  return n !== null && n <= 1 ? n : null;
+}
+
+function counts(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (isObject(v)) for (const [k, n] of Object.entries(v)) if (isCount(n)) out[k] = n;
+  return out;
 }
 
 function shape(what: string): ApiError {

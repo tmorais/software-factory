@@ -8,6 +8,7 @@ export type FleetQuery = Partial<Record<FleetKey, string>>;
 export type Route =
   | { view: "fleet"; query: FleetQuery }
   | { view: "workorder"; id: string }
+  | { view: "overview" }
   | { view: "system" }
   | { view: "notfound"; hash: string };
 
@@ -15,6 +16,7 @@ export type Route =
 export const VIEW_TAGS: Record<Route["view"], string> = {
   fleet: "sf-fleet",
   workorder: "sf-workorder",
+  overview: "sf-overview",
   system: "sf-system",
   notfound: "sf-notfound",
 };
@@ -27,6 +29,7 @@ export function parseHash(hash: string): Route {
   const search = qi < 0 ? "" : raw.slice(qi + 1);
   const parts = path.split("/").filter((p) => p !== "");
   if (parts.length === 0) return { view: "fleet", query: parseFleetQuery(search) };
+  if (parts.length === 1 && parts[0] === "overview") return { view: "overview" };
   if (parts.length === 1 && parts[0] === "system") return { view: "system" };
   if (parts.length === 2 && parts[0] === "workorders") {
     const id = safeDecode(parts[1] ?? "");
@@ -63,6 +66,8 @@ export function linkTo(route: Route): string {
     }
     case "workorder":
       return `#/workorders/${encodeURIComponent(route.id)}`;
+    case "overview":
+      return "#/overview";
     case "system":
       return "#/system";
     case "notfound":
