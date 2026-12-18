@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -268,4 +269,45 @@ func currentYear(t *testing.T) string {
 	out, err := exec.Command("date", "+%Y").Output()
 	require.NoError(t, err)
 	return strings.TrimSpace(string(out))
+}
+
+func TestPlanListsLoopbackV1Console(t *testing.T) {
+	// spec: S99-1
+	out, err := demo(t, nil, "plan")
+	require.NoError(t, err, out)
+	require.Contains(t, out, "http://127.0.0.1:18088/ (v1, read-only")
+	require.NotContains(t, out, "127.0.0.1:8088")
+	require.Contains(t, out, "http://127.0.0.1:18080/console/ (v0)")
+}
+
+func TestConsoleCaddyfileOnlyChangesUpstream(t *testing.T) {
+	// spec: S99-2
+	shipped, err := os.ReadFile("../deploy/docker/console/Caddyfile")
+	require.NoError(t, err)
+	st := newStack(t, map[string]string{})
+	out, err := demo(t, st.env, "caddyfile")
+	require.NoError(t, err, out)
+	want := strings.Replace(string(shipped), "reverse_proxy factoryd:8080", "reverse_proxy sf-console-demo-factoryd:18080", 1)
+	require.Equal(t, 1, strings.Count(string(shipped), "reverse_proxy factoryd:8080"))
+	require.Equal(t, want, out)
+	require.NotContains(t, out, "factoryd:8080")
+}
+
+func TestStartRefusesBusyConsolePort(t *testing.T) {
+	// spec: S99-3
+	l, err := net.Listen("tcp", "127.0.0.1:18088")
+	if err != nil {
+		t.Skip("18088 already in use on this machine")
+	}
+	defer l.Close()
+	for _, p := range []string{"18080", "15432", "17233", "18233", "18013"} {
+		if c, err := net.Dial("tcp", "127.0.0.1:"+p); err == nil {
+			_ = c.Close()
+			t.Skip("demo port " + p + " is in use on this machine")
+		}
+	}
+	out, err := demo(t, nil, "start")
+	require.Error(t, err)
+	require.Contains(t, out, "127.0.0.1:18088")
+	require.NotContains(t, out, "private stack up")
 }

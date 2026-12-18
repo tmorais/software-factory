@@ -2,19 +2,23 @@
 # Bounded, opt-in demo traffic for the Factory Console (spec 93, issue #93).
 #
 #   console-demo.sh plan                       print the private stack this demo owns; touches nothing
-#   console-demo.sh start                      create the private stack, run the pinned worker (foreground; Ctrl-C removes it)
+#   console-demo.sh start                      create the private stack + live v1 Console, run the pinned worker (foreground; Ctrl-C removes it)
 #   console-demo.sh submit [N]                 submit N (1..4, default 2) fresh demo orders, then exit
 #   console-demo.sh decide <id> approve|reject answer one demo order that is awaiting-human
+#   console-demo.sh caddyfile                  print the Console Caddyfile used for the demo (the shipped one, demo upstream)
 #
 # The demo owns its own Postgres, Temporal, flagd and factoryd on loopback ports that differ from `make up`
 # (nothing of the shared stack is read, written or stopped). It never loops, runs in the background or approves
 # by itself. Demo orders use ids wo-<year>-98NNNN and ids are never reused inside one stack.
+# The live v1 Console (issues #99, spec 99) is the standalone Console image on 127.0.0.1:18088, read-only,
+# proxying only to this demo's worker; the shared Console on 8088 is never redirected.
 set -euo pipefail
 
 PFX=sf-console-demo
 LABEL=sf.console-demo
 # Fixed demo ports. None may equal a `make up` / `make up-app` port.
-P_API=18080 P_PG=15432 P_TEMPORAL=17233 P_UI=18233 P_FLAGD=18013
+P_API=18080 P_PG=15432 P_TEMPORAL=17233 P_UI=18233 P_FLAGD=18013 P_CONSOLE=18088
+CONSOLE_IMAGE=sf-console-demo/console:local
 SHARED_PORTS="5432 7233 8013 8080 8088 8090 8091 8092 8233"
 API="${DEMO_API:-http://127.0.0.1:$P_API}"
 STATE_DIR="${DEMO_STATE_DIR:-${TMPDIR:-/tmp}/$PFX-state}"
@@ -57,7 +61,7 @@ http() { curl -s --noproxy '*' --max-time 10 "$@"; }
 verify_stack() {
   command -v docker >/dev/null || die "docker is required to verify the demo stack"
   local c
-  for c in postgres temporal flagd; do
+  for c in postgres temporal flagd console; do
     docker inspect "$PFX-$c" 2>/dev/null | jq -e --arg l "$LABEL" '.[0] |
       .State.Running == true and .Config.Labels[$l] == "1" and
       ([.HostConfig.PortBindings[]?[]?.HostIp] | length > 0 and all(. == "127.0.0.1"))' >/dev/null ||
@@ -94,8 +98,36 @@ is_demo_id() { [[ "$1" =~ ^wo-[0-9]{4}-98[0-9]{4}$ ]]; }
 
 cleanup() {
   [ ! -f "$STATE_DIR/factoryd.pid" ] || kill "$(cat "$STATE_DIR/factoryd.pid")" 2>/dev/null || true
-  docker rm -f "$PFX-postgres" "$PFX-temporal" "$PFX-flagd" >/dev/null 2>&1 || true
+  docker rm -f "$PFX-console" "$PFX-postgres" "$PFX-temporal" "$PFX-flagd" >/dev/null 2>&1 || true
+  docker rmi "$CONSOLE_IMAGE" >/dev/null 2>&1 || true
   rm -rf "$STATE_DIR"
+}
+
+# demo_caddyfile writes the shipped Console Caddyfile with exactly one change: the factoryd upstream becomes the demo
+# worker on the host. The read-only /v1 policy, SSE and static serving are the shipped ones (ADR-0015, ADR-0023).
+# Inside the container the shared factoryd is "factoryd:8080"; it must never be reachable, so the name is replaced.
+demo_caddyfile() {
+  local src=deploy/docker/console/Caddyfile
+  sed "s#reverse_proxy factoryd:8080#reverse_proxy $PFX-factoryd:$P_API#" "$src" >"$STATE_DIR/Caddyfile"
+  [ "$(grep -c "reverse_proxy $PFX-factoryd:$P_API" "$STATE_DIR/Caddyfile")" = 1 ] || die "unexpected Caddyfile: upstream not found exactly once"
+  ! grep -q 'factoryd:8080' "$STATE_DIR/Caddyfile" || die "unexpected Caddyfile: shared upstream remains"
+}
+
+# start_console builds the standalone Console image, runs it read-only on loopback and checks it reaches the demo
+# worker through its own proxy. Any failure dies, and the EXIT trap removes everything created so far.
+start_console() {
+  docker build -q -f deploy/docker/console.Dockerfile -t "$CONSOLE_IMAGE" . >/dev/null || die "could not build the Console image"
+  demo_caddyfile
+  # host-gateway reaches a loopback-bound worker on Docker Desktop (macOS/Windows). The probe below fails closed elsewhere.
+  run_container console -p "127.0.0.1:$P_CONSOLE:8080" --add-host "$PFX-factoryd:host-gateway" \
+    -v "$STATE_DIR/Caddyfile:/etc/caddy/Caddyfile:ro" --read-only --tmpfs /tmp --cap-drop ALL \
+    --security-opt no-new-privileges:true --pids-limit 128 --memory 128m "$CONSOLE_IMAGE"
+  local i
+  for i in $(seq 1 30); do
+    [ "$(http -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P_CONSOLE/v1/stats")" = 200 ] && return
+    sleep 1
+  done
+  die "the demo Console on 127.0.0.1:$P_CONSOLE cannot reach the demo worker (Docker Desktop host-gateway needed); stopping"
 }
 
 run_container() { # name, extra docker args...; labelled, loopback-only, removed on stop
@@ -106,17 +138,23 @@ run_container() { # name, extra docker args...; labelled, loopback-only, removed
 case "${1:-}" in
   plan)
     preflight
-    printf 'api        http://127.0.0.1:%s/console/\npostgres   127.0.0.1:%s (database factory_demo, container %s-postgres)\n' "$P_API" "$P_PG" "$PFX"
+    printf 'console    http://127.0.0.1:%s/ (v1, read-only, container %s-console, proxies only to the demo worker)\n' "$P_CONSOLE" "$PFX"
+    printf 'api        http://127.0.0.1:%s/console/ (v0)\npostgres   127.0.0.1:%s (database factory_demo, container %s-postgres)\n' "$P_API" "$P_PG" "$PFX"
     printf 'temporal   127.0.0.1:%s ui http://127.0.0.1:%s (container %s-temporal)\nflagd      127.0.0.1:%s (container %s-flagd)\n' "$P_TEMPORAL" "$P_UI" "$PFX" "$P_FLAGD" "$PFX"
     echo "pg-dsn     $PG_DSN"
     echo "factoryd   ${FACTORYD_FLAGS[*]}"
     echo "shared     $SHARED_PORTS (never used)"
     ;;
+  caddyfile)
+    mkdir -p "$STATE_DIR"
+    demo_caddyfile
+    cat "$STATE_DIR/Caddyfile"
+    ;;
   start)
     preflight
     [ "$(api_port)" = "$P_API" ] || die "start serves the demo API on $P_API only"
     command -v docker >/dev/null || die "docker is required"
-    for p in $P_API $P_PG $P_TEMPORAL $P_UI $P_FLAGD; do
+    for p in $P_API $P_PG $P_TEMPORAL $P_UI $P_FLAGD $P_CONSOLE; do
       ! port_busy "$p" || die "127.0.0.1:$p is already in use (a previous demo? stop it first); the demo will not share it"
     done
     trap cleanup EXIT INT TERM
@@ -137,7 +175,8 @@ case "${1:-}" in
     # env -i: the worker inherits no credentials. Adapters are pinned on the command line, not read from env.
     env -i PATH="$PATH" HOME="$HOME" "$bin" "${FACTORYD_FLAGS[@]}" &
     echo $! >"$STATE_DIR/factoryd.pid"
-    echo "console-demo: private stack up. Console http://127.0.0.1:$P_API/console/  Temporal http://127.0.0.1:$P_UI/"
+    start_console
+    echo "console-demo: private stack up. Console v1 http://127.0.0.1:$P_CONSOLE/  (v0 http://127.0.0.1:$P_API/console/)  Temporal http://127.0.0.1:$P_UI/"
     echo "console-demo: Ctrl-C removes the demo containers and all demo orders."
     wait $! || true
     ;;
