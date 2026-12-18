@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"html"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -107,10 +105,10 @@ func TestListRejectsBadQuery(t *testing.T) {
 	h := s.Handler()
 	for _, q := range []string{"status=nope", "class=nope", "repo=..%2F..", "since=yesterday", "limit=0", "limit=100000", "limit=x", "cursor=!!"} {
 		require.Equal(t, http.StatusBadRequest, get(h, "/v1/workorders?"+q).Code, q)
-		require.Equal(t, http.StatusBadRequest, get(h, "/console/?"+q).Code, q)
 	}
 }
 
+// spec: S44-2
 func TestTimelineRedactsAndDegrades(t *testing.T) {
 	s, _, au := consoleServer(t)
 	seed(t, s, "wo-1", "acme/one", workorder.ClassBugfix)
@@ -185,70 +183,19 @@ func TestSystemShowsFlagdFailClosed(t *testing.T) {
 	require.Equal(t, "flagd", sys.Components[0].Name)
 }
 
-func TestConsolePagesRenderReadModel(t *testing.T) {
-	s, _, au := consoleServer(t)
+// spec: S44-1
+func TestEmbeddedConsoleRetired(t *testing.T) {
+	s, _, _ := consoleServer(t)
 	seed(t, s, "wo-1", "acme/one", workorder.ClassBugfix)
-	require.NoError(t, s.Store.SetStatus(context.Background(), "wo-1", workorder.StatusLanded, "run-1"))
-	require.NoError(t, au.Emit(context.Background(), playbook.AuditEvent{WorkOrderID: "wo-1", Type: "gate.decided", SHA: "abcdef1234567890", At: time.Now(),
-		Attrs: map[string]string{"outcome": "land"}}))
 	h := s.Handler()
-
-	rec := get(h, "/console")
-	require.Equal(t, http.StatusFound, rec.Code)
-	require.Equal(t, "/console/", rec.Header().Get("Location"))
-
-	rec = get(h, "/console/")
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.Contains(t, rec.Header().Get("Content-Type"), "text/html")
-	require.Contains(t, rec.Header().Get("Content-Security-Policy"), "default-src 'none'")
-	body := rec.Body.String()
-	require.Contains(t, body, `href="/console/workorders/wo-1"`)
-	require.Contains(t, body, "acme/one")
-	require.Contains(t, body, "landed")
-
-	rec = get(h, "/console/workorders/wo-1")
-	require.Equal(t, http.StatusOK, rec.Code)
-	body = rec.Body.String()
-	for _, want := range []string{"gate.decided", "outcome", "land", "abcdef12", "factory/wo-1", "$4.50",
-		"http://localhost:8233/namespaces/default/workflows/wo-1", "https://github.com/acme/one/pull/42", "policy"} {
-		require.Contains(t, body, want)
+	for _, path := range []string{"/console", "/console/", "/console/?limit=0", "/console/workorders/wo-1", "/console/system", "/console/style.css"} {
+		for _, method := range []string{"GET", "HEAD", "POST"} {
+			rec := do(h, method, path, nil)
+			require.Equal(t, http.StatusNotFound, rec.Code, "%s %s", method, path)
+			require.Empty(t, rec.Header().Get("Location"))
+			require.NotContains(t, rec.Header().Get("Content-Type"), "text/html")
+		}
 	}
-	require.NotContains(t, body, "<script", "no JS")
-
-	rec = get(h, "/console/system")
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.Contains(t, rec.Body.String(), "KILLED")
-	require.Contains(t, rec.Body.String(), "bugfix")
-
-	rec = get(h, "/console/style.css")
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.Contains(t, rec.Header().Get("Content-Type"), "text/css")
-
-	require.Equal(t, http.StatusNotFound, get(h, "/console/workorders/missing").Code)
-	require.Equal(t, http.StatusMethodNotAllowed, do(h, "POST", "/console/", nil).Code, "console is read-only")
-}
-
-func TestConsoleEscapesEverything(t *testing.T) {
-	s, _, au := consoleServer(t)
-	evil := `<script>alert(1)</script>`
-	// Straight into the store: validation would refuse these, escaping must not depend on it.
-	wo := workorder.WorkOrder{ID: "wo-x", Tenant: workorder.Tenant{Org: evil}, Target: workorder.Target{Repo: evil, BaseBranch: evil},
-		WorkClass: workorder.ClassBugfix, Plan: workorder.Plan{VerificationCommand: evil}}
-	_, err := s.Store.Create(context.Background(), wo)
-	require.NoError(t, err)
-	require.NoError(t, au.Emit(context.Background(), playbook.AuditEvent{WorkOrderID: "wo-x", Type: evil, At: time.Now(),
-		Attrs: map[string]string{evil: evil}}))
-	rr := s.Runner.(*richRunner)
-	rr.state.Reason, rr.state.Branch = evil, evil
-	h := s.Handler()
-
-	for _, p := range []string{"/console/", "/console/workorders/wo-x", "/console/?repo=" + "%3Cscript%3E"} {
-		rec := get(h, p)
-		require.NotContains(t, rec.Body.String(), "<script>", p)
-	}
-	rec := get(h, "/console/workorders/wo-x")
-	require.Contains(t, rec.Body.String(), "&lt;script&gt;")
-	require.NotContains(t, rec.Body.String(), "github.com/", "non owner/name repo gets no PR link")
 }
 
 func TestConsoleDegradesWithoutOptionalParts(t *testing.T) {
@@ -256,24 +203,13 @@ func TestConsoleDegradesWithoutOptionalParts(t *testing.T) {
 	s := &Server{Store: st, Runner: &fakeRunner{}} // no Audit, Kill, Probes, UI URL, RunLister
 	seed(t, s, "wo-1", "acme/one", workorder.ClassBugfix)
 	h := s.Handler()
-	for _, p := range []string{"/console/", "/console/workorders/wo-1", "/console/system", "/v1/workorders", "/v1/system"} {
+	for _, p := range []string{"/v1/workorders/wo-1", "/v1/workorders", "/v1/system"} {
 		require.Equal(t, http.StatusOK, get(h, p).Code, p)
 	}
-	require.Contains(t, get(h, "/console/workorders/wo-1").Body.String(), "Audit read path unavailable")
-	require.Contains(t, get(h, "/console/").Body.String(), "Temporal visibility: unavailable")
+	require.Contains(t, get(h, "/v1/workorders").Body.String(), "unavailable")
 }
 
-func TestConsoleListLimitLinksToNextPage(t *testing.T) {
-	s, _, _ := consoleServer(t)
-	for i := range 3 {
-		seed(t, s, fmt.Sprintf("wo-%d", i), "acme/one", workorder.ClassBugfix)
-	}
-	body := get(s.Handler(), "/console/?limit=2&class=bugfix").Body.String()
-	require.Contains(t, body, "Older")
-	require.Contains(t, body, "cursor=")
-	require.Contains(t, body, "class=bugfix")
-}
-
+// spec: S44-2
 // spec: S96-1, S96-2
 func TestConsoleParity(t *testing.T) {
 	s, r, _ := consoleServer(t)
@@ -283,12 +219,11 @@ func TestConsoleParity(t *testing.T) {
 	h := s.Handler()
 	var detail getResponse
 	require.NoError(t, json.Unmarshal(get(h, "/v1/workorders/wo-1").Body.Bytes(), &detail))
-	page := get(h, "/console/workorders/wo-1").Body.String()
 	require.Equal(t, r.state.Status, detail.Run.Status)
-	for _, value := range []string{detail.TemporalURL, html.EscapeString(detail.JaegerURL), string(detail.Run.Status), string(detail.WorkOrder.Policy.Budget.Tier)} {
-		require.NotEmpty(t, value)
-		require.Contains(t, page, value)
-	}
+	require.Equal(t, "http://localhost:8233/namespaces/default/workflows/wo-1", detail.TemporalURL)
+	require.Equal(t, s.jaegerSearchURL("wo-1"), detail.JaegerURL)
+	require.NotEmpty(t, detail.JaegerURL)
+	require.NotEmpty(t, detail.WorkOrder.Policy.Budget.Tier)
 	var sys System
 	require.NoError(t, json.Unmarshal(get(h, "/v1/system").Body.Bytes(), &sys))
 	require.False(t, sys.CheckedAt.IsZero())

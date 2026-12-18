@@ -38,7 +38,7 @@ factory SLOs; and how production signals flow back into Work Orders.
 | P10-D03 | Factory SLOs: availability of loops, verdict latency, queue waits; error budgets gate factory releases | Proposed | Two-way | Medium | — |
 | P10-D04 | Signal-to-Work-Order routing for chartered signals (CVE feed, flaky detector, SLO burn with known runbook) | Proposed | Two-way | Medium | False Work Orders > 10% |
 | P10-D05 | Costly-run detector with automated fix suggestions (context size, loops, retries) | Experimental | Two-way | Low | No cost reduction after 1 quarter |
-| P10-D06 | One read-only run read model on the Factory API feeds every run page and dashboard, rendered by one Factory Console in both profiles: embedded pages in factoryd (v0), then a standalone web app (v1); no Backstage (ADR-0015) | Proposed | Two-way | Medium | A second tool is needed to explain a Work Order in more than 20% of debugging sessions |
+| P10-D06 | One read-only run read model on the Factory API feeds every run page and dashboard, rendered by one Factory Console in both profiles: a standalone web app (ADR-0023); no Backstage (ADR-0015) | Proposed | Two-way | Medium | A second tool is needed to explain a Work Order in more than 20% of debugging sessions |
 
 ### P10-D03 — Factory SLOs (initial)
 
@@ -56,8 +56,7 @@ factory SLOs; and how production signals flow back into Work Orders.
   (ADR-0015, P10-D06), which aggregates traces (CloudWatch / AgentCore Observability), Temporal workflow history, audit (Athena) and cost (fleet cost + CUR + LiteLLM spend logs).
 - Metrics: Amazon Managed Service for Prometheus + Amazon Managed Grafana for factory SLOs and Argo Rollouts analysis.
 - Signals: EventBridge rules from Inspector/ECR findings (CVE), CI flaky detector, CloudWatch SLO alarms → Work Order API.
-- Local profile: the same console, as pages embedded in factoryd (`/console`, v0) and later the same web app in
-  Compose (v1), linking to Temporal UI,
+- Local profile: the same console, as a standalone web app in Compose (ADR-0023), linking to Temporal UI,
   Jaeger and an optional Grafana; Prometheus `/metrics` on factoryd (ADR-0015, `platform/01-local-profile.md` step 14).
 - Incidents: AWS DevOps Agent for investigation; on-call playbook links the run page of the last changes on affected services.
 

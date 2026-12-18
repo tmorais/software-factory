@@ -139,7 +139,7 @@ case "${1:-}" in
   plan)
     preflight
     printf 'console    http://127.0.0.1:%s/ (v1, read-only, container %s-console, proxies only to the demo worker)\n' "$P_CONSOLE" "$PFX"
-    printf 'api        http://127.0.0.1:%s/console/ (v0)\npostgres   127.0.0.1:%s (database factory_demo, container %s-postgres)\n' "$P_API" "$P_PG" "$PFX"
+    printf 'api        http://127.0.0.1:%s/v1/system\npostgres   127.0.0.1:%s (database factory_demo, container %s-postgres)\n' "$P_API" "$P_PG" "$PFX"
     printf 'temporal   127.0.0.1:%s ui http://127.0.0.1:%s (container %s-temporal)\nflagd      127.0.0.1:%s (container %s-flagd)\n' "$P_TEMPORAL" "$P_UI" "$PFX" "$P_FLAGD" "$PFX"
     echo "pg-dsn     $PG_DSN"
     echo "factoryd   ${FACTORYD_FLAGS[*]}"
@@ -176,7 +176,7 @@ case "${1:-}" in
     env -i PATH="$PATH" HOME="$HOME" "$bin" "${FACTORYD_FLAGS[@]}" &
     echo $! >"$STATE_DIR/factoryd.pid"
     start_console
-    echo "console-demo: private stack up. Console v1 http://127.0.0.1:$P_CONSOLE/  (v0 http://127.0.0.1:$P_API/console/)  Temporal http://127.0.0.1:$P_UI/"
+    echo "console-demo: private stack up. Console v1 http://127.0.0.1:$P_CONSOLE/  Temporal http://127.0.0.1:$P_UI/"
     echo "console-demo: Ctrl-C removes the demo containers and all demo orders."
     wait $! || true
     ;;

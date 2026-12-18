@@ -101,9 +101,10 @@ func TestEndToEnd(t *testing.T) {
 	if pg.TemporalVisibility == "ok" && pg.Items[0].Temporal != nil {
 		require.Equal(t, "COMPLETED", pg.Items[0].Temporal.Status)
 	}
+	// spec: S44-1
 	cresp, err := http.Get(ts.URL + "/console/workorders/wo-2026-000123")
 	require.NoError(t, err)
 	defer cresp.Body.Close()
-	require.Equal(t, http.StatusOK, cresp.StatusCode)
+	require.Equal(t, http.StatusNotFound, cresp.StatusCode)
 	_ = client.Client(tc)
 }

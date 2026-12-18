@@ -1,8 +1,7 @@
 package api
 
 // The run read model (ADR-0015, P10-D06): read-only views over the store, Temporal and the audit
-// sink. The JSON endpoints and the Factory Console pages are two renderings of the same functions
-// below, so v0 pages and the v1 web app cannot disagree about what a Work Order is doing.
+// sink. The standalone Factory Console consumes these JSON endpoints.
 
 import (
 	"context"
@@ -389,4 +388,12 @@ func (s *Server) timelineHandler(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) systemHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.system(r.Context()))
+}
+
+func (s *Server) workflowURL(base, id string) string {
+	ns := s.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	return fmt.Sprintf("%s/namespaces/%s/workflows/%s", base, url.PathEscape(ns), url.PathEscape(id))
 }

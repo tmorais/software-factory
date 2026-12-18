@@ -279,7 +279,7 @@ func TestPlanListsLoopbackV1Console(t *testing.T) {
 	require.NoError(t, err, out)
 	require.Contains(t, out, "http://127.0.0.1:18088/ (v1, read-only")
 	require.NotContains(t, out, "127.0.0.1:8088")
-	require.Contains(t, out, "http://127.0.0.1:18080/console/ (v0)")
+	require.Contains(t, out, "http://127.0.0.1:18080/v1/system")
 }
 
 func TestConsoleCaddyfileOnlyChangesUpstream(t *testing.T) {
