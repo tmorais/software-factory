@@ -128,6 +128,8 @@ func TestSubmitBoundedFreshIDs(t *testing.T) {
 	require.Equal(t, "feature", st.api.submitted[1]["work_class"])
 	require.Contains(t, out, "SIMULATED")
 	require.Contains(t, out, "Stop:")
+	// spec: S104-1
+	require.Contains(t, out, "Watch http://127.0.0.1:18088/ (read-only).")
 }
 
 func TestDecideOnlyDemoOrdersAwaitingHuman(t *testing.T) {

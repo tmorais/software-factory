@@ -33,6 +33,16 @@ def write(tmp_path: Path, text: str, name: str = "unit.log") -> Path:
     return p
 
 
+@pytest.fixture(autouse=True)
+def _allow_tmp_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The path guard (spec 107) only accepts dirs under the repo's proof roots; treat tmp_path's parent as that root.
+
+    The guard itself is tested in test_reviewer_parallel_safety.py against a copy of the script in a temp repo layout.
+    """
+    monkeypatch.setattr(sp, "REPO_ROOT", tmp_path.parent)
+    monkeypatch.setattr(sp, "ALLOWED_PARENTS", (".",))
+
+
 def run(tmp_path: Path, *extra: str) -> int:
     return sp.main([*extra, "--host", HOST, str(tmp_path)])
 
