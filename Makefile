@@ -111,7 +111,7 @@ run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake fo
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .
 
-demo-console-start: ## Console demo (spec 93): run factoryd pinned to simulated adapters, loopback, no credentials (make up first; Ctrl-C stops)
+demo-console-start: ## Console demo (spec 93): private Postgres + Temporal + flagd + simulated worker on loopback 15432/17233/18013/18080, no credentials; Ctrl-C removes them. Never touches `make up`
 	@scripts/console-demo.sh start
 
 demo-console: ## Console demo: submit N (default 2, max 4) fresh simulated orders once, then exit

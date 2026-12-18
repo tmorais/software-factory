@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -59,17 +59,50 @@ func newFakeAPI(t *testing.T, existing map[string]string) (*fakeAPI, string) {
 	return f, srv.URL
 }
 
+// shim is a fake `docker` on PATH. It answers `inspect <name>` and `exec ... task-queue describe` from knobs so the
+// verification logic runs without Docker. Nothing in the tests ever reaches a real container.
+const shim = `#!/bin/sh
+case "$1" in
+inspect)
+  jq -n --arg ip "${SHIM_BIND_IP:-127.0.0.1}" --arg label "${SHIM_LABEL:-1}" --argjson running "${SHIM_RUNNING:-true}" \
+    '[{State:{Running:$running},Config:{Labels:{"sf.console-demo":$label}},HostConfig:{PortBindings:{"5432/tcp":[{HostIp:$ip,HostPort:"1"}]}}}]' ;;
+exec)
+  jq -n --argjson ids "${SHIM_POLLERS:-[\"$SHIM_PID@host@\"]}" '{pollers: ($ids | map({identity: .}))}' ;;
+esac
+`
+
+type stack struct {
+	api *fakeAPI
+	env []string
+	dir string
+}
+
+// newStack returns a fake API plus an environment that makes verification pass: this test process is the
+// recorded worker and the only listener on the API port, and the fake docker reports healthy demo containers.
+func newStack(t *testing.T, existing map[string]string) *stack {
+	t.Helper()
+	f, url := newFakeAPI(t, existing)
+	bin := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "docker"), []byte(shim), 0o755))
+	state := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(state, "factoryd.pid"), []byte(fmt.Sprint(os.Getpid())), 0o644))
+	return &stack{api: f, dir: state, env: []string{
+		"DEMO_API=" + url, "DEMO_STATE_DIR=" + state, "SHIM_PID=" + fmt.Sprint(os.Getpid()),
+		"PATH=" + bin + ":" + os.Getenv("PATH"),
+	}}
+}
+
 // demo runs scripts/console-demo.sh from the repo root with a clean credential environment.
 func demo(t *testing.T, env []string, args ...string) (string, error) {
 	t.Helper()
-	for _, bin := range []string{"curl", "jq", "bash"} {
+	for _, bin := range []string{"curl", "jq", "bash", "lsof"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skipf("%s not installed", bin)
 		}
 	}
 	cmd := exec.Command("scripts/console-demo.sh", args...)
 	cmd.Dir = ".."
-	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "DEMO_GUARD_PORTS="}, env...)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -84,14 +117,14 @@ func ids(f *fakeAPI) []string {
 
 func TestSubmitBoundedFreshIDs(t *testing.T) {
 	// spec: S93-1
-	f, url := newFakeAPI(t, map[string]string{})
-	out, err := demo(t, []string{"DEMO_API=" + url}, "submit", "2")
+	st := newStack(t, map[string]string{})
+	out, err := demo(t, st.env, "submit", "2")
 	require.NoError(t, err, out)
-	require.Len(t, f.submitted, 2)
+	require.Len(t, st.api.submitted, 2)
 	// Recovery order first: the A3 dependency upgrade, so fake CI's single failure lands on it.
-	require.Equal(t, "dependency-upgrade", f.submitted[0]["work_class"])
-	require.Equal(t, "A3", f.submitted[0]["autonomy_level"])
-	require.Equal(t, "feature", f.submitted[1]["work_class"])
+	require.Equal(t, "dependency-upgrade", st.api.submitted[0]["work_class"])
+	require.Equal(t, "A3", st.api.submitted[0]["autonomy_level"])
+	require.Equal(t, "feature", st.api.submitted[1]["work_class"])
 	require.Contains(t, out, "SIMULATED")
 	require.Contains(t, out, "Stop:")
 }
@@ -101,77 +134,133 @@ func TestDecideOnlyDemoOrdersAwaitingHuman(t *testing.T) {
 	year := currentYear(t)
 	demoID := fmt.Sprintf("wo-%s-980001", year)
 	realID := fmt.Sprintf("wo-%s-000124", year)
-	f, url := newFakeAPI(t, map[string]string{demoID: "awaiting-human", realID: "awaiting-human", "wo-" + year + "-980002": "landed"})
-	env := []string{"DEMO_API=" + url}
+	st := newStack(t, map[string]string{demoID: "awaiting-human", realID: "awaiting-human", "wo-" + year + "-980002": "landed"})
 
 	// Submitting never decides: a waiting order stays waiting until the operator answers.
-	_, err := demo(t, env, "submit", "2")
+	_, err := demo(t, st.env, "submit", "2")
 	require.NoError(t, err)
-	require.Empty(t, f.decisions)
+	require.Empty(t, st.api.decisions)
 
-	out, err := demo(t, env, "decide", demoID, "approve")
+	out, err := demo(t, st.env, "decide", demoID, "approve")
 	require.NoError(t, err, out)
-	require.Len(t, f.decisions, 1)
-	require.Contains(t, f.decisions[0], `"approve":true`)
+	require.Len(t, st.api.decisions, 1)
+	require.Contains(t, st.api.decisions[0], `"approve":true`)
 
 	for _, id := range []string{realID, "wo-" + year + "-980002"} { // non-demo id; demo id not waiting
-		out, err = demo(t, env, "decide", id, "approve")
+		out, err = demo(t, st.env, "decide", id, "approve")
 		require.Error(t, err, out)
 	}
-	require.Len(t, f.decisions, 1)
+	require.Len(t, st.api.decisions, 1)
 }
 
-func TestRefusesUnsafeEnvironmentBeforeSubmitting(t *testing.T) {
+func TestRefusesUnsafeTargetOrEnvironmentBeforeSubmitting(t *testing.T) {
 	// spec: S93-3
-	f, url := newFakeAPI(t, map[string]string{})
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = listener.Close() })
-	port := fmt.Sprint(listener.Addr().(*net.TCPAddr).Port)
-
+	st := newStack(t, map[string]string{})
+	good := st.env[0]
+	port := strings.TrimPrefix(good, "DEMO_API=http://127.0.0.1:")
+	withAPI := func(api string) []string { return append([]string{"DEMO_API=" + api}, st.env[1:]...) }
 	cases := map[string][]string{
-		"non-loopback API":    {"DEMO_API=http://example.com:8080"},
-		"https API":           {"DEMO_API=https://127.0.0.1:8080"},
-		"look-alike host":     {"DEMO_API=http://127.0.0.1.evil.example:8080"},
-		"github credential":   {"DEMO_API=" + url, "GITHUB_TOKEN=x"},
-		"model credential":    {"DEMO_API=" + url, "ANTHROPIC_API_KEY=x"},
-		"aws credential":      {"DEMO_API=" + url, "AWS_ACCESS_KEY_ID=x"},
-		"real agent listener": {"DEMO_API=" + url, "DEMO_GUARD_PORTS=" + port},
+		"non-loopback":      withAPI("http://example.com:8080"),
+		"https":             withAPI("https://127.0.0.1:" + port),
+		"look-alike suffix": withAPI("http://127.0.0.1.evil.example:" + port),
+		"userinfo":          withAPI("http://127.0.0.1:" + port + "@evil.example"),
+		"userinfo prefix":   withAPI("http://127.0.0.1@evil.example:80"),
+		"hostname":          withAPI("http://localhost:" + port),
+		"path":              withAPI("http://127.0.0.1:" + port + "/x"),
+		"trailing slash":    withAPI("http://127.0.0.1:" + port + "/"),
+		"query":             withAPI("http://127.0.0.1:" + port + "?a=b"),
+		"no port":           withAPI("http://127.0.0.1"),
+		"port zero":         withAPI("http://127.0.0.1:0"),
+		"port too large":    withAPI("http://127.0.0.1:99999"),
+		"shared API port":   withAPI("http://127.0.0.1:8080"),
+		"shared console":    withAPI("http://127.0.0.1:8088"),
+		"shared temporal":   withAPI("http://127.0.0.1:7233"),
+		"github credential": append([]string{"GITHUB_TOKEN=x"}, st.env...),
+		"model credential":  append([]string{"ANTHROPIC_API_KEY=x"}, st.env...),
+		"aws credential":    append([]string{"AWS_ACCESS_KEY_ID=x"}, st.env...),
 	}
 	for name, env := range cases {
-		out, err := demo(t, env, "submit", "1")
-		require.Error(t, err, name+": "+out)
-		require.Contains(t, out, "refused", name)
+		for _, cmd := range [][]string{{"submit", "1"}, {"decide", "wo-" + currentYear(t) + "-980001", "approve"}} {
+			out, err := demo(t, env, cmd...)
+			require.Error(t, err, name+": "+out)
+			require.Contains(t, out, "refused", name)
+		}
 	}
-	require.Empty(t, f.submitted)
-	require.Empty(t, f.decisions)
+	require.Empty(t, st.api.submitted)
+	require.Empty(t, st.api.decisions)
 }
 
 func TestRepeatKeepsPreviousAndStopsAtBound(t *testing.T) {
 	// spec: S93-4
 	year := currentYear(t)
 	prev := fmt.Sprintf("wo-%s-980001", year)
-	f, url := newFakeAPI(t, map[string]string{prev: "landed"})
-	env := []string{"DEMO_API=" + url}
+	st := newStack(t, map[string]string{prev: "landed"})
 
-	out, err := demo(t, env, "submit", "2")
+	out, err := demo(t, st.env, "submit", "2")
 	require.NoError(t, err, out)
-	out, err = demo(t, env, "submit", "1")
+	out, err = demo(t, st.env, "submit", "1")
 	require.NoError(t, err, out)
-	got := ids(f)
 	require.Equal(t, []string{
 		fmt.Sprintf("wo-%s-980002", year), fmt.Sprintf("wo-%s-980003", year), fmt.Sprintf("wo-%s-980004", year),
-	}, got)
-	require.Equal(t, "landed", f.existing[prev], "previous demo data is untouched")
+	}, ids(st.api))
+	require.Equal(t, "landed", st.api.existing[prev], "previous demo data is untouched")
 
 	for _, n := range []string{"0", "5", "x"} {
-		out, err = demo(t, env, "submit", n)
+		out, err = demo(t, st.env, "submit", n)
 		require.Error(t, err, n+": "+out)
 	}
-	require.Len(t, f.submitted, 3, "a refused count submits nothing")
-	out, err = demo(t, env, "submit", "1")
+	require.Len(t, st.api.submitted, 3, "a refused count submits nothing")
+}
+
+func TestPlanIsPrivateAndLoopbackOnly(t *testing.T) {
+	// spec: S93-5
+	out, err := demo(t, nil, "plan")
 	require.NoError(t, err, out)
-	require.True(t, strings.Contains(out, "ids are never reused"), out)
+	for _, shared := range []string{":5432/", ":7233 ", "127.0.0.1:5432", "127.0.0.1:7233", ":8080 ", "localhost"} {
+		require.NotContains(t, strings.ReplaceAll(out, "shared     ", ""), shared)
+	}
+	require.Contains(t, out, "database factory_demo")
+	require.Contains(t, out, "-pg-dsn postgres://factory:factory@127.0.0.1:15432/factory_demo")
+	require.Contains(t, out, "-temporal 127.0.0.1:17233")
+	require.Contains(t, out, "-addr 127.0.0.1:18080")
+	for _, pin := range []string{"-agent=fake", "-ci=fake", "-risk=fake", "-lander=fake", "-store=postgres", "-audit=postgres"} {
+		require.Contains(t, out, pin)
+	}
+}
+
+func TestRefusesUnverifiedWorkerOrStack(t *testing.T) {
+	// spec: S93-6
+	other := func(t *testing.T) *stack {
+		return newStack(t, map[string]string{})
+	}
+	cases := map[string]func(*testing.T, *stack){
+		"container not running":   func(t *testing.T, s *stack) { s.env = append(s.env, "SHIM_RUNNING=false") },
+		"container not labelled":  func(t *testing.T, s *stack) { s.env = append(s.env, "SHIM_LABEL=0") },
+		"container on all ifaces": func(t *testing.T, s *stack) { s.env = append(s.env, "SHIM_BIND_IP=0.0.0.0") },
+		"no worker recorded":      func(t *testing.T, s *stack) { require.NoError(t, os.Remove(filepath.Join(s.dir, "factoryd.pid"))) },
+		"recorded worker is dead": func(t *testing.T, s *stack) {
+			require.NoError(t, os.WriteFile(filepath.Join(s.dir, "factoryd.pid"), []byte("999999"), 0o644))
+		},
+		"API served by another pid": func(t *testing.T, s *stack) {
+			require.NoError(t, os.WriteFile(filepath.Join(s.dir, "factoryd.pid"), []byte("1"), 0o644))
+		},
+		"no poller":      func(t *testing.T, s *stack) { s.env = append(s.env, "SHIM_POLLERS=[]") },
+		"foreign poller": func(t *testing.T, s *stack) { s.env = append(s.env, `SHIM_POLLERS=["4242@elsewhere@"]`) },
+		"two pollers": func(t *testing.T, s *stack) {
+			s.env = append(s.env, fmt.Sprintf(`SHIM_POLLERS=["%d@h@","4242@elsewhere@"]`, os.Getpid()))
+		},
+	}
+	for name, mutate := range cases {
+		st := other(t)
+		mutate(t, st)
+		for _, cmd := range [][]string{{"submit", "1"}, {"decide", "wo-" + currentYear(t) + "-980001", "approve"}} {
+			out, err := demo(t, st.env, cmd...)
+			require.Error(t, err, name+": "+out)
+			require.Contains(t, out, "refused", name)
+		}
+		require.Empty(t, st.api.submitted, name)
+		require.Empty(t, st.api.decisions, name)
+	}
 }
 
 func currentYear(t *testing.T) string {
