@@ -1,32 +1,33 @@
-# Proof of work: PR #108 (closes #107) - verdict: CHANGES REQUESTED
+# Proof of work: PR #108 (closes #107) - verdict: MERGE
 
-- Reviewed SHA: 109d09caf477f92d29e75143d1120fa293dd16c3; merge base: ea26890191f0b18ab5574ebe231f3e4df8210990
+- Reviewed SHA: a5e5f5e8b979b4439b352350cf0a4744d28ebb2f (round 2); merge base: ea26890191f0b18ab5574ebe231f3e4df8210990
 - Date (UTC): 2026-12-18. Toolchain: go1.27.5 darwin/arm64, Python 3.15.3, Docker 29.10.2
-- Logs trimmed to the final 300 lines plus FAIL/SKIP/panic lines.
+- Logs trimmed to the final 300 lines plus FAIL/SKIP/panic lines. Replaces the round-1 proof (changes requested at 109d09c).
 
 | Command | Exit | Result |
 |---|---|---|
 | make lint | 0 | pass |
-| make test | 0 | Go ok, Python 128 passed |
+| make test | 0 | Go ok, Python 129 passed |
 | make test-e2e | 0 | pass |
-| make test-pg (rv-pg-108, port 55108) | 0 | 68 PASS, 0 SKIP |
-| `python3 scripts/sanitize_proof.py --check docs/proofs` (the CI step, ci.yml:62) | 2 | FAIL: refused by the new guard (ci-repro.log) |
+| make test-pg (rv-pg-108, port 55108) | 0 | 68 PASS, 0 FAIL, 0 SKIP |
+| `python3 scripts/sanitize_proof.py --check docs/proofs` (CI step) | 0 | clean |
 
-## Spec trace (S107)
-| Scenario | Test | Result |
+## Spec trace (docs/specs/107-sanitize-proof-path-guard.md)
+All scenarios have a `# spec: S107-n` test in agents/tests/test_reviewer_parallel_safety.py; the 43 selected sanitizer/parallel-safety tests passed.
+| Scenario | Summary | Result |
 |---|---|---|
-| S107-1 empty path | test_empty_path_is_refused | pass |
-| S107-2 root and home | test_root_and_home_are_refused | pass |
-| S107-3 outside or non-dir | test_non_directories_and_outside_directories_are_refused | pass |
-| S107-4 valid dirs | test_valid_proof_directories_still_work, test_symlinked_files_inside_a_proof_directory_are_not_rewritten | pass |
-| S107-5 chain stops | test_commit_chain_stops_on_an_empty_path_variable | pass |
+| S107-1 | empty path refused (exit 2, nothing written) | pass |
+| S107-2 | root and home refused | pass |
+| S107-3 | non-directory or outside proof roots (symlink, ..) refused | pass |
+| S107-4 | valid proof dirs behave as before; symlinked files not rewritten | pass |
+| S107-5 | commit chain stops on empty variable | pass |
+| S107-6 | `--check` accepts docs/proofs and .proofs roots; in-place does not | pass |
 
-## CI on the reviewed SHA
-agents: FAIL (https://github.com/tmorais/software-factory/actions/runs/50382243555/job/155437869565), images pass, compose-demo pass, work-item pass, go and egress pending at review time.
+## CI on a5e5f5e
+agents, go, egress, images, compose-demo, work-item: all pass (run https://github.com/tmorais/software-factory/actions/runs/50383153563, work-item https://github.com/tmorais/software-factory/actions/runs/50383153248).
 
 ## Gates
-1 base/link/spec/owner decision: pass (owner "Approved. Owner Decision 2026-12-18." under the needs-human comment; head unchanged).
-2 CI: FAIL. The `agents` job step `python3 scripts/sanitize_proof.py --check docs/proofs` exits 2, because the guard refuses the proofs root itself. Reproduced locally.
-3 scope: pass. 4 invariants: pass. 5 decision hygiene: pass. 6 local suite: pass (table above).
-7 spec match: pass for S107-1..5, but no scenario covers the CI scan of the whole `docs/proofs` tree.
-8 hygiene: pass.
+1 base/link/spec/owner decision: pass. Base main, closes #107, Spec line present. Owner reply "Approved. Owner Decision 2026-12-18." under the needs-human question; the round-2 diff touches only the two approved guardrail files plus tests and spec, and not ci.yml.
+2 CI: pass. 3 scope: pass. 4 invariants: pass (guard only tightens; --check is read-only). 5 decision hygiene: pass (no new tech).
+6 local suite: pass (table above). 7 spec match: pass. 8 hygiene: pass.
+Not run: Ollama inference (none needed).

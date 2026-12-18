@@ -20,11 +20,11 @@ test-pg: Postgres at 127.0.0.1:55108
     --- PASS: TestPostgresStoreContract/ConcurrentCreateOneWins (0.02s)
     --- PASS: TestPostgresStoreContract/GetMissing (0.02s)
     --- PASS: TestPostgresStoreContract/SetStatusMissing (0.02s)
-    --- PASS: TestPostgresStoreContract/SetStatus (0.06s)
+    --- PASS: TestPostgresStoreContract/SetStatus (0.07s)
         --- PASS: TestPostgresStoreContract/SetStatus/sets_run_id (0.02s)
         --- PASS: TestPostgresStoreContract/SetStatus/empty_run_id_keeps_previous (0.02s)
         --- PASS: TestPostgresStoreContract/SetStatus/non-empty_run_id_overwrites (0.02s)
-        --- PASS: TestPostgresStoreContract/SetStatus/status_only (0.01s)
+        --- PASS: TestPostgresStoreContract/SetStatus/status_only (0.02s)
     --- PASS: TestPostgresStoreContract/RecordsAreIndependent (0.02s)
     --- PASS: TestPostgresStoreContract/List (0.03s)
     --- PASS: TestPostgresStoreContract/ListLimitIsBounded (0.03s)
@@ -36,7 +36,7 @@ test-pg: Postgres at 127.0.0.1:55108
 === RUN   TestOpenFailsOnBadDSN
 --- PASS: TestOpenFailsOnBadDSN (0.00s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.381s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.392s
 === RUN   TestCanonicalIsStable
 --- PASS: TestCanonicalIsStable (0.00s)
 === RUN   TestLinkHashDefinition
@@ -81,12 +81,12 @@ ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.381s
     --- PASS: TestPostgresAuditTamperDetected/event_edited (0.02s)
     --- PASS: TestPostgresAuditTamperDetected/hash_edited (0.02s)
     --- PASS: TestPostgresAuditTamperDetected/row_rewritten_consistently (0.02s)
-    --- PASS: TestPostgresAuditTamperDetected/middle_row_deleted (0.03s)
+    --- PASS: TestPostgresAuditTamperDetected/middle_row_deleted (0.02s)
     --- PASS: TestPostgresAuditTamperDetected/forged_row_appended (0.03s)
 === RUN   TestPostgresAuditMigrationsIdempotent
 --- PASS: TestPostgresAuditMigrationsIdempotent (0.03s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.489s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.487s
 === RUN   TestLandHappyPathMergesPinnedSHA
 --- PASS: TestLandHappyPathMergesPinnedSHA (0.00s)
 === RUN   TestLandUpdateBranchNewSHAIsReverifiedThenMerged
@@ -134,10 +134,11 @@ ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.489s
 === RUN   TestMemLockerContextCancel
 --- PASS: TestMemLockerContextCancel (0.01s)
 === RUN   TestPGLockerSerializesAcrossPools
---- PASS: TestPGLockerSerializesAcrossPools (0.09s)
+--- PASS: TestPGLockerSerializesAcrossPools (0.10s)
 === RUN   TestLandFeedsQueueView
 --- PASS: TestLandFeedsQueueView (0.30s)
 === RUN   TestLandRemovesWaiterThatTimesOutOrIsCancelled
 --- PASS: TestLandRemovesWaiterThatTimesOutOrIsCancelled (0.03s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/lander	0.986s
+ok  	github.com/tmorais/software-factory/internal/lander	0.988s
+PG_DSN="postgres://[REDACTED]@127.0.0.1:55108/factory?sslmode=disable"    1.16s user 1.06s system 138% cpu 1.602 total
