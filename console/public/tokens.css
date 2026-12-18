@@ -1,0 +1,106 @@
+/* GERADO por tokens_to_css.py a partir de tokens.json. Nao editar. */
+
+@font-face { font-family: "Archivo"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/archivo-latin-400-normal.woff2") format("woff2"); }
+
+@font-face { font-family: "Archivo"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/archivo-latin-500-normal.woff2") format("woff2"); }
+
+@font-face { font-family: "Archivo"; font-weight: 800; font-style: normal; font-display: swap; src: url("fonts/archivo-latin-800-normal.woff2") format("woff2"); }
+
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 48px;
+  --space-6: 72px;
+  --space-7: 96px;
+  --space-8: 144px;
+  --radius-0: 0;
+  --radius-sm: 6px;
+  --radius-md: 16px;
+  --radius-pill: 999px;
+  --canvas-feed-w: 1080px;
+  --canvas-feed-h: 1350px;
+  --canvas-reel-w: 1080px;
+  --canvas-reel-h: 1920px;
+  --safe-edge-feed: 72px;
+  --safe-top-reel: 250px;
+  --safe-right-reel: 120px;
+  --safe-bottom-reel: 480px;
+  --ground: #0D0F12;
+  --raised: #171B20;
+  --line: #2A3037;
+  --line-strong: #6E7782;
+  --ink: #F3F0E8;
+  --ink-muted: #A7AFB9;
+  --signal: #FF5A1F;
+  --on-signal: #0D0F12;
+  --data-b: #56B4E9;
+  --status-ok: #3DD68C;
+  --status-warn: #F5B301;
+  --status-danger: #FF6B6B;
+  --status-info: #56B4E9;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+  --ground: #F3F0E8;
+  --raised: #FBFAF6;
+  --line: #D8D3C6;
+  --line-strong: #7C7567;
+  --ink: #0D0F12;
+  --ink-muted: #555C67;
+  --signal: #CC3300;
+  --on-signal: #FFFFFF;
+  --data-b: #0072B2;
+  --status-ok: #16722F;
+  --status-warn: #8A5A00;
+  --status-danger: #B42318;
+  --status-info: #0072B2;
+  color-scheme: light;
+  }
+}
+
+:root[data-theme="noite"] {
+  --ground: #0D0F12;
+  --raised: #171B20;
+  --line: #2A3037;
+  --line-strong: #6E7782;
+  --ink: #F3F0E8;
+  --ink-muted: #A7AFB9;
+  --signal: #FF5A1F;
+  --on-signal: #0D0F12;
+  --data-b: #56B4E9;
+  --status-ok: #3DD68C;
+  --status-warn: #F5B301;
+  --status-danger: #FF6B6B;
+  --status-info: #56B4E9;
+  color-scheme: dark;
+}
+
+:root[data-theme="papel"] {
+  --ground: #F3F0E8;
+  --raised: #FBFAF6;
+  --line: #D8D3C6;
+  --line-strong: #7C7567;
+  --ink: #0D0F12;
+  --ink-muted: #555C67;
+  --signal: #CC3300;
+  --on-signal: #FFFFFF;
+  --data-b: #0072B2;
+  --status-ok: #16722F;
+  --status-warn: #8A5A00;
+  --status-danger: #B42318;
+  --status-info: #0072B2;
+  color-scheme: light;
+}

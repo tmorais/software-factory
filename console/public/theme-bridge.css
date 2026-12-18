@@ -1,0 +1,6 @@
+/* Liga as variaveis que o console ja usa (style.css) aos tokens Em Producao. Carregar depois de tokens.css e antes de style.css. */
+:root, :root[data-theme] {
+  --bg: var(--ground); --fg: var(--ink); --muted: var(--ink-muted); --chip: var(--raised);
+  --link: var(--data-b); --focus: var(--signal);
+  --ok: var(--status-ok); --warn: var(--status-warn); --bad: var(--status-danger);
+}

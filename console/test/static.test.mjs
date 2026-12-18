@@ -17,9 +17,9 @@ test("index.html has lang, title, skip link, landmarks and a viewport", () => {
 });
 
 // spec: S41-11
-test("the stylesheet keeps focus visible and respects dark mode", () => {
+test("the stylesheet keeps focus visible and the tokens respect the OS colour scheme", () => {
   assert.match(css, /:focus-visible/);
-  assert.match(css, /prefers-color-scheme: dark/);
+  assert.match(readFileSync("public/tokens.css", "utf8"), /prefers-color-scheme: light/);
   assert.doesNotMatch(css, /\*\s*{[^}]*outline:\s*none/);
 });
 

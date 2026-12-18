@@ -1,0 +1,7 @@
+{ "_note": "Extensao semantica para UI de produto. Nao existe no tokens.json original (so 2 cores de dado). Contraste AA verificado por contrast_check.py.",
+  "color": { "tokens": [
+    {"name":"status-ok",     "value":{"noite":"#3DD68C","papel":"#16722F"}},
+    {"name":"status-warn",   "value":{"noite":"#F5B301","papel":"#8A5A00"}},
+    {"name":"status-danger", "value":{"noite":"#FF6B6B","papel":"#B42318"}},
+    {"name":"status-info",   "value":{"noite":"#56B4E9","papel":"#0072B2"}}
+  ]}}
