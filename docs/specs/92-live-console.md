@@ -125,7 +125,8 @@ checks are not part of this PR's tests.
 - **When** a later refresh succeeds
 - **Then** the view is replaced whole (heading and title included), not patched; `toDom` keeps `data-live` and the
   caption `tabindex="-1"` that the patch relies on
-- **Test level:** unit
+- **Test level:** unit for the `toDom` attributes; the replace-whole rule lives in the DOM class and is an owner-run
+  browser check
 
 ## Non-functional
 - Read-only: GET and the same-origin stream only; CSP `connect-src 'self'` unchanged; only `id` is read from an event.

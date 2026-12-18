@@ -7,7 +7,6 @@ import {
   Digest,
   LiveChannel,
   Reconciler,
-  canPatch,
   diffSigs,
   nextFocus,
   stripText,
@@ -144,7 +143,7 @@ abstract class SfView extends HTMLElement {
     const next = toDom(document, tree) as HTMLElement;
     const region = this.querySelector<HTMLElement>("[data-live]");
     const fresh = next.querySelector<HTMLElement>("[data-live]");
-    if (!canPatch(this.shownOk, region !== null, fresh !== null)) {
+    if (!this.shownOk || region === null || fresh === null) {
       // Recovery from an error render, or a view without a region. Take focus to the heading only if it was in this view.
       this.mount(next, this.contains(document.activeElement));
       return;
