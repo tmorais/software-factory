@@ -1,7 +1,7 @@
 // Views: pure functions from API data to a node tree (S41-1 .. S41-7, S41-11). No DOM access, no I/O, so they run
 // under node:test. Every API value is passed as a string child, which toDom turns into a text node.
 import { ApiError } from "./api.js";
-import type { ListPage, System, Timeline, WorkOrderRecord } from "./model.js";
+import type { ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
 import { fleetSearch, linkTo, type FleetQuery } from "./router.js";
 import { h, type VElement, type VNode } from "./vnode.js";
 
@@ -379,6 +379,148 @@ export function systemView(result: Loaded<System>): VElement {
               ),
             ),
           ),
+    ),
+  );
+}
+
+// ---- Overview ------------------------------------------------------------------------------------------------
+
+/** Seconds in the two largest useful units: 45s, 12m 5s, 2h 3m, 1d 2h. */
+export function fmtDuration(seconds: number): string {
+  const s = Math.round(seconds);
+  const d = Math.floor(s / 86400);
+  const hh = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${hh}h`;
+  if (hh > 0) return `${hh}h ${m}m`;
+  if (m > 0) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+function fmtPercent(v: number): string {
+  return `${String(Math.round(v * 1000) / 10)}%`;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** One figure: a label, its value (or "Unavailable" with the server's reason, never a zero), and what it covers. */
+function figure(label: string, value: string | undefined, reason: string, basis: string, ...notes: string[]): VElement {
+  return h(
+    "div",
+    { class: "figure" },
+    h("dt", {}, label),
+    h(
+      "dd",
+      {},
+      value === undefined
+        ? h("p", { class: "value unavailable" }, reason === "" ? "Unavailable" : `Unavailable: ${reason}`)
+        : h("p", { class: "value" }, value),
+      h("p", { class: "muted" }, basis),
+      ...notes.map((n) => h("p", { class: "muted" }, n)),
+    ),
+  );
+}
+
+function rateFigure(label: string, r: Rate, noun: string): VElement {
+  return figure(
+    label,
+    r.value === null ? undefined : fmtPercent(r.value),
+    r.reason,
+    `Sample: ${plural(r.sample, `${noun}`, `${noun}s`)}`,
+  );
+}
+
+function countsTable(caption: string, first: string, rows: [string, number][], total: number): VElement {
+  return h(
+    "table",
+    {},
+    h("caption", {}, caption),
+    h("thead", {}, h("tr", {}, h("th", { scope: "col" }, first), h("th", { scope: "col" }, "Work Orders"))),
+    h(
+      "tbody",
+      {},
+      ...rows.map(([name, n]) => h("tr", {}, h("th", { scope: "row" }, name), h("td", {}, String(n)))),
+    ),
+    h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Total"), h("td", {}, String(total)))),
+  );
+}
+
+export function overviewView(result: Loaded<Stats>): VElement {
+  if (!result.ok) return errorView(result.error, "Overview");
+  const st = result.data;
+  const statusRows: [string, number][] = [
+    ...STATUSES.map((s): [string, number] => [s, st.by_status[s] ?? 0]),
+    ...Object.entries(st.by_status).filter(([k]) => !(STATUSES as readonly string[]).includes(k)),
+  ];
+  const classRows = Object.entries(st.by_work_class).sort(([a], [b]) => a.localeCompare(b));
+  const d = st.duration;
+  return h(
+    "section",
+    { "aria-labelledby": "view-heading" },
+    heading("Overview"),
+    liveRegion(
+      h(
+        "p",
+        { class: "muted" },
+        "Counts cover Work Orders last updated in the past 24 hours. As of ",
+        time(st.until),
+        ".",
+      ),
+      st.truncated
+        ? h(
+            "p",
+            { role: "status", class: "notice" },
+            "Truncated: the window holds more Work Orders than the server scans, so every figure covers only the newest ones.",
+          )
+        : undefined,
+      h(
+        "section",
+        { "aria-labelledby": "h-outcomes" },
+        h("h2", { id: "h-outcomes" }, "Outcomes"),
+        h(
+          "dl",
+          { class: "figures" },
+          figure("Updated in window", String(st.total), "", "Work Orders last updated in the past 24 hours"),
+          figure("Terminal", String(st.terminal), "", "Landed, halted, failed, rejected or shadow-completed"),
+          rateFigure("Land rate", st.land_rate, "terminal Work Order"),
+          rateFigure("Auto-Fix incidence", st.auto_fix_rate, "sampled terminal Work Order"),
+          figure(
+            "Duration p50",
+            d.p50 === null ? undefined : fmtDuration(d.p50),
+            d.reason,
+            `Sample: ${plural(d.sample, "terminal Work Order", "terminal Work Orders")}`,
+            "Creation to last status update",
+          ),
+          figure(
+            "Duration p90",
+            d.p90 === null ? undefined : fmtDuration(d.p90),
+            d.reason,
+            `Sample: ${plural(d.sample, "terminal Work Order", "terminal Work Orders")}`,
+          ),
+          figure(
+            "Agent spend (sampled)",
+            st.spend.agent_usd === null ? undefined : fmtUsd(st.spend.agent_usd),
+            st.spend.reason,
+            `Sample: ${plural(st.spend.sample, "terminal Work Order", "terminal Work Orders")}`,
+            "Lower bound, not total cost: agent step only. Excludes Auto-Fix attempts, which record no cost, and Work Orders outside the sample.",
+          ),
+        ),
+      ),
+      h(
+        "section",
+        { "aria-labelledby": "h-counts" },
+        h("h2", { id: "h-counts" }, "Counts"),
+        st.total === 0
+          ? h("p", { role: "status", class: "empty" }, "No Work Orders were updated in this window.")
+          : h(
+              "div",
+              { class: "tables" },
+              countsTable("Current status", "Status", statusRows, st.total),
+              countsTable("Work class", "Work class", classRows, st.total),
+            ),
+      ),
     ),
   );
 }
