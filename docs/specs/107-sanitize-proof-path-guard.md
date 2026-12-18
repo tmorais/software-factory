@@ -18,7 +18,8 @@ outside the repo may have been edited. The script accepted any existing director
 
 ## Contract interfaces
 - `sanitize_proof.py [--check] <dir>`: `<dir>` is resolved (symlinks and `..`) and must be a directory strictly
-  inside this repo's `docs/proofs/` or `.proofs/` (the repo is the one that holds the script).
+  inside this repo's `docs/proofs/` or `.proofs/` (the repo is the one that holds the script). `--check` is
+  read-only, so it also accepts those two roots themselves; in-place mode does not.
 - Otherwise exit 2, message `sanitize_proof: <reason>` on stderr, no file is read for rewriting or written.
 - Symlinked files inside the directory are skipped, so a link cannot redirect a write outside it.
 
@@ -52,6 +53,13 @@ outside the repo may have been edited. The script accepted any existing director
 - **Given** the chain `sanitize && --check && echo COMMIT` with an empty path variable
 - **When** it runs
 - **Then** it exits non-zero and never prints COMMIT
+- **Test level:** unit
+
+### S107-6: CI scans the whole proof tree with --check
+- **Given** CI runs `sanitize_proof.py --check docs/proofs` (the root itself)
+- **When** the tree is clean, or holds residue
+- **Then** `--check` exits 0 on clean and 1 on residue and never writes; in-place mode on the same root still
+  exits 2
 - **Test level:** unit
 
 ## Non-functional

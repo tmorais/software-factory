@@ -190,7 +190,7 @@ def test_non_directories_and_outside_directories_are_refused(tmp_path: Path, fla
         "file": str(proof / "f.log"),
         "missing": str(proof / "nope"),
         "outside": str(outside),
-        "proofs root itself": str(repo / "docs" / "proofs"),
+        **({} if flags else {"proofs root itself": str(repo / "docs" / "proofs")}),
         "symlink escape": str(escape),
         "dotdot escape": str(dotdot),
         "repo root": str(repo),
@@ -237,3 +237,22 @@ def test_commit_chain_stops_on_an_empty_path_variable(tmp_path: Path) -> None:
     assert out.returncode != 0
     assert "COMMIT" not in out.stdout
     assert canary.read_text() == CANARY
+
+
+# spec: S107-6
+def test_check_accepts_the_proof_roots_but_in_place_does_not(tmp_path: Path) -> None:
+    script, proof = sandbox(tmp_path)
+    home, _ = canary_home(tmp_path)
+    root = proof.parent
+    other = tmp_path / "repo" / ".proofs"
+    other.mkdir()
+    assert guard(script, str(root), home, "--check").returncode == 0
+    assert guard(script, str(other), home, "--check").returncode == 0
+    (proof / "x.log").write_text(CANARY)
+    check = guard(script, str(root), home, "--check")
+    assert check.returncode == 1
+    assert (proof / "x.log").read_text() == CANARY
+    for d in (root, other):
+        out = guard(script, str(d), home)
+        assert out.returncode == 2
+    assert (proof / "x.log").read_text() == CANARY

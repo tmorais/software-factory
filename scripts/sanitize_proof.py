@@ -5,7 +5,8 @@ Usage:
     python3 scripts/sanitize_proof.py <dir>            rewrite files in place, then re-scan
     python3 scripts/sanitize_proof.py --check <dir>    scan only; never writes
 
-<dir> must be a directory strictly inside this repo's docs/proofs/ or .proofs/ (symlinks and `..` resolved).
+<dir> must be a directory strictly inside this repo's docs/proofs/ or .proofs/ (symlinks and `..` resolved);
+`--check` also accepts those two roots themselves, in-place mode does not.
 An empty argument, `/`, the home directory, a non-directory or any other path exits 2 and never writes (spec 107).
 
 Exit codes: 0 clean, 1 residue found (file:line printed, never the secret), 2 usage error.
@@ -146,8 +147,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_PARENTS = ("docs/proofs", ".proofs")
 
 
-def refusal(arg: str) -> str | None:
-    """Return why `arg` may not be sanitized, or None when it is a directory under an allowed proof root."""
+def refusal(arg: str, *, check: bool = False) -> str | None:
+    """Return why `arg` may not be sanitized, or None when it is a directory under an allowed proof root.
+
+    In place mode only subdirectories qualify. `--check` is read-only, so it also accepts the roots themselves
+    (CI scans the whole docs/proofs tree)."""
     if not arg.strip():
         return "empty path"
     resolved = Path(arg).resolve()
@@ -159,7 +163,7 @@ def refusal(arg: str) -> str | None:
         return f"not a directory: {arg}"
     for parent in ALLOWED_PARENTS:
         base = (REPO_ROOT / parent).resolve()
-        if resolved != base and resolved.is_relative_to(base):
+        if resolved.is_relative_to(base) and (check or resolved != base):
             return None
     return f"not under {' or '.join(p + '/' for p in ALLOWED_PARENTS)} of this repo: {resolved}"
 
@@ -196,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="scan only; exit non-zero if anything would be redacted")
     ap.add_argument("--host", action="append", default=[], help="extra hostname to redact (repeatable)")
     args = ap.parse_args(argv)
-    why = refusal(args.dir)
+    why = refusal(args.dir, check=args.check)
     if why:
         print(f"sanitize_proof: {why}", file=sys.stderr)
         return 2
