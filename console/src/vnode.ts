@@ -29,10 +29,17 @@ export function safeTrace(value: unknown): value is string {
 const SAFE_HREF =
   /^(#\/|https:\/\/github\.com\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/pull\/[0-9]+$)/;
 
+export function diagnostic(value: unknown): value is string {
+  return typeof value === "string" && (
+    /^http:\/\/(localhost|127\.0\.0\.1):8233(\/namespaces\/[\w-][\w.-]*\/workflows\/[\w-][\w.-]*)?$/.test(value) ||
+    /^http:\/\/(localhost|127\.0\.0\.1):16686\/search\?lookback=7d&service=factory-agent&tags=%7B%22factory\.work_order_id%22%3A%22[\w-][\w.-]*%22%7D$/.test(value)
+  );
+}
+
 export function attrAllowed(name: string, value: string): boolean {
   if (!/^[a-z][a-z0-9-]*$/.test(name)) return false;
   if (name.startsWith("on") || name === "style" || name === "srcdoc" || name === "src") return false;
-  if (name === "href") return SAFE_HREF.test(value) || safeTrace(value);
+  if (name === "href") return SAFE_HREF.test(value) || safeTrace(value) || diagnostic(value);
   return true;
 }
 

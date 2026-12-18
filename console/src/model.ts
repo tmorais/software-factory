@@ -40,13 +40,17 @@ export interface RunState {
 }
 
 export interface WorkOrderRecord {
+  temporal_url?: string;
+  jaeger_url?: string;
   work_order: {
     id: string;
+    tenant?: { org: string; team: string; project: string };
     target: { repo: string; base_branch: string };
     work_class: string;
     autonomy_level: string;
     intent_ref?: string;
-    policy: { risk_ceiling: string; budget: { max_usd: number } };
+    policy: { risk_ceiling: string; budget: { max_usd: number; tier?: string }; forbidden_paths?: string[] };
+    plan?: { verification_command?: string };
     provenance: { requested_by: string; principal: string };
     created_at: string;
   };
@@ -98,6 +102,8 @@ export interface Component {
 }
 
 export interface System {
+  checked_at?: string;
+  temporal_ui?: string;
   kill_switch: KillState[];
   components: Component[];
 }

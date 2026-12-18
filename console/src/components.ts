@@ -172,6 +172,19 @@ export interface SyncDetail {
 }
 
 class SfFleet extends SfView {
+  constructor() {
+    super();
+    this.addEventListener("keydown", (event) => {
+      const region = event.target;
+      if (!(region instanceof HTMLElement) || !region.matches("[data-live]") ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          region.scrollWidth <= region.clientWidth) return;
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      region.scrollLeft += event.key === "ArrowRight" ? 80 : -80;
+    });
+  }
+
   protected override wants(): boolean {
     return true;
   }

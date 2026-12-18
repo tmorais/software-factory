@@ -150,7 +150,18 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, rec)
 }
 
+// Only expose the local browser endpoints, never internal query URLs or credentials.
+func (s *Server) localTemporalUI() string {
+	switch s.TemporalUIURL {
+	case "http://localhost:8233", "http://127.0.0.1:8233":
+		return s.TemporalUIURL
+	}
+	return ""
+}
+
 type getResponse struct {
+	TemporalURL string `json:"temporal_url,omitempty"`
+	JaegerURL   string `json:"jaeger_url,omitempty"`
 	workorder.Record
 	Run *playbook.State `json:"run,omitempty"`
 	// Queue is the Work Order's place in the landing queue while it holds or awaits a slot.
@@ -169,6 +180,13 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := getResponse{Record: rec, Queue: s.queueFor(r, id)}
+	if base := s.localTemporalUI(); base != "" {
+		resp.TemporalURL = s.workflowURL(base, id)
+	}
+	switch s.JaegerUIURL {
+	case "http://localhost:16686", "http://127.0.0.1:16686":
+		resp.JaegerURL = s.jaegerSearchURL(id)
+	}
 	if st, err := s.Runner.State(r.Context(), id); err == nil {
 		resp.Run = &st
 	}

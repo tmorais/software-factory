@@ -139,6 +139,8 @@ export function createApi(fetchFn: FetchLike): Api {
       if (!isObject(body)) throw shape("system");
       const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObject) : []);
       return {
+        checked_at: str(body["checked_at"]),
+        temporal_ui: str(body["temporal_ui"]),
         kill_switch: arr(body["kill_switch"]).map((k) => {
           const ks: System["kill_switch"][number] = { work_class: str(k["work_class"]), killed: k["killed"] === true };
           if (typeof k["reason"] === "string" && k["reason"] !== "") ks.reason = k["reason"];

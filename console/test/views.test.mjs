@@ -140,3 +140,39 @@ test("tables have captions and header scopes, controls have labels, status is te
   const badge = findAll(v, (e) => (e.attrs.class ?? "").startsWith("badge"))[0];
   assert.equal(textOf(badge), "running", "state is conveyed by text, not colour only");
 });
+
+test("fleet budget and detail policy metadata omit sensitive values", () => { // spec: S96-1
+  const item = summary({ budget_max_usd: 40 });
+  assert.match(textOf(fleetView({}, ok({ items: [item], temporal_visibility: "ok" }))), /\$40.00/);
+  const rec = record();
+  rec.work_order.policy.budget.tier = "small";
+  rec.work_order.policy.forbidden_paths = ["secret-path"];
+  rec.work_order.plan = { verification_command: "secret-command" };
+  rec.work_order.tenant = { org: "payments", team: "ledger", project: "widget" };
+  rec.run.status = "running";
+  const text = textOf(workOrderView("wo-1", ok(rec), ok({ source: "audit", events: [] })));
+  for (const value of ["running", "awaiting-human", "small", "30%", "Configured", "payments / ledger / widget"]) {
+    assert.ok(text.includes(value), value);
+  }
+  assert.doesNotMatch(text, /secret-/);
+});
+
+test("check time and local diagnostic destinations", () => { // spec: S96-2
+  const temporal_ui = "http://localhost:8233";
+  const temporal_url = temporal_ui + "/namespaces/default/workflows/wo-1";
+  const jaeger_url = "http://localhost:16686/search?lookback=7d&service=factory-agent&tags=%7B%22factory.work_order_id%22%3A%22wo-1%22%7D";
+  const sys = systemView(ok({ checked_at: "2026-01-01T00:00:00Z", temporal_ui, kill_switch: [], components: [] }));
+  assert.match(textOf(sys), /Checked.*2026-01-01/);
+  const links = (view) => findAll(view, (n) => n.tag === "a").map((n) => n.attrs.href);
+  assert.ok(links(sys).includes(temporal_ui));
+  const detail = (urls) => links(workOrderView("wo-1", ok(record(urls)), ok({ source: "audit", events: [] })));
+  const good = detail({ temporal_url, jaeger_url });
+  assert.ok(good.includes(temporal_url) && good.includes(jaeger_url));
+  assert.deepEqual(detail({ temporal_url: temporal_url + "?secret", jaeger_url: jaeger_url + "&token=x" }), detail({}));
+});
+
+test("keyboard users can scroll the narrow fleet", () => { // spec: S96-3
+  const view = fleetView({}, ok({ items: [summary()], temporal_visibility: "ok" }));
+  const results = findAll(view, (n) => n.attrs?.role === "region");
+  assert.equal(results[0].attrs.tabindex, 0);
+});

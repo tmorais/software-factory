@@ -121,6 +121,7 @@ test("S92-4 a stale response never overwrites a newer one", async () => { // spe
   assert.equal(results.at(-1), false);
 });
 
+// spec: S96-3
 test("S92-5 disconnect shows stale state, polls and recovers", () => { // spec: S92-5
   const { clock, sources, states, signals, ch } = harness();
   ch.start(); sources[0].open(); signals.length = 0;
