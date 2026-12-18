@@ -1,0 +1,76 @@
+cd console && npm ci --ignore-scripts --no-audit --no-fund && npm test
+
+added 1 package in 216ms
+
+> factory-console@0.1.0 test
+> tsc -p tsconfig.json && node --test 'test/*.test.mjs'
+
+✔ list requests /v1/workorders and maps the page (1.304417ms)
+✔ list passes filters and returns next_cursor (0.134042ms)
+✔ get and timeline use encoded ids (0.197125ms)
+✔ system maps kill switch and components (0.111042ms)
+✔ errors carry status and the server message (0.310042ms)
+✔ a network failure and a wrong shape are API errors with status 0 (0.153417ms)
+✔ the client only ever asks for same-origin /v1 paths (0.111625ms)
+✔ fmtTime formats timezone offset correctly (1.016167ms)
+✔ fmtTime handles empty string (0.07175ms)
+✔ fmtTime preserves invalid timestamp (0.0525ms)
+✔ S92-1 open, status and resync reconcile (1.010209ms)
+✔ S92-2 a burst is one signal; a filtered exit is only absence (1.166333ms)
+✔ S92-3 detail refetches only its own Work Order (0.061125ms)
+✔ S92-4 a stale response never overwrites a newer one (0.190541ms)
+✔ S92-5 disconnect shows stale state, polls and recovers (0.171041ms)
+✔ S92-5 repeated failure backs off and a stale cursor gets a fresh stream (0.09475ms)
+✔ S92-6 focus follows the same link, then a neighbour (0.12225ms)
+✔ S92-7 only changed rows are marked and the region is separate from the form (0.287666ms)
+✔ S92-8 strip text is plain words and a burst is one digest (0.235708ms)
+✔ S92-9 same-origin, read-only (0.40875ms)
+✔ S92-7 the live region and focus target survive toDom (0.2985ms)
+✔ one landed and one pending order: total 2, land-rate sample 1 (1.554084ms)
+✔ unknown, zero and truncation are distinct (0.739792ms)
+✔ a partial or odd response is mapped, not trusted (0.423584ms)
+✔ agent spend is labelled as a sampled lower bound and never as total cost (0.161209ms)
+✔ durations read in human units (0.077959ms)
+✔ a failed or malformed stats request shows the error state with Retry (0.188542ms)
+✔ hostile API strings stay text nodes (0.246542ms)
+✔ the overview route parses, links back and has a nav entry (0.136708ms)
+✔ figures and the as-of time sit in the live region the refresh replaces (0.135667ms)
+✔ the component refreshes on stream signals and by polling (0.159458ms)
+✔ routes parse from hashes (0.8725ms)
+✔ link then parse is the identity, for special characters too (0.2145ms)
+✔ fleet query keeps only known, non-empty keys in a fixed order (0.133416ms)
+✔ submitting the filter form drops the cursor and blanks (0.181625ms)
+✔ every route view has a custom element tag (0.177166ms)
+✔ hostile API values become text nodes, never elements (2.190583ms)
+✔ a hostile repo never becomes a GitHub link, a good one does (0.932167ms)
+✔ the node builder refuses dangerous tags and attributes (0.310583ms)
+✔ no source file uses an HTML sink or dynamic code (0.839667ms)
+✔ no source file names another origin or opens another channel (0.593417ms)
+✔ index.html loads only same-origin assets and has no inline script or style (0.161333ms)
+✔ index.html has lang, title, skip link, landmarks and a viewport (0.3665ms)
+✔ the stylesheet keeps focus visible and respects dark mode (0.12875ms)
+✔ the Caddyfile sends a strict CSP, proxies only GET and HEAD of /v1, and serves static files (0.603167ms)
+✔ the Caddyfile suits a read-only, non-root container (0.153708ms)
+✔ ADR-0023 fitness function: zero runtime dependencies, typescript pinned as the only devDependency (0.44775ms)
+✔ fleet renders one row per Work Order with a deep link (1.6875ms)
+✔ fleet says when run status is unavailable (0.117208ms)
+✔ filters show the current values and the Older link carries them (0.164834ms)
+✔ no Older link on the last page, a Newest link when a cursor is set (0.542833ms)
+✔ an unknown filter value from the URL stays visible in the form (0.15475ms)
+✔ the Work Order page shows the record and the timeline in order (0.497541ms)
+✔ an empty timeline explains why (0.263333ms)
+✔ a record without live run state still renders (0.089125ms)
+✔ system shows kill switch and health (0.164916ms)
+✔ error states say what failed, offer retry, and are never blank (0.19725ms)
+✔ a rejected filter keeps the form on screen (0.085167ms)
+✔ empty states differ for no data and no match (0.106583ms)
+✔ tables have captions and header scopes, controls have labels, status is text (0.23ms)
+ℹ tests 60
+ℹ suites 0
+ℹ pass 60
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 109.224417
+make test-console  1.66s user 0.43s system 193% cpu 1.080 total
