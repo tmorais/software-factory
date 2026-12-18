@@ -54,6 +54,21 @@ export interface WorkOrderRecord {
   run_id?: string;
   updated_at: string;
   run?: RunState;
+  queue?: { state: "waiting" | "landing"; position?: number; wait_ms?: number; slot_wait_ms?: number; held_ms?: number };
+}
+
+export interface AgentData {
+  disabled: boolean;
+  degraded: boolean;
+  truncated: boolean;
+  invocations: {
+    model: string;
+    input: number | null;
+    output: number | null;
+    count: number | null;
+    tools: string[];
+    trace: string;
+  }[];
 }
 
 export interface TimelineEvent {
