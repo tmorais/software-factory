@@ -1,0 +1,4 @@
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/wt101/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 62%]
+............................................                             [100%]
+116 passed in 9.51s

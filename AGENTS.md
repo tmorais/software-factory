@@ -35,6 +35,13 @@ relevant pillar or ADR before changing behavior it governs, and cite its ID in t
 - Local stack: `make up && make run`, then `make demo-create` / `make demo-get`
 - Run only the failing test while iterating: `go test ./internal/playbook -run TestName`
 
+### Testing rule (P09, ADR-0014)
+- **Run tests locally.** Run the commands above on your machine before opening or approving a PR. CI stays as is and does not replace them.
+- **Deterministic tests are model-free.** Unit, e2e and Postgres tests use fakes (`internal/playbook/fakes/`) and make no model calls, no network inference and no AWS calls.
+- **Inference tests use local Ollama only.** A test that needs a real model sets `FACTORY_MODEL_PROVIDER=ollama` and `OLLAMA_HOST` (default `http://localhost:11434`), with a model from `make ollama-pull` (default `qwen3.8:27b`). Example: `cd agents && FACTORY_MODEL_PROVIDER=ollama FACTORY_MODEL_ID=qwen3.8:27b python -m pytest -k <name>`.
+- **No external fallback.** If Ollama or the model is unavailable, the test fails or is skipped. Never switch to `anthropic`, `bedrock` or any hosted API, and never pass `model=None` (ADR-0014).
+- **Disclose what did not run.** The PR body and review notes list every test or prerequisite that was unavailable (Ollama, model, Docker, Postgres), why, and what was run instead. Do not report such a test as passing.
+
 ## Invariants (do not break; tests guard most of them)
 1. **Contract first.** Any Work Order field change updates the Go struct, the JSON Schema and an example
    in the same PR. `TestSchemaMatchesGoTypes` fails on drift. Breaking changes need a new `vN` directory.
