@@ -21,14 +21,18 @@ export function h(tag: string, attrs: Attrs = {}, ...children: (VNode | undefine
   return { tag, attrs, children: children.filter((c): c is VNode => c !== undefined && c !== false) };
 }
 
-/** Links the console may emit: its own routes, and GitHub pull requests of a well-formed owner/name. */
+export function safeTrace(value: unknown): value is string {
+  return typeof value === "string" && /^http:\/\/(localhost|127\.0\.0\.1):16686\/trace\/[a-f0-9]{32}$/.test(value);
+}
+
+/** Links besides local Jaeger traces that the console may emit: its own routes, and GitHub pull requests of a well-formed owner/name. */
 const SAFE_HREF =
   /^(#\/|https:\/\/github\.com\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/pull\/[0-9]+$)/;
 
 export function attrAllowed(name: string, value: string): boolean {
   if (!/^[a-z][a-z0-9-]*$/.test(name)) return false;
   if (name.startsWith("on") || name === "style" || name === "srcdoc" || name === "src") return false;
-  if (name === "href") return SAFE_HREF.test(value);
+  if (name === "href") return SAFE_HREF.test(value) || safeTrace(value);
   return true;
 }
 

@@ -1,7 +1,7 @@
 // Views: pure functions from API data to a node tree (S41-1 .. S41-7, S41-11). No DOM access, no I/O, so they run
 // under node:test. Every API value is passed as a string child, which toDom turns into a text node.
 import { ApiError } from "./api.js";
-import type { ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
+import type { AgentData, ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
 import { fleetSearch, linkTo, type FleetQuery } from "./router.js";
 import { h, type VElement, type VNode } from "./vnode.js";
 
@@ -208,7 +208,7 @@ function opt(v: string | undefined): string | undefined {
   return v === undefined || v === "" ? undefined : v;
 }
 
-export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timeline: Loaded<Timeline>): VElement {
+export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timeline: Loaded<Timeline>, agent?: Loaded<AgentData>): VElement {
   if (!record.ok) return errorView(record.error, "Work Order");
   const rec = record.data;
   const wo = rec.work_order;
@@ -260,8 +260,41 @@ export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timel
           ["Created", time(wo.created_at)],
         ]),
       ),
+      queueSection(rec.queue),
+      agent && agentSection(agent),
       timelineSection(timeline),
     ),
+  );
+}
+
+function queueSection(queue: WorkOrderRecord["queue"]): VElement | undefined {
+  if (!queue || (queue.state !== "waiting" && queue.state !== "landing")) return;
+  const ms = (n?: number) => n === undefined ? undefined : `${n} ms`;
+  return h("section", {}, h("h2", {}, "Landing queue"), facts([
+    ["State", queue.state],
+    ["Position", queue.position ? String(queue.position) : undefined],
+    ["Wait", ms(queue.wait_ms ?? queue.slot_wait_ms)],
+    ["Slot held", ms(queue.held_ms)],
+  ]));
+}
+
+function agentSection(agent: Loaded<AgentData>): VElement {
+  const data = agent.ok ? agent.data : undefined;
+  const calls = data?.invocations ?? [];
+  const message = data?.disabled ? "Tracing disabled."
+    : !data || data.degraded ? (calls.length ? "Partial telemetry." : "Telemetry unavailable.")
+    : !calls.length ? "No agent invocations recorded." : undefined;
+  return h("section", {}, h("h2", {}, "Agent telemetry"),
+    message && h("p", {}, message),
+    data?.truncated && h("p", {}, "Results truncated."),
+    calls.length > 0 && h("ol", {}, ...calls.map((call) => h("li", {}, facts([
+      ["Model", call.model],
+      ["Input tokens", String(call.input ?? "unknown")],
+      ["Output tokens", String(call.output ?? "unknown")],
+      ["Tool calls", String(call.count ?? "unknown")],
+      ["Tools", call.tools.join(", ") || undefined],
+      ["Trace", call.trace ? h("a", { href: call.trace, rel: "noopener noreferrer" }, "Open in Jaeger") : undefined],
+    ])))),
   );
 }
 

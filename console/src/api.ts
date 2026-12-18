@@ -1,6 +1,7 @@
 // API client for the /v1 read model (S41-1, S41-6). Same-origin only: Caddy proxies /v1 to factoryd (ADR-0023).
+import { safeTrace } from "./vnode.js";
 import { fleetSearch, type FleetQuery } from "./router.js";
-import type { ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
+import type { AgentData, ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
 
 /** status 0 means the server could not be reached or sent something that is not the read model. */
 export class ApiError extends Error {
@@ -14,23 +15,24 @@ export class ApiError extends Error {
 
 export type FetchLike = (
   input: string,
-  init?: { headers?: Record<string, string> },
+  init?: { signal?: AbortSignal; headers?: Record<string, string> },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 export interface Api {
   listWorkOrders(query: FleetQuery): Promise<ListPage>;
   getWorkOrder(id: string): Promise<WorkOrderRecord>;
+  getAgent(id: string): Promise<AgentData>;
   getTimeline(id: string): Promise<Timeline>;
   getSystem(): Promise<System>;
   getStats(): Promise<Stats>;
 }
 
 export function createApi(fetchFn: FetchLike): Api {
-  async function get(path: string): Promise<unknown> {
+  async function get(path: string, signal?: AbortSignal): Promise<unknown> {
     if (!path.startsWith("/v1/")) throw new ApiError(0, "Refusing a request outside /v1");
     let res;
     try {
-      res = await fetchFn(path, { headers: { Accept: "application/json" } });
+      res = await fetchFn(path, { ...(signal && { signal }), headers: { Accept: "application/json" } });
     } catch {
       throw new ApiError(0, "Cannot reach the factory API");
     }
@@ -65,6 +67,27 @@ export function createApi(fetchFn: FetchLike): Api {
       const body = await get(`/v1/workorders/${encodeURIComponent(id)}`);
       if (!isObject(body) || !isObject(body["work_order"])) throw shape("work order");
       return body as unknown as WorkOrderRecord;
+    },
+    async getAgent(id) {
+      const body = await get(`/v1/runs/${encodeURIComponent(id)}/agent`, AbortSignal.timeout(5000));
+      if (!isObject(body) || body.work_order_id !== id || !Array.isArray(body.invocations)) throw shape("agent");
+      const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+      const tool = (name: unknown): name is string =>
+        typeof name === "string" && (name === "[redacted]" || /^[A-Za-z0-9_.:-]{1,64}$/.test(name));
+      return {
+        disabled: body.reason === "jaeger not configured",
+        degraded: body.status !== "ok",
+        truncated: body.truncated === true,
+        invocations: body.invocations.filter(isObject).map((inv) => ({
+          model: typeof inv.model === "string" && /^[A-Za-z0-9_.:/@-]{1,100}$/.test(inv.model)
+            ? inv.model : inv.model ? "[redacted]" : "unknown",
+          input: count(inv.input_tokens),
+          output: count(inv.output_tokens),
+          count: count(inv.tool_call_count),
+          tools: Array.isArray(inv.tool_calls) ? inv.tool_calls.filter(tool) : [],
+          trace: safeTrace(inv.trace_url) && inv.trace_url.split("/").at(-1) === inv.trace_id ? inv.trace_url : "",
+        })),
+      };
     },
     async getTimeline(id) {
       const body = await get(`/v1/workorders/${encodeURIComponent(id)}/timeline`);

@@ -197,8 +197,10 @@ class SfWorkOrder extends SfView {
 
   protected override async build(route: Route, live: boolean): Promise<Built> {
     if (route.view !== "workorder") return { ok: true, tree: notFoundView(), sig: undefined, changed: NONE };
-    const [record, timeline] = await Promise.all([load(api.getWorkOrder(route.id)), load(api.getTimeline(route.id))]);
-    const tree = workOrderView(route.id, record, timeline);
+    const [record, timeline, agent] = await Promise.all([
+      load(api.getWorkOrder(route.id)), load(api.getTimeline(route.id)), load(api.getAgent(route.id)),
+    ]);
+    const tree = workOrderView(route.id, record, timeline, agent);
     if (!record.ok || !timeline.ok) return { ok: false, tree, sig: undefined, changed: NONE };
     const sig = new Map([[route.id, [record.data.status, record.data.updated_at, timeline.data.events.length].join("|")]]);
     return { ok: true, tree, sig, changed: live && this.sigs !== undefined ? diffSigs(this.sigs, sig) : NONE };
