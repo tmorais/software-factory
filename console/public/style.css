@@ -39,6 +39,8 @@ caption { text-align: left; color: var(--muted); padding-bottom: 0.4rem; }
 th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 thead th { border-bottom: 2px solid var(--line); }
 .badge { display: inline-block; padding: 0 0.5rem; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); }
+.badge.updated { font-size: 0.85em; }
+.live-strip { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0 0 1rem; }
 .status-landed { color: var(--ok); }
 .status-running, .status-accepted, .status-awaiting-human { color: var(--warn); }
 .status-failed, .status-halted, .status-rejected { color: var(--bad); }

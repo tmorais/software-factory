@@ -111,12 +111,21 @@ export function filterForm(query: FleetQuery): VElement {
   );
 }
 
-export function fleetView(query: FleetQuery, result: Loaded<ListPage>): VElement {
+/**
+ * The part of a view that a live refresh replaces (S92-2). Everything outside it, such as the heading and the filter
+ * form with its unsubmitted text, is never touched by a background refresh.
+ */
+function liveRegion(...children: (VNode | undefined)[]): VElement {
+  return h("div", { "data-live": true, tabindex: -1 }, ...children);
+}
+
+/** `changed` are the ids whose row differs from the previous snapshot; they get a text badge until the next sync. */
+export function fleetView(query: FleetQuery, result: Loaded<ListPage>, changed: ReadonlySet<string> = new Set()): VElement {
   const form = filterForm(query);
   if (!result.ok) {
     const e = errorView(result.error, "Work Orders");
     // Keep the filters on screen so the user can fix a bad one (the API answers 400 for an unknown value).
-    return h("section", { "aria-labelledby": "view-heading" }, ...e.children.slice(0, 1), form, ...e.children.slice(1));
+    return h("section", { "aria-labelledby": "view-heading" }, ...e.children.slice(0, 1), form, liveRegion(...e.children.slice(1)));
   }
   const page = result.data;
   const body: VNode[] = [];
@@ -136,7 +145,7 @@ export function fleetView(query: FleetQuery, result: Loaded<ListPage>): VElement
       h(
         "table",
         { class: "fleet" },
-        h("caption", {}, "Work Orders, newest update first"),
+        h("caption", { tabindex: -1 }, "Work Orders, newest update first"),
         h(
           "thead",
           {},
@@ -157,7 +166,13 @@ export function fleetView(query: FleetQuery, result: Loaded<ListPage>): VElement
               h("td", {}, s.repo),
               h("td", {}, s.work_class),
               h("td", {}, s.autonomy_level),
-              h("td", {}, statusBadge(s.status)),
+              h(
+                "td",
+                {},
+                statusBadge(s.status),
+                changed.has(s.id) ? " " : undefined,
+                changed.has(s.id) ? h("span", { class: "badge updated" }, "updated") : undefined,
+              ),
               h("td", {}, s.temporal ? s.temporal.status : "-"),
               h("td", {}, time(s.updated_at)),
             ),
@@ -176,7 +191,7 @@ export function fleetView(query: FleetQuery, result: Loaded<ListPage>): VElement
     links.push(h("a", { href: linkTo({ view: "fleet", query: { ...query, cursor: page.next_cursor } }), rel: "next" }, "Older"));
   }
   if (links.length > 0) body.push(h("nav", { "aria-label": "Pages" }, ...links));
-  return h("section", { "aria-labelledby": "view-heading" }, heading("Work Orders"), form, ...body);
+  return h("section", { "aria-labelledby": "view-heading" }, heading("Work Orders"), form, liveRegion(...body));
 }
 
 // ---- Work Order ----------------------------------------------------------------------------------------------
@@ -210,41 +225,43 @@ export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timel
     "section",
     { "aria-labelledby": "view-heading" },
     heading(wo.id || id),
-    h("p", {}, a11yStatus(rec.status)),
-    h(
-      "section",
-      { "aria-labelledby": "h-run" },
-      h("h2", { id: "h-run" }, "Run"),
-      facts([
-        ["Reason", opt(run?.reason)],
-        ["Spend", spent],
-        ["Auto-fixes", run ? String(run.autofixes) : undefined],
-        ["Risk", opt(run?.risk)],
-        ["Approver", opt(run?.approver)],
-        ["Branch", opt(run?.branch)],
-        ["Pull request", pr],
-        ["Head SHA", opt(run?.head_sha)],
-        ["Merge SHA", opt(run?.merge_sha)],
-        ["Run ID", opt(rec.run_id)],
-        ["Updated", time(rec.updated_at)],
-      ]),
-      run === undefined ? h("p", { class: "muted" }, "Live run state is not available.") : undefined,
+    liveRegion(
+      h("p", {}, a11yStatus(rec.status)),
+      h(
+        "section",
+        { "aria-labelledby": "h-run" },
+        h("h2", { id: "h-run" }, "Run"),
+        facts([
+          ["Reason", opt(run?.reason)],
+          ["Spend", spent],
+          ["Auto-fixes", run ? String(run.autofixes) : undefined],
+          ["Risk", opt(run?.risk)],
+          ["Approver", opt(run?.approver)],
+          ["Branch", opt(run?.branch)],
+          ["Pull request", pr],
+          ["Head SHA", opt(run?.head_sha)],
+          ["Merge SHA", opt(run?.merge_sha)],
+          ["Run ID", opt(rec.run_id)],
+          ["Updated", time(rec.updated_at)],
+        ]),
+        run === undefined ? h("p", { class: "muted" }, "Live run state is not available.") : undefined,
+      ),
+      h(
+        "section",
+        { "aria-labelledby": "h-wo" },
+        h("h2", { id: "h-wo" }, "Work Order"),
+        facts([
+          ["Repository", `${repo} (base ${wo.target.base_branch})`],
+          ["Work class", wo.work_class],
+          ["Autonomy", wo.autonomy_level],
+          ["Risk ceiling", wo.policy.risk_ceiling],
+          ["Requested by", `${wo.provenance.requested_by} (principal ${wo.provenance.principal})`],
+          ["Intent", opt(wo.intent_ref)],
+          ["Created", time(wo.created_at)],
+        ]),
+      ),
+      timelineSection(timeline),
     ),
-    h(
-      "section",
-      { "aria-labelledby": "h-wo" },
-      h("h2", { id: "h-wo" }, "Work Order"),
-      facts([
-        ["Repository", `${repo} (base ${wo.target.base_branch})`],
-        ["Work class", wo.work_class],
-        ["Autonomy", wo.autonomy_level],
-        ["Risk ceiling", wo.policy.risk_ceiling],
-        ["Requested by", `${wo.provenance.requested_by} (principal ${wo.provenance.principal})`],
-        ["Intent", opt(wo.intent_ref)],
-        ["Created", time(wo.created_at)],
-      ]),
-    ),
-    timelineSection(timeline),
   );
 }
 
