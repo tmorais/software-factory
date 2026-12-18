@@ -1,0 +1,80 @@
+cd console && npm ci --ignore-scripts --no-audit --no-fund && npm test
+
+added 1 package in 230ms
+
+> factory-console@0.1.0 test
+> tsc -p tsconfig.json && node --test 'test/*.test.mjs'
+
+✔ list requests /v1/workorders and maps the page (1.22075ms)
+✔ list passes filters and returns next_cursor (0.099542ms)
+✔ get and timeline use encoded ids (0.16425ms)
+✔ system maps kill switch and components (0.091333ms)
+✔ errors carry status and the server message (0.381792ms)
+✔ a network failure and a wrong shape are API errors with status 0 (0.175291ms)
+✔ the client only ever asks for same-origin /v1 paths (0.156792ms)
+✔ tokens.css is the exact output of tokens.json (no hand edits) (57.541041ms)
+✔ every text/background pair in both themes meets WCAG AA 4.5:1 (43.013542ms)
+✔ stylesheets load in order: tokens, bridge, console (0.14425ms)
+✔ fonts and tokens use same-origin URLs only, as the CSP requires (0.199083ms)
+✔ style.css does not redefine the palette: the tokens own every colour and the font (0.182375ms)
+✔ fmtTime formats timezone offset correctly (1.2135ms)
+✔ fmtTime handles empty string (0.148125ms)
+✔ fmtTime preserves invalid timestamp (0.070125ms)
+✔ S92-1 open, status and resync reconcile (0.818958ms)
+✔ S92-2 a burst is one signal; a filtered exit is only absence (1.282792ms)
+✔ S92-3 detail refetches only its own Work Order (0.08175ms)
+✔ S92-4 a stale response never overwrites a newer one (0.267042ms)
+✔ S92-5 disconnect shows stale state, polls and recovers (0.207834ms)
+✔ S92-5 repeated failure backs off and a stale cursor gets a fresh stream (0.550083ms)
+✔ S92-6 focus follows the same link, then a neighbour (0.120916ms)
+✔ S92-7 only changed rows are marked and the region is separate from the form (0.31875ms)
+✔ S92-8 strip text is plain words and a burst is one digest (0.267417ms)
+✔ S92-9 same-origin, read-only (0.489958ms)
+✔ S92-7 the live region and focus target survive toDom (0.4875ms)
+✔ one landed and one pending order: total 2, land-rate sample 1 (1.511208ms)
+✔ unknown, zero and truncation are distinct (0.653ms)
+✔ a partial or odd response is mapped, not trusted (0.410042ms)
+✔ agent spend is labelled as a sampled lower bound and never as total cost (0.152125ms)
+✔ durations read in human units (0.111ms)
+✔ a failed or malformed stats request shows the error state with Retry (0.219792ms)
+✔ hostile API strings stay text nodes (0.270583ms)
+✔ the overview route parses, links back and has a nav entry (0.128542ms)
+✔ figures and the as-of time sit in the live region the refresh replaces (0.149584ms)
+✔ the component refreshes on stream signals and by polling (0.164583ms)
+✔ routes parse from hashes (0.831583ms)
+✔ link then parse is the identity, for special characters too (0.193ms)
+✔ fleet query keeps only known, non-empty keys in a fixed order (0.108375ms)
+✔ submitting the filter form drops the cursor and blanks (0.077541ms)
+✔ every route view has a custom element tag (0.114666ms)
+✔ hostile API values become text nodes, never elements (2.432167ms)
+✔ a hostile repo never becomes a GitHub link, a good one does (0.455292ms)
+✔ the node builder refuses dangerous tags and attributes (0.246333ms)
+✔ no source file uses an HTML sink or dynamic code (0.557833ms)
+✔ no source file names another origin or opens another channel (0.462417ms)
+✔ index.html loads only same-origin assets and has no inline script or style (0.132708ms)
+✔ index.html has lang, title, skip link, landmarks and a viewport (0.372209ms)
+✔ the stylesheet keeps focus visible and the tokens respect the OS colour scheme (0.425209ms)
+✔ the Caddyfile sends a strict CSP, proxies only GET and HEAD of /v1, and serves static files (0.625417ms)
+✔ the Caddyfile suits a read-only, non-root container (0.099292ms)
+✔ ADR-0023 fitness function: zero runtime dependencies, typescript pinned as the only devDependency (0.446791ms)
+✔ fleet renders one row per Work Order with a deep link (2.110625ms)
+✔ fleet says when run status is unavailable (0.134375ms)
+✔ filters show the current values and the Older link carries them (0.171792ms)
+✔ no Older link on the last page, a Newest link when a cursor is set (0.467458ms)
+✔ an unknown filter value from the URL stays visible in the form (0.094ms)
+✔ the Work Order page shows the record and the timeline in order (0.327709ms)
+✔ an empty timeline explains why (0.165791ms)
+✔ a record without live run state still renders (0.080041ms)
+✔ system shows kill switch and health (0.152334ms)
+✔ error states say what failed, offer retry, and are never blank (0.156292ms)
+✔ a rejected filter keeps the form on screen (0.065042ms)
+✔ empty states differ for no data and no match (0.059708ms)
+✔ tables have captions and header scopes, controls have labels, status is text (0.147333ms)
+ℹ tests 65
+ℹ suites 0
+ℹ pass 65
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 199.544042
