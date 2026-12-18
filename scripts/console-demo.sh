@@ -194,7 +194,7 @@ case "${1:-}" in
       echo "submitted $id ($(basename "$tpl" .json)) SIMULATED"
     done
     cat <<EOF
-Submitted $n order(s) to the private demo stack; nothing more will be sent. Watch $API/console/ (read-only).
+Submitted $n order(s) to the private demo stack; nothing more will be sent. Watch http://127.0.0.1:$P_CONSOLE/ (read-only).
 A2 orders wait for you: $0 decide <id> approve|reject
 Stop: Ctrl-C the '$0 start' terminal. That deletes the demo database, Temporal history and orders; the shared stack is untouched.
 The first CI failure (Auto-Fix) happens once per started worker; restart 'start' to see it again.
