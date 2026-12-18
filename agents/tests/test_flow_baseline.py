@@ -178,12 +178,20 @@ def test_cli_from_snapshot_roundtrip_and_sanitizer(tmp_path: Path, capsys):  # s
     assert rc == 0
     again = copy.deepcopy(json.loads((out / "b.json").read_text()))
     assert again["aggregate"]["prs"] == 2
-    spec = importlib.util.spec_from_file_location("sanitize_proof", SANITIZER)
+    # The path guard only accepts dirs under the script's own repo, so run a copy inside a temp repo layout.
+    script = tmp_path / "repo" / "scripts" / "sanitize_proof.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(SANITIZER.read_text(encoding="utf-8"), encoding="utf-8")
+    proof_dir = tmp_path / "repo" / "docs" / "proofs" / "pr-1"
+    proof_dir.mkdir(parents=True)
+    for f in out.iterdir():
+        (proof_dir / f.name).write_bytes(f.read_bytes())
+    spec = importlib.util.spec_from_file_location("sanitize_proof", script)
     assert spec and spec.loader
     sp = importlib.util.module_from_spec(spec)
     sys.modules["sanitize_proof"] = sp
     spec.loader.exec_module(sp)
-    assert sp.main(["--check", str(out)]) == 0
+    assert sp.main(["--check", str(proof_dir)]) == 0
     bad = tmp_path / "bad.json"
     bad.write_text('{"schema": "nope"}', encoding="utf-8")
     assert fb.main(["--from", str(bad)]) == 1

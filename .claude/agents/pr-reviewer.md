@@ -121,21 +121,25 @@ The owner may audit any merged PR from its proof, so make the proof stand on its
    safely redact, don't commit the proof. Report it as blocked.
 
    **Sanitize, check and verify are a precondition of `git commit`.** Run them as one chain, so a failing step
-   stops the commit. Never run `git add` or `git commit` on `docs/proofs/` any other way:
+   stops the commit. Never run `git add` or `git commit` on `docs/proofs/` any other way. Abort the whole proof
+   procedure, without sanitizing anything, if the worktree or proof directory variable is empty or the checkout in
+   step 6 failed; `sanitize_proof.py` also refuses `/`, the home directory and anything outside `docs/proofs/` or
+   `.proofs/` (exit 2):
 
    ```
-   python3 scripts/sanitize_proof.py docs/proofs/pr-<N>/ \
-     && python3 scripts/sanitize_proof.py --check docs/proofs/pr-<N>/ \
-     && [ -z "$(grep -rEn 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|/Users/|/home/|@[a-z0-9-]+\.[a-z]{2,}' docs/proofs/pr-<N>/ \
+   set -eu; cd "${WT:?worktree path is empty}"; D="docs/proofs/pr-${N:?PR number is empty}"; [ -d "$D" ] || exit 1
+   python3 scripts/sanitize_proof.py "$D"/ \
+     && python3 scripts/sanitize_proof.py --check "$D"/ \
+     && [ -z "$(grep -rEn 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|/Users/|/home/|@[a-z0-9-]+\.[a-z]{2,}' "$D"/ \
           | grep -vE 'noreply@(anthropic|github)\.com|https://github\.com')" ] \
-     && git add docs/proofs/pr-<N>/ \
+     && git add "$D"/ \
      && git commit -m "Proof of work for #<N> at <short reviewed sha>" -m "<Co-Authored-By line>"
    ```
 
    If any step fails, don't commit. Fix the cause or report it as blocked. Never push a proof commit that hasn't
    passed the chain.
 6. **Commit the proof to the PR branch**, the only write you ever make to someone else's branch:
-   1. In your worktree, check out the PR head branch.
+   1. In your worktree, check out the PR head branch. If the checkout fails, stop; do not continue the proof steps.
    2. Add ONLY `docs/proofs/pr-<N>/`.
    3. Commit with the chain from step 5 (`Proof of work for #<N> at <short reviewed sha>` plus the `Co-Authored-By`
       line), then `git push`, plain and never forced.

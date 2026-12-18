@@ -5,6 +5,9 @@ Usage:
     python3 scripts/sanitize_proof.py <dir>            rewrite files in place, then re-scan
     python3 scripts/sanitize_proof.py --check <dir>    scan only; never writes
 
+<dir> must be a directory strictly inside this repo's docs/proofs/ or .proofs/ (symlinks and `..` resolved).
+An empty argument, `/`, the home directory, a non-directory or any other path exits 2 and never writes (spec 107).
+
 Exit codes: 0 clean, 1 residue found (file:line printed, never the secret), 2 usage error.
 Redaction is idempotent: sanitizing already-sanitized text changes nothing.
 Python 3.12, stdlib only.
@@ -136,7 +139,29 @@ def residue(text: str) -> list[tuple[int, str]]:
 
 
 def files_under(root: Path) -> list[Path]:
-    return sorted(p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts)
+    return sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink() and ".git" not in p.parts)
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ALLOWED_PARENTS = ("docs/proofs", ".proofs")
+
+
+def refusal(arg: str) -> str | None:
+    """Return why `arg` may not be sanitized, or None when it is a directory under an allowed proof root."""
+    if not arg.strip():
+        return "empty path"
+    resolved = Path(arg).resolve()
+    if resolved == Path(resolved.anchor):
+        return f"refusing the filesystem root: {resolved}"
+    if resolved == Path.home().resolve():
+        return f"refusing the home directory: {resolved}"
+    if not resolved.is_dir():
+        return f"not a directory: {arg}"
+    for parent in ALLOWED_PARENTS:
+        base = (REPO_ROOT / parent).resolve()
+        if resolved != base and resolved.is_relative_to(base):
+            return None
+    return f"not under {' or '.join(p + '/' for p in ALLOWED_PARENTS)} of this repo: {resolved}"
 
 
 def run(root: Path, *, check: bool, extra_hosts: list[str]) -> int:
@@ -167,14 +192,15 @@ def run(root: Path, *, check: bool, extra_hosts: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("dir", type=Path)
+    ap.add_argument("dir")
     ap.add_argument("--check", action="store_true", help="scan only; exit non-zero if anything would be redacted")
     ap.add_argument("--host", action="append", default=[], help="extra hostname to redact (repeatable)")
     args = ap.parse_args(argv)
-    if not args.dir.is_dir():
-        print(f"sanitize_proof: not a directory: {args.dir}", file=sys.stderr)
+    why = refusal(args.dir)
+    if why:
+        print(f"sanitize_proof: {why}", file=sys.stderr)
         return 2
-    return run(args.dir, check=args.check, extra_hosts=args.host)
+    return run(Path(args.dir), check=args.check, extra_hosts=args.host)
 
 
 if __name__ == "__main__":
