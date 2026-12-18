@@ -1,0 +1,32 @@
+{"time":"2026-12-18T10:30:51.621201-03:00","level":"INFO","msg":"work order store: postgres"}
+{"time":"2026-12-18T10:30:51.633835-03:00","level":"INFO","msg":"audit sink: postgres (hash-chained)"}
+{"time":"2026-12-18T10:30:51.699543-03:00","level":"INFO","msg":"Started Worker","Namespace":"default","TaskQueue":"factory-playbooks","WorkerID":"[email]@"}
+{"time":"2026-12-18T10:30:51.699569-03:00","level":"INFO","msg":"worker started","task_queue":"factory-playbooks"}
+{"time":"2026-12-18T10:30:51.699674-03:00","level":"INFO","msg":"factory api listening","addr":"127.0.0.1:18080"}
+console-demo: private stack up. Console v1 http://127.0.0.1:18088/  (v0 http://127.0.0.1:18080/console/)  Temporal http://127.0.0.1:18233/
+console-demo: Ctrl-C removes the demo containers and all demo orders.
+{"time":"2026-12-18T10:33:20.643743-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"workorder.started","sha":"","seq":1,"duplicate":false}
+{"time":"2026-12-18T10:33:20.659579-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"agent.completed","sha":"4b98f4d2266999a727afc3a69e0138bf170e15f5","seq":2,"duplicate":false}
+{"time":"2026-12-18T10:33:20.667825-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"checks.failed","sha":"4b98f4d2266999a727afc3a69e0138bf170e15f5","seq":3,"duplicate":false}
+{"time":"2026-12-18T10:33:20.679522-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980002","type":"workorder.started","sha":"","seq":4,"duplicate":false}
+{"time":"2026-12-18T10:33:20.683479-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"autofix.pushed","sha":"737ecb915b113e7ada7bf81bb4d08178b2bb13cc","seq":5,"duplicate":false}
+{"time":"2026-12-18T10:33:20.691763-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"checks.passed","sha":"737ecb915b113e7ada7bf81bb4d08178b2bb13cc","seq":6,"duplicate":false}
+{"time":"2026-12-18T10:33:20.697876-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980002","type":"agent.completed","sha":"739fc9f01f463ff2cd68d45bf98225bf76948a14","seq":7,"duplicate":false}
+{"time":"2026-12-18T10:33:20.735934-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"risk.scored","sha":"737ecb915b113e7ada7bf81bb4d08178b2bb13cc","seq":8,"duplicate":false}
+{"time":"2026-12-18T10:33:20.789253-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980002","type":"checks.passed","sha":"739fc9f01f463ff2cd68d45bf98225bf76948a14","seq":9,"duplicate":false}
+{"time":"2026-12-18T10:33:20.836148-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"gate.decided","sha":"737ecb915b113e7ada7bf81bb4d08178b2bb13cc","seq":10,"duplicate":false}
+{"time":"2026-12-18T10:33:20.887271-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"gate.green-lane","sha":"737ecb915b113e7ada7bf81bb4d08178b2bb13cc","seq":11,"duplicate":false}
+{"time":"2026-12-18T10:33:20.888422-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980002","type":"risk.scored","sha":"739fc9f01f463ff2cd68d45bf98225bf76948a14","seq":12,"duplicate":false}
+{"time":"2026-12-18T10:33:20.991512-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980002","type":"gate.decided","sha":"739fc9f01f463ff2cd68d45bf98225bf76948a14","seq":13,"duplicate":false}
+{"time":"2026-12-18T10:33:21.089014-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"land.completed","sha":"737ecb915b113e7ada7bf81bb4d08178b2bb13cc","seq":14,"duplicate":false}
+{"time":"2026-12-18T10:33:21.090539-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980002","type":"gate.human-requested","sha":"739fc9f01f463ff2cd68d45bf98225bf76948a14","seq":15,"duplicate":false}
+{"time":"2026-12-18T10:33:21.187276-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980001","type":"workorder.landed","sha":"737ecb915b113e7ada7bf81bb4d08178b2bb13cc","seq":16,"duplicate":false}
+{"time":"2026-12-18T10:34:07.281335-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"workorder.started","sha":"","seq":17,"duplicate":false}
+{"time":"2026-12-18T10:34:07.294378-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"agent.completed","sha":"a070e02ba883424229a67a92b4df95149786b9fe","seq":18,"duplicate":false}
+{"time":"2026-12-18T10:34:07.300801-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"checks.passed","sha":"a070e02ba883424229a67a92b4df95149786b9fe","seq":19,"duplicate":false}
+{"time":"2026-12-18T10:34:07.306995-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"risk.scored","sha":"a070e02ba883424229a67a92b4df95149786b9fe","seq":20,"duplicate":false}
+{"time":"2026-12-18T10:34:07.313542-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"gate.decided","sha":"a070e02ba883424229a67a92b4df95149786b9fe","seq":21,"duplicate":false}
+{"time":"2026-12-18T10:34:07.317019-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"gate.green-lane","sha":"a070e02ba883424229a67a92b4df95149786b9fe","seq":22,"duplicate":false}
+{"time":"2026-12-18T10:34:07.32728-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"land.completed","sha":"a070e02ba883424229a67a92b4df95149786b9fe","seq":23,"duplicate":false}
+{"time":"2026-12-18T10:34:07.334161-03:00","level":"INFO","msg":"audit","work_order":"wo-2026-980003","type":"workorder.landed","sha":"a070e02ba883424229a67a92b4df95149786b9fe","seq":24,"duplicate":false}
+{"time":"2026-12-18T10:34:29.868872-03:00","level":"INFO","msg":"Stopped Worker","Namespace":"default","TaskQueue":"factory-playbooks","WorkerID":"[email]@"}
