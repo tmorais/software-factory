@@ -30,7 +30,7 @@ Rules for anyone (human or agent) changing code are in [`AGENTS.md`](AGENTS.md).
 | Container CI (local): exact-SHA checkout, `verification_command` in `ci-runner`, GitHub check runs (`factoryd -ci=container`) | Built; live run: an Auto-Fix round healed a failing check (tmorais/factory-sandbox#2) |
 | Postgres Work Order store (local): one contract suite with the memory store (`factoryd -store=postgres`, on in `make up-app`) | Built; records survive factoryd restarts |
 | Audit sink (local): append-only, hash-chained Postgres table (`factoryd -audit=postgres`, on in `make up-app`) | Built; `make demo-audit` shows a Work Order's chain, `make audit-verify` checks it |
-| Factory Console (dashboard for Work Orders, workflows, agent runs) | Planned: local-profile step 14, [ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md) |
+| Factory Console (dashboard for Work Orders, workflows, agent runs) | [Local Console](http://127.0.0.1:8088/), step 14 complete, [ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md) |
 | Merge queue, risk service, policy (Cedar), telemetry | **Fakes** (local-profile steps 6, 9–11) |
 | `aws` adapters: AgentCore Runtime, Buildkite, Firehose audit, DynamoDB | Not started |
 | IaC / AWS accounts | Not started ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) Proposed, `aws` profile only) |
@@ -175,7 +175,7 @@ flowchart TB
 | Models | `FACTORY_MODEL_PROVIDER=ollama` (default `qwen3.8:27b`) or `anthropic` (default `claude-sonnet-5-5`; also `claude-opus-5-5`, `claude-haiku-5-5`) | AgentCore Gateway + Bedrock, LiteLLM for others ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)) |
 | CI | `ci-runner` container + GitHub check runs | Buildkite on EKS ([ADR-0011](docs/blueprint/decisions/ADR-0011-buildkite-on-eks-with-bazel.md)) |
 | Merge | Factory serial queue | Factory queue; native queue adapter on GHEC ([ADR-0008](docs/blueprint/decisions/ADR-0008-github-enterprise-and-merge-queue.md)) |
-| Dashboard | Factory Console: pages in factoryd (v0), then a web app in Compose (v1) ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) | Same Factory Console web app on EKS behind SSO, same read API |
+| Dashboard | Factory Console: standalone web app in Compose ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) | Same Factory Console web app on EKS behind SSO, same read API |
 | Infra | `docker compose` | CDK ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md)) |
 
 Details: [`00-build-stack.md`](docs/blueprint/platform/00-build-stack.md) (`aws`) and
@@ -392,16 +392,15 @@ flowchart LR
 | **Auto-Fix** | The agent's retry on its own branch when checks fail, given the failing output |
 | **Kill switch** | flagd flags checked before every world-changing step; unreachable flagd counts as "killed" |
 | **Verification command** | The command in the Work Order that defines "done"; agents and CI run it, nobody may change it |
-| **Factory Console** | The planned dashboard over the run read model, the same in both profiles: pages in factoryd (v0), then a standalone web app (v1) ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) |
+| **Factory Console** | Standalone read-only dashboard over the run read model in both profiles ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) |
 
 ## Next slices
 
 Local profile first ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md),
-[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows. Steps 1–3, 5, 7 and 8 are done.
+[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows. Steps 1–3, 5, 7, 8 and 14 are done.
 1. Step 6: factory serial merge queue `Lander` (lands the sandbox PR for real).
 2. Step 4: GitHub App for the factory instead of a personal token.
 3. Steps 7–11: Postgres store and hash-chained audit (done), in-process Cedar gate (built, ADR-0018), rules-only risk scorer, OTel Collector + Jaeger.
-4. Step 14: Factory Console v0 (pages in factoryd) on today's data; v1 (standalone web app) once steps 6, 7, 8 and 11 land ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)).
-5. Steps 12–13: egress allow-list and container hardening; the no-AWS CI job.
-6. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,
+4. Steps 12–13: egress allow-list and container hardening; the no-AWS CI job.
+5. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,
    Temporal; AgentCore Runtime adapter; Firehose audit; gateway spike ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)).

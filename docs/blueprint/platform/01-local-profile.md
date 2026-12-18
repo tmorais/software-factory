@@ -61,7 +61,7 @@ In order. Each step should be demoable on its own.
 | 11 | ✅ OTel Collector + Jaeger in Compose (`make up-otel`, profile `otel`); GenAI semconv from Strands; factoryd traces and metrics (ADR-0019) | Telemetry | Opt-in by `OTEL_EXPORTER_OTLP_ENDPOINT`; off by default. See How step 11 works | S |
 | 12 | ✅ Container hardening for agent and CI containers: non-root (`USER 10001`), read-only root fs (now Jaeger too), `cap_drop: ALL`, `no-new-privileges`, no Docker socket; every egressing container on `internal: true` networks, exits only via Squid allow-lists (`egress-agent`: model endpoint; `egress-factoryd`: GitHub), `host-edge` publishes loopback ports, `make egress-check` + CI `egress` job. See How step 12 works | Isolation | Plain Docker, trusted repos only (ADR-0014) | S |
 | 13 | ✅ CI fitness function for ADR-0014: no AWS credentials, `*.amazonaws.com` sinkholed on the runner, Go import guard (`internal/archtest`, transitive) and Python import guard (`agents/tests/test_aws_imports.py`), `compose-demo` job (fakes, no secrets → `landed` → `audit-verify`), on top of lint, Go, Postgres, e2e, agent and image checks. See How step 13 works | — | ADR-0014 fitness function | S |
-| 14 | ◐ Factory Console: dashboard for all Work Orders, workflows and agent runs (ADR-0015, P10-D06). **v0** on today's data: list via Temporal visibility, Work Order page from store + Temporal query, health and kill-switch view, deep links to Temporal UI and GitHub. **v0 done** (see v0 delivered). **Remaining: v1** after steps 6, 7, 8, 11: standalone web app replacing the v0 pages: timeline from audit, agent runs (model, tokens, tools) from OTel, queue wait, stats, live SSE, shareable links; Prometheus `/metrics` + optional Grafana | Read model | Read-only; ports bound to 127.0.0.1; no prompts in responses | L |
+| 14 | ✅ Factory Console (ADR-0015, ADR-0023, P10-D06). Standalone dashboard with Fleet, Work Order timeline, agent runs, Queue, System, live SSE and shareable links. Prometheus scrapes factoryd at `/metrics`. | Read model | Read-only, loopback only, no prompts in responses | L |
 
 ## Prerequisites on the machine
 - Docker (Docker Desktop, OrbStack or Colima).
@@ -208,7 +208,7 @@ In order. Each step should be demoable on its own.
   Postgres → `docker compose restart factoryd` → `demo-get` returns the same record and live run; a second
   `demo-create` → 409. After a full `make down`/`up-app` the record was still there (Temporal's run state was not).
 - Gaps: Temporal is still the dev server (in-memory), so a full `make down`/`up` keeps Work Orders but loses workflow
-  history and `demo-get`'s live run state; `List` added for the Console (step 14 v0, migration `0002_list_index.sql`); forward-only migrations; no TLS (loopback only).
+  history and `demo-get`'s live run state; `List` added for the Console (step 14, migration `0002_list_index.sql`); forward-only migrations; no TLS (loopback only).
 
 ## How step 8 works
 - `factoryd -audit=postgres` (`FACTORY_AUDIT=postgres`, same `FACTORY_PG_DSN` as the store) swaps the logging fake for
@@ -450,34 +450,22 @@ cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-creat
 - **Trust boundaries:** the agent sees only the model endpoint and the collector; factoryd sees only GitHub and its internal peers; ci-runner sees `citree`. Proxy containers hold no secrets and are non-root, read-only, no capabilities. Proxy access logs (host, port, status; no payloads, TLS stays end to end) go to container logs.
 - **Gaps:** (1) the allow-list is by host and port, not content: an allowed host can still receive exfiltrated data (GitHub accepts pushes by design; Ollama on the host is trusted). (2) The proxies and the collector sit on `default` and so have direct egress themselves; only the agent, factoryd and ci-runner are confined. (3) Agent-side verify commands that download dependencies now fail unless the host is added (the ci-runner never could). (4) Postgres, temporal and flagd also join `default` to publish their ports; they hold no model or GitHub credentials. (5) Not a defence against a kernel or Docker escape; plain Docker, trusted repos only (ADR-0014). (6) Squid needs IPv6 disabled in its own netns to reach `host.docker.internal` when it has an unroutable AAAA record. (7) `host.docker.internal:11434` allows whatever listens on that port, bound to the host.
 
-## Step 14: Factory Console (v0 built, v1 planned)
-Decision: ADR-0015. One read-only console over new `/v1` read endpoints, the same in `local` and `aws` (no
-Backstage). **v0**: static pages embedded in factoryd at `/console`, on today's data, throwaway. **v1**: a standalone
-Factory Console web app (own image; a Compose service on `127.0.0.1` locally, behind SSO on EKS in `aws`).
+## Step 14: Factory Console ✅
+The standalone web app reads the Factory API (ADR-0015, ADR-0023). Open `http://127.0.0.1:8088/` in local Compose.
+The embedded `/console` pages and stylesheet returned by factoryd were retired in #44 after [parity verification](../../proofs/pr-145/PROOF.md). Those URLs now return 404.
 
 | View | Shows | Data (step that unlocks it) |
 |---|---|---|
-| Fleet | Status/class counts, land and auto-fix rate, spend, Work Orders table with filters | Temporal visibility (v0); store `List` (7), audit (8) |
-| Work Order | Status, reason, branch/PR/SHA, attempts, checks verdicts with output tail, risk, approver, cost vs. budget | Store + Temporal query (v0); timeline from audit (8) |
+| Fleet | Status/class counts, land and auto-fix rate, spend, Work Orders table with filters | Temporal visibility, store `List` (7), audit (8) |
+| Work Order | Status, reason, branch/PR/SHA, attempts, checks verdicts with output tail, risk, approver, cost vs. budget | Store + Temporal query, timeline from audit (8) |
 | Agent runs | Per invocation: model, tokens, cost, duration, tool-call names, redacted summary | OTel GenAI spans (11) |
 | Queue | Position and wait per repo | Lander (6) |
 | System | Kill-switch flags, health of Temporal, flagd, agent, ci-runner | flagd + `/ping` probes (v0) |
 
 Links out: Temporal UI for workflow history, Jaeger for traces (11), GitHub for PRs, optional Grafana for SLO panels.
 
-### v0 delivered (ADR-0015, P10-D06)
-Status of this section: v0 is built; everything under "Not in v0" is still planned. Served by factoryd on the API port,
-read-only (GET only), no JavaScript, no external assets (CSP `default-src 'none'`). Pages are server-rendered
-`html/template` (every value escaped) with one embedded stylesheet. Compose publishes it on `127.0.0.1:8080` only (through `host-edge` since step 12), because
-the API and console have no authentication.
-
-| URL | Shows |
-|---|---|
-| `/console/` | Work Orders table, filters (status, class, repo, limit), keyset "Older" paging, Temporal execution status per row |
-| `/console/workorders/{id}` | Stored record, live run state (status, reason, spend vs. budget, auto-fixes, branch, PR, head and merge SHA, risk, approver), audit timeline, links to the Temporal workflow and the GitHub PR |
-| `/console/system` | Kill-switch state per work class (flagd; unreadable flag shows as killed, fail-closed), health of flagd, Temporal and, when `-agent=http` or `-ci=container`, agent and ci-runner (`/ping`) |
-
-The same read model is exposed as JSON, so the v1 app reuses it: `GET /v1/workorders?status=&class=&repo=&since=&limit=&cursor=`
+### Read model (ADR-0015, P10-D06)
+The Console reads JSON from `GET /v1/workorders?status=&class=&repo=&since=&limit=&cursor=`
 (limit 1..200, default 50; the response carries `next_cursor` and `temporal_visibility`), `GET /v1/workorders/{id}/timeline`
 and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
 
@@ -489,7 +477,7 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   `api_key`, ...) become `[redacted]`. Without an audit reader the page says "Audit read path unavailable".
 - **Flag.** `-temporal-ui` / `TEMPORAL_UI_URL` (browser-facing, default `http://localhost:8233`) builds the Temporal links.
 
-**v1 progress (step 14 stays ◐).** Landed: `GET /v1/stats?window=`, Prometheus `/metrics` and `GET /v1/events` on the factoryd API listener; the standalone web app and its image (`console/`, ADR-0023, spec `docs/specs/41-console-webapp.md`, see How the console works below).
+### Stats, metrics and live data
 - `/v1/stats` (window: Go duration or `Nd`, default `24h`, 1m..30d, else 400) reads the store (newest 1000 rows updated in the
   window; `truncated` says when cut) and, for auto-fix rate and spend, the audit trail of the newest 100 terminal Work Orders.
   Returns counts by status and work class, `land_rate` (landed / terminal), `auto_fix_rate`, `duration_seconds` p50/p90
@@ -505,8 +493,8 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   `make up-otel`; reached over the new internal `obs` network, direct, not through the egress proxy). Only allow-listed span
   fields are copied (never tags, logs, prompts, tool arguments or results). Cost is the Work Order total from `agent.completed`
   audit events (Strands spans carry none). With Jaeger off or failing, the response is `status: "degraded"` with a `reason` and
-  still carries the audit-derived cost and runs. Deep links (`trace_url`, `jaeger_search_url`, and a link on the v0 Work Order
-  page) use the browser-facing `-jaeger-ui` / `JAEGER_UI_URL` (default `http://localhost:16686`).
+  still carries the audit-derived cost and runs. Deep links use the browser-facing `-jaeger-ui` / `JAEGER_UI_URL` (default `http://localhost:16686`).
+  Work Order detail restricts Jaeger links to the local UI.
 - Queue read path (#43, `docs/specs/43-queue-view.md`): `GET /v1/queue[?repo=owner/name]` lists, per repo, the slot holder,
   the waiters (position in arrival order, wait so far; max 100 per repo, 50 repos) and points at the slot-wait and land-duration
   histograms on `/metrics` for history. `GET /v1/workorders/{id}` gains a `queue` field while that Work Order holds or waits
@@ -519,16 +507,13 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
   about 1 s; changes between polls collapse to the newest state. No replay on connect; `Last-Event-ID` resumes
   (`event: resync` if over 1000 changed); `: keepalive` every 15 s; at most 32 streams, then `503` with `Retry-After`.
 
-**Not in v0, left for v1** (the web app and image are done, see How the console works): the
-Fleet tiles (land and auto-fix rate, spend over time, p50/p90; the API is done, see v1 progress), agent-run views (the API is done, see v1 progress),
-queue position and wait (API done, see v1 progress; the Queue page is v1 work), Grafana panels
-over `/metrics`, and authentication or per-tenant filtering (aws profile, behind SSO). Keyset paging is
-stable for a static set; a Work Order updated between two page loads can move across pages.
+New Grafana panels are optional and deferred. The AWS profile calls for SSO. Keyset paging is
+stable for a static set. A Work Order updated between two page loads can move across pages.
 
 ### How the console works (v1 web app, ADR-0023)
 - **Stack:** plain TypeScript and standard web components, compiled by `tsc` to native ES modules (no bundler, `typescript` is the only
   devDependency, zero runtime dependencies). Node runs only in the image build stage. `make test-console` runs the strict build and
-  `node:test` on the compiled JS; every test carries `// spec: S41-<n>`.
+  `node:test` on the compiled JS; tests reference their feature scenarios.
 - **Code:** `console/src`. `router.ts` is a hash router (`#/`, `#/?status=&class=&repo=&limit=&cursor=`, `#/workorders/<id>`, `#/system`),
   so a reload or a shared link restores the view. `api.ts` is the same-origin `/v1` client. `views.ts` turns data into a node tree, and
   `vnode.ts` turns the tree into DOM with text nodes only (no `innerHTML`, tags and links allow-listed). `components.ts` holds the custom
@@ -540,7 +525,7 @@ stable for a static set; a Work Order updated between two page loads can move ac
   `cap_drop: ALL`, `no-new-privileges`. The stock Caddy binary has a file capability the kernel refuses under `cap_drop: ALL`, so the Dockerfile copies it without the xattr.
 - **Network:** service `console` sits on the new `internal: true` network `console-net` with factoryd and `host-edge`; no proxy, no `default` network, so no route out.
   `host-edge` publishes `127.0.0.1:${FACTORY_CONSOLE_PORT:-8088}` (open `http://127.0.0.1:8088/`). `make egress-check` proves the console cannot reach the internet or
-  any peer but factoryd, runs as uid 10001 on a read-only root, refuses `POST /v1`, and is published on loopback only by `host-edge`. The v0 `/console` pages stay until #44.
+  any peer but factoryd, runs as uid 10001 on a read-only root, refuses `POST /v1`, and is published on loopback only by `host-edge`.
 
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.

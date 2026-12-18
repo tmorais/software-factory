@@ -134,6 +134,7 @@ func TestStatsEndpoint(t *testing.T) {
 	}
 }
 
+// spec: S44-2
 func TestMetricsRouteOnlyWhenConfigured(t *testing.T) {
 	s, _, _ := consoleServer(t)
 	require.Equal(t, http.StatusNotFound, get(s.Handler(), "/metrics").Code)

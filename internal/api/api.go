@@ -74,7 +74,6 @@ func (s *Server) Handler() http.Handler {
 	if s.Metrics != nil {
 		mux.Handle("GET /metrics", s.Metrics)
 	}
-	s.mountConsole(mux)
 	mux.HandleFunc("POST /v1/workorders/{id}/decision", s.decide)
 	return mux
 }

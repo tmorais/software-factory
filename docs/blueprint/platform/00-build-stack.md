@@ -106,7 +106,7 @@ component choice below stays replaceable except the three spine decisions: subst
 | New hypotheses | H11 (Strands parity), H12 (Temporal operations cost), H13 (split-gateway attribution) |
 | ADR-0014 (local-first) | This document becomes the `aws` profile. A `local` profile (Docker + open source, no AWS) implements the same ports: see [`01-local-profile.md`](01-local-profile.md). ADR-0001–0003, 0005–0013 carry a local-profile scope note |
 | Merge queue (ADR-0008) | Factory serial queue behind `Lander` is the first-run default in both profiles; native GitHub queue is an adapter for orgs on Enterprise Cloud |
-| Factory UI / run page (ADR-0015) | Backstage dropped. One Factory Console for both profiles reads a `/v1` run read model on the Factory API: embedded pages in factoryd (v0), standalone web app (v1) (P10-D06) |
+| Factory UI / run page (ADR-0015) | Backstage dropped. One Factory Console for both profiles reads a `/v1` run read model on the Factory API: standalone web app (ADR-0023) (P10-D06) |
 | Model access in `local` | Anthropic API or Ollama, chosen by `FACTORY_MODEL_PROVIDER`; no gateway (local-only exception to P08-D02) |
 
 ## Open platform questions

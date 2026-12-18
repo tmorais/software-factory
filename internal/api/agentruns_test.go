@@ -362,17 +362,23 @@ func TestAgentRunsDeepLinksUseTheBrowserFacingURL(t *testing.T) { // spec: S42-6
 	require.Contains(t, out.JaegerURL, "factory.work_order_id")
 	require.NotContains(t, rec.Body.String(), fj.srv.URL, "the internal query URL never leaks")
 
-	// The v0 Work Order page links to the same search.
-	page := get(h, "/console/workorders/wo-1").Body.String()
-	require.Contains(t, page, "Jaeger agent traces")
-	require.Contains(t, page, `href="https://jaeger.example.test/ui/search?`)
+	detailLink := func() string {
+		rec := get(h, "/v1/workorders/wo-1")
+		require.Equal(t, http.StatusOK, rec.Code)
+		var detail getResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &detail))
+		return detail.JaegerURL
+	}
+	require.Empty(t, detailLink(), "Work Order links are restricted to loopback")
+	s.JaegerUIURL = "http://localhost:16686"
+	require.Equal(t, decodeRuns(t, get(h, "/v1/runs/wo-1/agent")).JaegerURL, detailLink())
 
 	// No UI URL or no query URL: no links, no dead anchors.
 	s.JaegerUIURL = ""
 	require.Empty(t, decodeRuns(t, get(h, "/v1/runs/wo-1/agent")).JaegerURL)
-	require.NotContains(t, get(h, "/console/workorders/wo-1").Body.String(), "Jaeger agent traces")
+	require.Empty(t, detailLink())
 	s.JaegerUIURL, s.JaegerQueryURL = "http://localhost:16686", ""
-	require.NotContains(t, get(h, "/console/workorders/wo-1").Body.String(), "Jaeger agent traces")
+	require.Empty(t, detailLink())
 }
 
 func TestComposeKeepsJaegerQueryOnAnInternalNetwork(t *testing.T) { // spec: S42-7
