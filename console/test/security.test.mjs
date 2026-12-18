@@ -82,7 +82,10 @@ test("no source file names another origin or opens another channel", () => {
   for (const [f, code] of sources()) {
     const urls = [...code.matchAll(/https?:\/\/[^\s"'`)]+/g)].map((m) => m[0]);
     assert.deepEqual(urls.filter((u) => !u.startsWith("https://github.com/${")), [], f);
-    assert.doesNotMatch(code, /XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts/, f);
+    assert.doesNotMatch(code, /XMLHttpRequest|WebSocket|sendBeacon|importScripts/, f);
+    // spec: S92-9 - the one allowed channel is the same-origin event stream, opened from components.ts only.
+    const streams = code.match(/new EventSource\(/g) ?? [];
+    assert.equal(streams.length, f === "components.ts" ? 1 : 0, f);
   }
 });
 
