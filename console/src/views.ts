@@ -3,7 +3,7 @@
 import { ApiError } from "./api.js";
 import type { AgentData, ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
 import { fleetSearch, linkTo, type FleetQuery } from "./router.js";
-import { h, type VElement, type VNode } from "./vnode.js";
+import { diagnostic, h, type VElement, type VNode } from "./vnode.js";
 
 export const STATUSES = [
   "accepted", "running", "awaiting-human", "landed", "halted", "failed", "rejected", "shadow-completed",
@@ -152,7 +152,7 @@ export function fleetView(query: FleetQuery, result: Loaded<ListPage>, changed: 
           h(
             "tr",
             {},
-            ...["ID", "Repository", "Class", "Autonomy", "Status", "Run", "Updated"].map((c) => h("th", { scope: "col" }, c)),
+            ...["ID", "Repository", "Class", "Autonomy", "Status", "Run", "Budget", "Updated"].map((c) => h("th", { scope: "col" }, c)),
           ),
         ),
         h(
@@ -174,6 +174,7 @@ export function fleetView(query: FleetQuery, result: Loaded<ListPage>, changed: 
                 changed.has(s.id) ? h("span", { class: "badge updated" }, "updated") : undefined,
               ),
               h("td", {}, s.temporal ? s.temporal.status : "-"),
+              h("td", {}, typeof s.budget_max_usd === "number" ? fmtUsd(s.budget_max_usd) : "-"),
               h("td", {}, time(s.updated_at)),
             ),
           ),
@@ -191,7 +192,12 @@ export function fleetView(query: FleetQuery, result: Loaded<ListPage>, changed: 
     links.push(h("a", { href: linkTo({ view: "fleet", query: { ...query, cursor: page.next_cursor } }), rel: "next" }, "Older"));
   }
   if (links.length > 0) body.push(h("nav", { "aria-label": "Pages" }, ...links));
-  return h("section", { "aria-labelledby": "view-heading" }, heading("Work Orders"), form, liveRegion(...body));
+  const region = liveRegion(...body);
+  if (page.items.length > 0) {
+    // A narrow viewport needs a keyboard stop for horizontal scrolling.
+    region.attrs = { ...region.attrs, tabindex: 0, role: "region", "aria-label": "Work Order results" };
+  }
+  return h("section", { "aria-labelledby": "view-heading" }, heading("Work Orders"), form, region);
 }
 
 // ---- Work Order ----------------------------------------------------------------------------------------------
@@ -233,7 +239,12 @@ export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timel
         h("h2", { id: "h-run" }, "Run"),
         facts([
           ["Reason", opt(run?.reason)],
+          ["Live status", run?.status],
           ["Spend", spent],
+          ["Budget used", run && wo.policy.budget.max_usd > 0
+            ? Math.min(100, Math.floor(run.spent_usd / wo.policy.budget.max_usd * 100)) + "%" : undefined],
+          ["Workflow", diagnosticLink("Temporal workflow history", rec.temporal_url)],
+          ["Traces", diagnosticLink("Jaeger agent traces", rec.jaeger_url)],
           ["Auto-fixes", run ? String(run.autofixes) : undefined],
           ["Risk", opt(run?.risk)],
           ["Approver", opt(run?.approver)],
@@ -251,6 +262,10 @@ export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timel
         { "aria-labelledby": "h-wo" },
         h("h2", { id: "h-wo" }, "Work Order"),
         facts([
+          ["Budget tier", wo.policy.budget.tier],
+          ["Forbidden paths", String(wo.policy.forbidden_paths?.length ?? 0)],
+          ["Verification", wo.plan?.verification_command ? "Configured" : "Unknown"],
+          ["Tenant", wo.tenant ? [wo.tenant.org, wo.tenant.team, wo.tenant.project].join(" / ") : undefined],
           ["Repository", `${repo} (base ${wo.target.base_branch})`],
           ["Work class", wo.work_class],
           ["Autonomy", wo.autonomy_level],
@@ -354,6 +369,10 @@ export function timelineSection(timeline: Loaded<Timeline>): VElement {
 
 // ---- System --------------------------------------------------------------------------------------------------
 
+function diagnosticLink(label: string, href: unknown): VNode | undefined {
+  return diagnostic(href) ? h("a", { href, rel: "noopener noreferrer" }, label) : undefined;
+}
+
 export function systemView(result: Loaded<System>): VElement {
   if (!result.ok) return errorView(result.error, "System");
   const sys = result.data;
@@ -361,6 +380,8 @@ export function systemView(result: Loaded<System>): VElement {
     "section",
     { "aria-labelledby": "view-heading" },
     heading("System"),
+    sys.checked_at ? h("p", {}, "Checked ", time(sys.checked_at)) : undefined,
+    diagnosticLink("Temporal UI", sys.temporal_ui),
     h(
       "section",
       { "aria-labelledby": "h-kill" },

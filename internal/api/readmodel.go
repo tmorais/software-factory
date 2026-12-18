@@ -107,6 +107,8 @@ type Component struct {
 
 // System is the response of GET /v1/system.
 type System struct {
+	CheckedAt  time.Time   `json:"checked_at"`
+	TemporalUI string      `json:"temporal_ui,omitempty"`
 	KillSwitch []KillState `json:"kill_switch"`
 	Components []Component `json:"components"`
 }
@@ -328,6 +330,8 @@ func (s *Server) system(ctx context.Context) System {
 	}
 	wg.Wait()
 	sys.Components = append(sys.Components, results...)
+	sys.CheckedAt = time.Now().UTC()
+	sys.TemporalUI = s.localTemporalUI()
 	return sys
 }
 

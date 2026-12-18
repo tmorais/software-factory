@@ -168,14 +168,18 @@ func (s *Server) consoleWorkOrder(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if s.TemporalUIURL != "" {
-		ns := s.Namespace
-		if ns == "" {
-			ns = "default"
-		}
-		v.TemporalURL = fmt.Sprintf("%s/namespaces/%s/workflows/%s", s.TemporalUIURL, url.PathEscape(ns), url.PathEscape(id))
+		v.TemporalURL = s.workflowURL(s.TemporalUIURL, id)
 	}
 	v.JaegerURL = s.jaegerSearchURL(id)
 	render(w, http.StatusOK, "workorder", page{Title: id, Nav: "list", Body: v})
+}
+
+func (s *Server) workflowURL(base, id string) string {
+	ns := s.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	return fmt.Sprintf("%s/namespaces/%s/workflows/%s", base, url.PathEscape(ns), url.PathEscape(id))
 }
 
 type systemView struct {

@@ -1,0 +1,3 @@
+=== RUN   TestStartRefusesBusyConsolePort
+--- PASS: TestStartRefusesBusyConsolePort (0.01s)
+PASS

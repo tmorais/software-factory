@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -271,4 +272,30 @@ func TestConsoleListLimitLinksToNextPage(t *testing.T) {
 	require.Contains(t, body, "Older")
 	require.Contains(t, body, "cursor=")
 	require.Contains(t, body, "class=bugfix")
+}
+
+// spec: S96-1, S96-2
+func TestConsoleParity(t *testing.T) {
+	s, r, _ := consoleServer(t)
+	s.JaegerQueryURL = "http://internal:16686"
+	s.JaegerUIURL = "http://localhost:16686"
+	seed(t, s, "wo-1", "acme/widget", "bugfix")
+	h := s.Handler()
+	var detail getResponse
+	require.NoError(t, json.Unmarshal(get(h, "/v1/workorders/wo-1").Body.Bytes(), &detail))
+	page := get(h, "/console/workorders/wo-1").Body.String()
+	require.Equal(t, r.state.Status, detail.Run.Status)
+	for _, value := range []string{detail.TemporalURL, html.EscapeString(detail.JaegerURL), string(detail.Run.Status), string(detail.WorkOrder.Policy.Budget.Tier)} {
+		require.NotEmpty(t, value)
+		require.Contains(t, page, value)
+	}
+	var sys System
+	require.NoError(t, json.Unmarshal(get(h, "/v1/system").Body.Bytes(), &sys))
+	require.False(t, sys.CheckedAt.IsZero())
+	require.Equal(t, s.TemporalUIURL, sys.TemporalUI)
+	s.TemporalUIURL = "http://localhost:8233@external.invalid"
+	s.JaegerUIURL = "http://other.invalid"
+	for _, path := range []string{"/v1/system", "/v1/workorders/wo-1"} {
+		require.NotContains(t, get(h, path).Body.String(), ".invalid")
+	}
 }
