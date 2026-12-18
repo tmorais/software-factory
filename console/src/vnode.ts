@@ -12,7 +12,7 @@ export type VNode = VElement | string;
 /** Only these tags can be created: a bug in a view cannot make a script, iframe or style element. */
 const TAGS = new Set([
   "a", "button", "caption", "code", "dd", "div", "dl", "dt", "fieldset", "form", "h1", "h2", "h3", "input", "label",
-  "legend", "li", "nav", "ol", "option", "p", "section", "select", "span", "strong", "table", "tbody", "td", "th", "thead", "time", "tr",
+  "legend", "li", "nav", "ol", "option", "p", "section", "select", "span", "strong", "table", "tbody", "td", "tfoot", "th", "thead", "time", "tr",
   "ul",
 ]);
 

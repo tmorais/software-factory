@@ -15,7 +15,7 @@ import {
   type LiveState,
   type Signal,
 } from "./live.js";
-import { fleetView, notFoundView, systemView, workOrderView, type Loaded } from "./views.js";
+import { fleetView, notFoundView, overviewView, systemView, workOrderView, type Loaded } from "./views.js";
 
 const api: Api = createApi((input, init) => fetch(input, { ...init, credentials: "same-origin" }));
 
@@ -43,6 +43,7 @@ const timers: Clock = {
 /** Detail pages also poll, so audit entries written after the last status event still show up (L4). */
 const DETAIL_POLL_MS = 15000;
 const RETRY_FAILED_MS = 5000;
+const OVERVIEW_POLL_MS = 30000;
 
 /** Base class: subclasses say how to fetch and render; this class mounts the tree and wires the few interactions. */
 abstract class SfView extends HTMLElement {
@@ -204,6 +205,20 @@ class SfWorkOrder extends SfView {
   }
 }
 
+/** Counts move on every status event and audit-derived figures can move without one, so it both listens and polls. */
+class SfOverview extends SfView {
+  protected override pollMs = OVERVIEW_POLL_MS;
+
+  protected override wants(): boolean {
+    return true;
+  }
+
+  protected override async build(): Promise<Built> {
+    const result = await load(api.getStats());
+    return { ok: result.ok, tree: overviewView(result), sig: undefined, changed: NONE };
+  }
+}
+
 class SfSystem extends SfView {
   protected override async build(): Promise<Built> {
     const result = await load(api.getSystem());
@@ -320,6 +335,7 @@ export function defineComponents(): void {
   customElements.define("sf-app", SfApp);
   customElements.define("sf-fleet", SfFleet);
   customElements.define("sf-workorder", SfWorkOrder);
+  customElements.define("sf-overview", SfOverview);
   customElements.define("sf-system", SfSystem);
   customElements.define("sf-notfound", SfNotFound);
   // Without script the page would be empty, and the skip link must not change the route.
