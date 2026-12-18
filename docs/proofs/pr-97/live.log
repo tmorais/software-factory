@@ -1,0 +1,6 @@
+submitted wo-2026-980001 (dependency-upgrade) SIMULATED
+submitted wo-2026-980002 (feature-with-aidlc-intent) SIMULATED
+Submitted 2 order(s) to the private demo stack; nothing more will be sent. Watch http://127.0.0.1:18080/console/ (read-only).
+A2 orders wait for you: scripts/console-demo.sh decide <id> approve|reject
+Stop: Ctrl-C the 'scripts/console-demo.sh start' terminal. That deletes the demo database, Temporal history and orders; the shared stack is untouched.
+The first CI failure (Auto-Fix) happens once per started worker; restart 'start' to see it again.

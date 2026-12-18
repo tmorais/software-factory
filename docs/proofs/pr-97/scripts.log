@@ -1,0 +1,14 @@
+=== RUN   TestSubmitBoundedFreshIDs
+--- PASS: TestSubmitBoundedFreshIDs (0.13s)
+=== RUN   TestDecideOnlyDemoOrdersAwaitingHuman
+--- PASS: TestDecideOnlyDemoOrdersAwaitingHuman (0.31s)
+=== RUN   TestRefusesUnsafeTargetOrEnvironmentBeforeSubmitting
+--- PASS: TestRefusesUnsafeTargetOrEnvironmentBeforeSubmitting (0.19s)
+=== RUN   TestRepeatKeepsPreviousAndStopsAtBound
+--- PASS: TestRepeatKeepsPreviousAndStopsAtBound (0.27s)
+=== RUN   TestPlanIsPrivateAndLoopbackOnly
+--- PASS: TestPlanIsPrivateAndLoopbackOnly (0.00s)
+=== RUN   TestRefusesUnverifiedWorkerOrStack
+--- PASS: TestRefusesUnverifiedWorkerOrStack (0.75s)
+PASS
+ok  	github.com/tmorais/software-factory/scripts	1.736s

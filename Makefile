@@ -111,6 +111,15 @@ run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake fo
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .
 
+demo-console-start: ## Console demo (spec 93): private Postgres + Temporal + flagd + simulated worker on loopback 15432/17233/18013/18080, no credentials; Ctrl-C removes them. Never touches `make up`
+	@scripts/console-demo.sh start
+
+demo-console: ## Console demo: submit N (default 2, max 4) fresh simulated orders once, then exit
+	@scripts/console-demo.sh submit $(or $(N),2)
+
+demo-console-decide: ## Console demo: answer one demo order that is awaiting-human (ID=wo-YYYY-98NNNN VERDICT=approve|reject)
+	@scripts/console-demo.sh decide '$(ID)' '$(VERDICT)'
+
 demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + GitHub App or GITHUB_TOKEN in .env; see 01-local-profile.md)
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @examples/workorders/sandbox-dependency-upgrade.json | jq .
 
