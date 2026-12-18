@@ -126,6 +126,14 @@ export class LiveChannel {
   }
 }
 
+/**
+ * A background refresh may swap just the [data-live] region only when the screen shows a good render. After an error
+ * render the heading and title are the error's, so recovery replaces the whole view.
+ */
+export function canPatch(shownOk: boolean, mounted: boolean, fresh: boolean): boolean {
+  return shownOk && mounted && fresh;
+}
+
 /** Whether a signal concerns one Work Order: "all" always does, a set only when it names the order (E5). */
 export function touches(signal: Signal, id: string): boolean {
   return signal === "all" || signal.has(id);

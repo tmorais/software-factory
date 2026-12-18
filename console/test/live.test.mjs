@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  COALESCE_MS, POLL_MS, RETRY_MS, Digest, LiveChannel, Reconciler, diffSigs, nextFocus, parseStatus, stripText, touches, updatedText,
+  COALESCE_MS, POLL_MS, canPatch, RETRY_MS, Digest, LiveChannel, Reconciler, diffSigs, nextFocus, parseStatus, stripText, touches, updatedText,
 } from "../dist/js/live.js";
 import { fleetView } from "../dist/js/views.js";
-import { findAll, textOf } from "../dist/js/vnode.js";
+import { findAll, textOf, toDom } from "../dist/js/vnode.js";
+import { fakeDoc } from "./helpers.mjs";
 
 class FakeClock {
   now = 0; seq = 0; timers = new Map();
@@ -209,4 +210,17 @@ test("S92-9 same-origin, read-only", () => { // spec: S92-9
   assert.deepEqual([...js.matchAll(/new EventSource\(([^)]*)\)/g)].map((m) => m[1]), ["url"]);
   assert.doesNotMatch(js, /method:\s*["'](POST|PUT|PATCH|DELETE)/i);
   assert.doesNotMatch(readFileSync("dist/js/live.js", "utf8"), /(?<![.\w])fetch\(|XMLHttpRequest|new EventSource/); // live.ts is injected
+});
+
+test("S92-7 the live region and focus target survive toDom; recovery from an error replaces the whole view", () => { // spec: S92-7
+  const item = { id: "a", repo: "r/r", work_class: "bugfix", autonomy_level: "A3", status: "running", updated_at: "2026-12-18T10:00:00Z" };
+  const dom = toDom(fakeDoc, fleetView({}, { ok: true, data: { items: [item], next_cursor: "" } }));
+  const all = []; const walk = (n) => { all.push(n); (n.children ?? []).forEach(walk); };
+  walk(dom);
+  assert.equal(all.filter((n) => n.attrs?.["data-live"] === "").length, 1);
+  assert.equal(all.filter((n) => n.tag === "caption" && n.attrs?.tabindex === "-1").length, 1);
+  assert.equal(canPatch(true, true, true), true);
+  assert.equal(canPatch(false, true, true), false); // the last render was an error: heading and title are its
+  assert.equal(canPatch(true, false, true), false);
+  assert.equal(canPatch(true, true, false), false);
 });

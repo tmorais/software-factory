@@ -19,6 +19,12 @@ the ADR-0015 fitness function: a status change is visible within five seconds.
 - **Out:** server changes (none are needed, `docs/specs/40-sse-events.md`), write actions, new REST endpoints, a
   polyfill, WebSockets, v0 parity columns (#96).
 
+## Contract
+`GET /v1/events` (spec 40) is invalidation only: `event: status` with a JSON `data` whose `id` is the Work Order id
+(distinct from the SSE `id:` cursor), and `event: resync` when the server skipped changes. The Console reconciles
+against `GET /v1/workorders?<route query>` or `GET /v1/workorders/{id}` plus `/timeline`. No new endpoints, headers or
+flags. The timeline comes from audit, as in spec 41.
+
 ## Design
 - **Invalidation, not state.** Event payloads are never rendered. An event with id `X` means "refetch"; `resync`, an
   unparseable payload and every open mean "refetch everything". The REST snapshot is the only authority, so a Work
@@ -46,6 +52,11 @@ the ADR-0015 fitness function: a status change is visible within five seconds.
   are ignored, so no prompt, credential or tool argument can reach the DOM through the stream.
 
 ## Scenarios
+Owner-run live acceptance (browser against the Compose stack) maps onto the unit scenarios below: status change within
+5 s in two tabs, with the detail timeline from audit (S92-1, S92-3, S92-8); filtered exit with an unsaved filter
+draft, focus and page intact (S92-2, S92-6, S92-7); reconnect or `resync` marks data stale until a fresh snapshot
+(S92-5); a burst with an older response after navigation renders only the newest (S92-2, S92-4). These browser
+checks are not part of this PR's tests.
 
 ### S92-1: Open, status event and resync trigger a reconcile
 - **Given** a started channel and a fake stream
@@ -108,3 +119,19 @@ the ADR-0015 fitness function: a status change is visible within five seconds.
 - **When** inspected
 - **Then** `connect-src 'self'` is unchanged, the app opens `/v1/events` only, and uses no `fetch` method but GET
 - **Test level:** unit
+
+### S92-7b: Recovery from an error render replaces the whole view
+- **Given** the first load failed, so the screen shows the error heading
+- **When** a later refresh succeeds
+- **Then** the view is replaced whole (heading and title included), not patched; `toDom` keeps `data-live` and the
+  caption `tabindex="-1"` that the patch relies on
+- **Test level:** unit
+
+## Non-functional
+- Read-only: GET and the same-origin stream only; CSP `connect-src 'self'` unchanged; only `id` is read from an event.
+- Bounds: one stream per tab (server cap 32); at most one refetch per second from events; 5 s polling only while the
+  stream is unavailable; detail polls every 15 s; no unbounded buffers (a pending set holds ids for one second).
+- Unavailable dependencies are shown: the strip names the stream state; a failed refetch says it is showing previous data.
+
+## Open questions
+None.

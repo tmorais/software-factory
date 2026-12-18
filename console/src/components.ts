@@ -7,6 +7,7 @@ import {
   Digest,
   LiveChannel,
   Reconciler,
+  canPatch,
   diffSigs,
   nextFocus,
   stripText,
@@ -48,6 +49,8 @@ const RETRY_FAILED_MS = 5000;
 abstract class SfView extends HTMLElement {
   private token = 0;
   private dirty = false;
+  /** Whether the render on screen is a success; an error render must be replaced whole on recovery. */
+  private shownOk = false;
   private poll: ReturnType<typeof setInterval> | undefined;
   /** Signatures of the snapshot on screen, so the next live refresh can tell which rows changed. */
   protected sigs: ReadonlyMap<string, string> | undefined;
@@ -63,6 +66,7 @@ abstract class SfView extends HTMLElement {
     },
     apply: (built) => {
       this.patch(built.tree);
+      this.shownOk = true;
       this.sigs = built.sig;
       this.announce(true, built.changed);
     },
@@ -117,6 +121,7 @@ abstract class SfView extends HTMLElement {
     if (mine !== this.token) return; // a newer navigation replaced this one
     this.mount(toDom(document, built.tree) as HTMLElement, true);
     this.sigs = built.sig;
+    this.shownOk = built.ok;
     this.removeAttribute("aria-busy");
     this.announce(built.ok);
     if (this.dirty) {
@@ -139,8 +144,8 @@ abstract class SfView extends HTMLElement {
     const next = toDom(document, tree) as HTMLElement;
     const region = this.querySelector<HTMLElement>("[data-live]");
     const fresh = next.querySelector<HTMLElement>("[data-live]");
-    if (region === null || fresh === null) {
-      // A load that failed has no region to patch. Take focus back to the heading only if it was inside this view.
+    if (!canPatch(this.shownOk, region !== null, fresh !== null)) {
+      // Recovery from an error render, or a view without a region. Take focus to the heading only if it was in this view.
       this.mount(next, this.contains(document.activeElement));
       return;
     }
