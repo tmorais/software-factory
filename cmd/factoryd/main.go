@@ -200,8 +200,10 @@ func main() {
 		Addr:              *addr,
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: (&api.Server{
-			Adapters: modes,
-			Metrics:  telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
+			Decisions:     api.DecisionAuth{OwnerSHA256: os.Getenv("FACTORY_DECISION_OWNER_SHA256"), ReviewerSHA256: os.Getenv("FACTORY_DECISION_REVIEWER_SHA256")},
+			DecisionAudit: audit,
+			Adapters:      modes,
+			Metrics:       telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
 			Store: store, Log: log, Now: time.Now,
 			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
 			// Read model and Factory Console (ADR-0015, local-profile step 14).

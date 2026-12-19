@@ -55,11 +55,13 @@ func isSelfTarget(repo string) bool {
 
 // Server serves the Factory API.
 type Server struct {
-	Adapters AdapterModes
-	Store    workorder.Store
-	Runner   Runner
-	Log      *slog.Logger
-	Now      func() time.Time
+	Decisions     DecisionAuth
+	DecisionAudit playbook.AuditSink
+	Adapters      AdapterModes
+	Store         workorder.Store
+	Runner        Runner
+	Log           *slog.Logger
+	Now           func() time.Time
 
 	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
 	Audit         AuditReader
@@ -235,14 +237,17 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var d playbook.HumanDecision
-	if err := decode(r, &d); err != nil || d.By == "" {
-		writeJSON(w, http.StatusBadRequest, problem{Error: "decision needs approve and by"})
-		return
-	}
 	rec, err := s.Store.Get(r.Context(), id)
 	if errors.Is(err, workorder.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, problem{Error: err.Error()})
+		return
+	}
+	if err != nil {
+		writeJSON(w, 500, problem{Error: "store unavailable"})
+		return
+	}
+	d, ok := s.readDecision(w, r, rec)
+	if !ok {
 		return
 	}
 	if rec.Status != workorder.StatusAwaitingHuman {

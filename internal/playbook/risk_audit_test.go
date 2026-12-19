@@ -2,6 +2,8 @@ package playbook_test
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,4 +38,32 @@ func TestRiskReasonsReachAuditEvent(t *testing.T) {
 		}
 	}
 	require.True(t, found)
+}
+
+// spec: S69-3
+func TestDecisionEvidence(t *testing.T) {
+	for _, approve := range []bool{true, false} {
+		w := wo(workorder.A2)
+		h := newHarness(t, w, playbook.Ports{})
+		d := playbook.HumanDecision{By: "owner", Approve: approve, ProofRef: strings.Repeat("a", 64)}
+		h.env.RegisterDelayedCallback(func() { h.env.SignalWorkflow(playbook.SignalHumanDecision, d) }, time.Minute)
+		st := h.run(t, w)
+		require.NotEmpty(t, st.HeadSHA)
+		d.HeadSHA = st.HeadSHA
+		require.Equal(t, &d, st.Decision)
+		if approve {
+			require.Equal(t, workorder.StatusLanded, st.Status)
+		} else {
+			require.Equal(t, workorder.StatusRejected, st.Status)
+		}
+		var events []playbook.AuditEvent
+		for _, ev := range h.audit.Events {
+			if ev.Type == "gate.human-decided" {
+				events = append(events, ev)
+			}
+		}
+		require.Len(t, events, 1)
+		require.Equal(t, st.HeadSHA, events[0].SHA)
+		require.Equal(t, map[string]string{"by": "owner", "head_sha": st.HeadSHA, "approve": strconv.FormatBool(approve), "proof_ref": d.ProofRef}, events[0].Attrs)
+	}
 }

@@ -155,13 +155,16 @@ type StatusUpdate struct {
 
 // HumanDecision is sent on SignalHumanDecision.
 type HumanDecision struct {
-	Approve bool   `json:"approve"`
-	By      string `json:"by"`
-	Reason  string `json:"reason,omitempty"`
+	HeadSHA  string `json:"head_sha,omitempty"`
+	ProofRef string `json:"proof_ref,omitempty"`
+	Approve  bool   `json:"approve"`
+	By       string `json:"by"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 // State is what QueryState returns and what the workflow ends with.
 type State struct {
+	Decision  *HumanDecision      `json:"decision,omitempty"`
 	Status    workorder.Status    `json:"status"`
 	Reason    string              `json:"reason,omitempty"`
 	SpentUSD  float64             `json:"spent_usd"`

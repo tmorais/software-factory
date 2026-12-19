@@ -55,6 +55,9 @@ services:
     # No env_file: .env may hold ANTHROPIC_API_KEY, which only the agent may see (ADR-0014 rule 3).
     environment:
       TEMPORAL_ADDRESS: temporal:7233
+      # Self-target decision credentials (spec 69). Only digests reach factoryd.
+      FACTORY_DECISION_OWNER_SHA256: ${FACTORY_DECISION_OWNER_SHA256:-}
+      FACTORY_DECISION_REVIEWER_SHA256: ${FACTORY_DECISION_REVIEWER_SHA256:-}
       FLAGD_HOST: flagd
       AGENT_URL: http://agent-upgrader:8080
       FRONTIER_URL: http://frontier:8080
