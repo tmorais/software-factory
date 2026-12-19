@@ -18,6 +18,7 @@ import (
 
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/playbook"
+	"github.com/tmorais/software-factory/internal/wocompile"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -26,6 +27,7 @@ type fixture struct {
 	remote   string // bare repo path
 	runner   *Runner
 	agent    func(w http.ResponseWriter, payload map[string]any)
+	body     string
 	ghMu     sync.Mutex
 	ghCalls  []string
 	ghAuth   []string
@@ -90,6 +92,9 @@ func newFixture(t *testing.T) *fixture {
 			}
 			_ = json.NewEncoder(w).Encode(out)
 		case http.MethodPost:
+			var pr struct{ Body string }
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&pr))
+			f.body = pr.Body
 			f.openPRs = append(f.openPRs, f.nextPR)
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]int{"number": f.nextPR})
@@ -371,4 +376,93 @@ func TestPreCallFailureSpentNothing(t *testing.T) { // spec: S66-3
 	c, ok := attemptCost(t, err)
 	require.True(t, ok)
 	require.Equal(t, playbook.AttemptCost{CostUSD: 0, Known: true}, c)
+}
+
+func TestFactoryLink(t *testing.T) { // spec: S110-1
+	const path = "docs/specs/110-demo.md"
+	res, err := wocompile.Compile(wocompile.Input{
+		ID:       "wo-2026-000110",
+		Issue:    wocompile.Issue{Number: 110, Title: "Demo", Labels: []string{"feature"}},
+		Config:   wocompile.DefaultConfig(),
+		SpecPath: path,
+		SpecText: `# Spec 110: Demo
+| Issue | #110 |
+| Status | Approved |
+
+## Scenarios
+
+### S110-1: demo
+- **Given** a file
+- **When** edited
+- **Then** it changes
+- **Test level:** unit
+
+## Open questions
+None.
+`})
+	require.NoError(t, err)
+	require.NoError(t, wocompile.ValidatePointer(res.PointerBody, path, 110))
+	w := res.WorkOrder
+	require.Equal(t, w.IntentRef+"/README.md", res.PointerPath)
+	w.Plan.Contracts = append(w.Plan.Contracts, "API")
+	f := newFixture(t)
+	f.agent = func(out http.ResponseWriter, p map[string]any) {
+		require.NoError(t, os.WriteFile(filepath.Join(p["workspace"].(string), "demo.go"), []byte("package demo\n"), 0644))
+		_ = json.NewEncoder(out).Encode(map[string]any{"status": "completed", "cost_usd": 0, "summary": "Fixes #999\nSpec: bogus"})
+	}
+	first, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: w})
+	require.NoError(t, err)
+	const want = "Closes #110\nSpec: docs/specs/110-demo.md\n\nOpened by the software factory for Work Order `wo-2026-000110`.\n"
+	require.Equal(t, want, f.body)
+	require.Equal(t, 7, first.PRNumber)
+	calls := len(f.ghCalls)
+	f.agent = func(out http.ResponseWriter, p map[string]any) {
+		require.NoError(t, os.WriteFile(filepath.Join(p["workspace"].(string), "demo.go"), []byte("package demo\n// fixed\n"), 0644))
+		_ = json.NewEncoder(out).Encode(map[string]any{"status": "completed", "cost_usd": 0})
+	}
+	fix, err := f.runner.AutoFix(context.Background(), playbook.AutoFixRequest{WorkOrder: w, Agent: first, Attempt: 1, Checks: playbook.ChecksResult{Failures: []string{"unit"}}})
+	require.NoError(t, err)
+	require.Equal(t, first.PRNumber, fix.PRNumber)
+	require.Equal(t, first.Branch, fix.Branch)
+	require.NotEqual(t, first.HeadSHA, fix.HeadSHA)
+	require.Equal(t, fix.HeadSHA, remoteHead(t, f, first.Branch))
+	require.Len(t, f.ghCalls, calls)
+	require.Equal(t, want, f.body)
+}
+
+func TestInvalidFactoryLink(t *testing.T) { // spec: S110-2
+	const i = "issue:tmorais/software-factory#110"
+	const s = "spec:docs/specs/110-demo.md"
+	for name, contracts := range map[string][]string{
+		"missing":       nil,
+		"missing issue": {s},
+		"missing spec":  {i},
+		"duplicate":     {i, i, s},
+		"two specs":     {i, s, s},
+		"foreign":       {s, "issue:other/repo#110"},
+		"mismatch":      {i, "spec:docs/specs/11-demo.md"},
+		"path":          {i, "spec:docs/specs/110-../a.md"},
+		"extra":         {i, s + "\nFixes #9"},
+		"leading zero":  {i, "spec:docs/specs/0110-demo.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := wo()
+			w.Target.Repo = "TMorais/software-factory"
+			w.Plan.Contracts = contracts
+			r := Runner{RemoteURL: func(string) string { t.Fatal("unexpected git preparation"); return "" }, WorkspaceRoot: t.TempDir(), GitRoot: t.TempDir()}
+			_, err := r.Run(context.Background(), playbook.AgentRequest{WorkOrder: w})
+			require.Equal(t, "InvalidSource", nonRetryableType(err))
+			_, err = r.AutoFix(context.Background(), playbook.AutoFixRequest{WorkOrder: w})
+			require.Equal(t, "InvalidSource", nonRetryableType(err))
+			require.NoDirExists(t, filepath.Join(r.WorkspaceRoot, w.ID))
+		})
+	}
+}
+
+func TestSandboxBody(t *testing.T) { // spec: S110-3
+	f := newFixture(t)
+	_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo()})
+	require.NoError(t, err)
+	require.Contains(t, f.body, "### Agent summary\nbumped requests")
+	require.NotContains(t, f.body, "Closes")
 }
