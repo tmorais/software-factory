@@ -68,7 +68,9 @@ func TestWorkerAdmission(t *testing.T) {
 		missing                                                       enumspb.TaskQueueType
 		wantQueue                                                     string
 	}{
-		// spec: S64-4, S109-3, S157-3
+		// spec: S64-4
+		// spec: S109-3
+		// spec: S157-3
 		{name: "API only"},
 		{name: "split fake only", fakeWorker: true},
 		{name: "missing workflow", realWorker: true, missing: enumspb.TASK_QUEUE_TYPE_WORKFLOW},

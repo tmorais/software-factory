@@ -122,7 +122,9 @@ func TestCreateAdapterAdmission(t *testing.T) {
 		change     func(*AdapterModes)
 		missing    string
 	}{
-		// spec: S64-1, S109-3, S157-3
+		// spec: S64-1
+		// spec: S109-3
+		// spec: S157-3
 		{"agent", self, real, func(m *AdapterModes) { m.Agent = "fake" }, "agent=http"},
 		{"hybrid", "TMorais/Software-Factory", real, func(m *AdapterModes) { m.Agent = "hybrid" }, "agent=http"},
 		{"ci", self, real, func(m *AdapterModes) { m.CI = "fake" }, "ci=container"},
@@ -221,7 +223,9 @@ func postSelf(t *testing.T, wo workorder.WorkOrder, want int) string {
 	return c.Body.String()
 }
 
-// spec: S109-1, S157-1, S49-4
+// spec: S109-1
+// spec: S157-1
+// spec: S49-4
 func TestSelfAdmissionClass(t *testing.T) {
 	levels := []workorder.AutonomyLevel{workorder.A0, workorder.A1, workorder.A2, workorder.A3, workorder.A4}
 	for _, repo := range []string{"tmorais/software-factory", "TMorais/Software-Factory"} {
@@ -260,7 +264,8 @@ func TestSelfAdmissionClass(t *testing.T) {
 	require.Contains(t, rr.Body.String(), "charter ceiling")
 }
 
-// spec: S109-2, S157-2
+// spec: S109-2
+// spec: S157-2
 func TestSelfAdmissionPolicy(t *testing.T) {
 	cfg := wocompile.DefaultConfig()
 	union := slices.Concat(cfg.ForbiddenAlways, cfg.ForbiddenFirst)
