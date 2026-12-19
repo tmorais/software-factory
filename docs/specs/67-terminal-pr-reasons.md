@@ -24,7 +24,10 @@ Given a PR, when work fails, halts or is rejected, then the report carries the s
 Successful and PR-less runs skip reporting. Delivery failure preserves the outcome. Unit tests with Temporal fakes.
 
 ### S67-2
-Given untrusted details, when rendering a reason, then omit activity diagnostics, redact recognizable credentials and limit free text. Unit tests.
+Given nested activity diagnostics, retain only the outer workflow failure label, including kill-check wrappers.
+For free text, normalize Unicode whitespace before screening for credentials, including authorization values and database URI userinfo.
+Redact matching text in full. Otherwise retain up to 500 Unicode code points plus an ellipsis for truncation.
+The Console query, terminal audit and GitHub comment must agree. Unit tests use synthetic values and a fake HTTP server.
 
 ### S67-3
 Given an open PR, when GitHub accepts a comment but the response fails, then a retry checks all comment pages for the run marker and skips a duplicate. Closed PRs receive nothing. Unit tests with a fake GitHub server.

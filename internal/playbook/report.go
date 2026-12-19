@@ -30,20 +30,21 @@ func (a *Activities) ReportTerminal(ctx context.Context, report TerminalReport) 
 	return nil
 }
 
-var sensitiveReason = regexp.MustCompile(`(?i)gh[pousr]_|github_pat_|(AKIA|ASIA)[A-Z0-9]{16}|bearer\s|https?://|private key|password|secret|token\s*[:=]|api[_ -]?key|authorization|sk-[a-z0-9]{12}`)
+// Only a workflow-generated outer label can delimit an activity error.
+// Nested diagnostics and labels quoted by reviewers have no authority.
+var diagnosticPrefix = regexp.MustCompile(`^(checks failed to run|agent failed|auto-fix failed|risk scoring failed|landing failed|halted before (agent|auto-fix|autofix-[0-9]+|land): (kill switch check failed|self-hosting kill check failed|flag [a-zA-Z0-9_.-]+ unreadable \(fail-closed\))):`)
+
+var sensitiveReason = regexp.MustCompile(`(?i)gh[pousr]_|github_pat_|(AKIA|ASIA)[A-Z0-9]{16}|\bbearer +[^ ]+|\bbasic +[a-z0-9+/]{8,}={0,2}\b|https?://|[a-z][a-z0-9+.-]*://[^ /?#]+@|private key|password|secret|token *[:=]|api[_ -]?key|authorization|sk-[a-z0-9]{12}`)
 
 func publicReason(reason string) string {
-	// Never publish activity errors, which can contain arbitrary upstream data.
-	for _, prefix := range []string{"checks failed to run", "auto-fix failed", "risk scoring failed", "landing failed", "unreadable (fail-closed)", "kill switch check failed", "self-hosting kill check failed"} {
-		if before, _, ok := strings.Cut(reason, prefix+":"); ok {
-			reason = before + prefix
-			break
-		}
+	if prefix := diagnosticPrefix.FindString(reason); prefix != "" {
+		return strings.TrimSuffix(prefix, ":")
 	}
+	// Screen the complete normalized text before truncating for display.
+	reason = strings.Join(strings.Fields(reason), " ")
 	if sensitiveReason.MatchString(reason) {
 		return "details redacted"
 	}
-	reason = strings.Join(strings.Fields(reason), " ")
 	if runes := []rune(reason); len(runes) > 500 {
 		return string(runes[:500]) + "…"
 	}
