@@ -50,6 +50,7 @@ func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 			w := wo()
 			if tc.self {
 				w.Target.Repo = killswitch.DefaultSelfRepo
+				w.Plan.Contracts = []string{"issue:" + killswitch.DefaultSelfRepo + "#159", "spec:docs/specs/159-self-runtime.md"}
 			}
 			_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: w})
 			require.Equal(t, tc.wantCalls, invocations.Load())
