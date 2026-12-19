@@ -1,4 +1,4 @@
-.PHONY: help verify test-verify-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help verify test-verify-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -63,6 +63,9 @@ test-console: ## Console v1 (TypeScript): tsc strict build, then node:test on th
 
 test-go: ## Go unit tests
 	go test ./...
+
+test-temporal-restart: ## Recover a gated run across Compose recreation (isolated Docker project)
+	cd test/e2e && go test -tags compose -count=1 -v -run ^TestTemporalRestart$$ .
 
 test-e2e: ## End-to-end with an in-process Temporal server (separate module)
 	cd test/e2e && go test -count=1 ./...

@@ -13,9 +13,9 @@ gate and policy decide, and the factory queue merges. No AWS account, no AWS cre
 host (macOS / Linux)
 ├── ollama (native, optional: Metal/CUDA GPU)            :11434
 └── docker compose (deploy/local)
-    ├── temporal (dev server, Postgres later)            :7233  UI :8233
+    ├── temporal (dev server, named SQLite volume)      :7233  UI :8233
     ├── flagd    (deploy/flags/*.json, hot reload)       :8013
-    ├── postgres (Work Order store, audit; later Temporal) 127.0.0.1:5432
+    ├── postgres (Work Order store, audit)                 127.0.0.1:5432
     ├── otel-collector → jaeger (optional, make up-otel)  127.0.0.1:4317  UI 127.0.0.1:16686
     ├── factoryd (Factory API + worker + /console)       127.0.0.1:8080
     ├── agent-upgrader (Strands, HTTP entrypoint)        :8090   → workspace volume, egress: github.com + model
@@ -207,8 +207,12 @@ In order. Each step should be demoable on its own.
 - `make demo-store` prints the rows. Smoke (2026-12-11): `make up-app` → `demo-create` → workflow `landed` → row in
   Postgres → `docker compose restart factoryd` → `demo-get` returns the same record and live run; a second
   `demo-create` → 409. After a full `make down`/`up-app` the record was still there (Temporal's run state was not).
-- Gaps: Temporal is still the dev server (in-memory), so a full `make down`/`up` keeps Work Orders but loses workflow
-  history and `demo-get`'s live run state; `List` added for the Console (step 14, migration `0002_list_index.sql`); forward-only migrations; no TLS (loopback only).
+- Step 7 follow-up (#63, spec 49 row 4): the local Temporal dev server now stores SQLite history in
+  `temporaldata`, separate from Postgres. Finish existing in-memory runs before upgrading. Keep the same
+  Compose project and volumes across `make down` and `make up`. Removing the volume loses pending runs.
+  This protects against container replacement, not disk loss. Run `make test-temporal-restart` with Docker
+  Compose 2.24.4+ to exercise recovery in a disposable project.
+- Other notes: `List` added for the Console (step 14, migration `0002_list_index.sql`); forward-only migrations; no TLS (loopback only).
 
 ## How step 8 works
 - `factoryd -audit=postgres` (`FACTORY_AUDIT=postgres`, same `FACTORY_PG_DSN` as the store) swaps the logging fake for
