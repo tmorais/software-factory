@@ -139,6 +139,9 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 			return res, err
 		}
 		if behind > 0 {
+			if err := l.checkKill(ctx, req); err != nil { // update-branch is a write too (S111-2)
+				return res, err
+			}
 			newSHA, err := l.updateBranch(ctx, gh, repo, pr.Number, verified)
 			if err != nil {
 				return res, err
@@ -150,9 +153,6 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 			verified = newSHA
 		}
 
-		if err := l.checkKill(ctx, req); err != nil {
-			return res, err
-		}
 		sha, err := l.merge(ctx, gh, repo, req, verified)
 		if errors.Is(err, errBaseMoved) {
 			m.Rebases++
@@ -160,6 +160,9 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 		}
 		if err != nil {
 			return res, err
+		}
+		if sha == "" { // applied but unattributable: a retry reconciles it from the PR's merge commit
+			return res, fmt.Errorf("github merged PR #%d at %s without a squash commit sha", req.PRNumber, verified)
 		}
 		res.MergeSHA, res.LandedSHA = sha, verified
 		return res, nil
@@ -233,13 +236,29 @@ func (l *Lander) reverify(ctx context.Context, req playbook.LandRequest, sha str
 	return nil
 }
 
+// checkKill is the fail-closed gate before every world-changing PUT: the global and class flags
+// through Checker, and the self-hosting flag through TargetChecker. A Work Order that targets
+// the factory's own repo and cannot be checked against the self flag is refused.
 func (l *Lander) checkKill(ctx context.Context, req playbook.LandRequest) error {
-	if l.Kill == nil {
-		return nil
+	repo := req.WorkOrder.Target.Repo
+	tc, hasSelf := l.Kill.(killswitch.TargetChecker)
+	if l.Kill == nil || !hasSelf {
+		if strings.EqualFold(repo, killswitch.DefaultSelfRepo) {
+			return forge.NonRetryable("KillSwitch", fmt.Errorf("kill switch cannot be evaluated before merge: no %s checker for %s (fail-closed)", killswitch.SelfHostingFlag, repo))
+		}
+		if l.Kill == nil {
+			return nil
+		}
 	}
 	killed, reason, err := l.Kill.Killed(ctx, string(req.WorkOrder.WorkClass))
 	if err != nil || killed {
 		return forge.NonRetryable("KillSwitch", fmt.Errorf("kill switch on before merge: reason=%q err=%v", reason, err))
+	}
+	if hasSelf {
+		killed, reason, err = tc.KilledForRepo(ctx, repo)
+		if err != nil || killed {
+			return forge.NonRetryable("KillSwitch", fmt.Errorf("kill switch on before merge: reason=%q err=%v", reason, err))
+		}
 	}
 	return nil
 }
@@ -250,6 +269,9 @@ func (l *Lander) merge(ctx context.Context, gh forge.GitHub, repo string, req pl
 	title := fmt.Sprintf("%s (#%d)", req.WorkOrder.ID, req.PRNumber)
 	deadline := time.Now().Add(orDur(l.ChecksTimeout, 20*time.Minute))
 	for {
+		if err := l.checkKill(ctx, req); err != nil { // before every PUT, so a kill during polling stops the next one
+			return "", err
+		}
 		merged, err := gh.MergePR(ctx, repo, req.PRNumber, sha, title)
 		if err == nil {
 			return merged, nil
