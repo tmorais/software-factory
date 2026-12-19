@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"log/slog"
 	"net/http"
@@ -245,4 +247,120 @@ func TestSelfSlotMigrationRefusesCollisions(t *testing.T) {
 	var n int
 	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*) FROM work_orders`).Scan(&n))
 	require.Equal(t, 2, n, "migration must not delete data")
+}
+
+// scriptRunner is a runner whose Start fails with err and whose FindRun answers found.
+type scriptRunner struct {
+	spyRunner
+	err    error
+	found  bool
+	onCall func()
+}
+
+func (r *scriptRunner) Start(ctx context.Context, wo workorder.WorkOrder) (string, error) {
+	r.starts.Add(1)
+	if r.onCall != nil {
+		r.onCall()
+	}
+	return "", r.err
+}
+
+func (r *scriptRunner) FindRun(context.Context, string) (string, bool, error) {
+	return "run-9", r.found, nil
+}
+
+func scripted(t *testing.T, st *pgstore.Store, r api.Runner) http.Handler {
+	t.Helper()
+	return (&api.Server{
+		Store: st, Runner: r, Now: time.Now,
+		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Adapters: api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"},
+	}).Handler()
+}
+
+// A genuine refusal releases the slot even when the client cancels mid-request; the next fresh ID is admitted once.
+// spec: S109-6
+// spec: S160-2
+func TestSelfRefusalFreesSlot(t *testing.T) {
+	cfg := freshSchema(t)
+	a, b := open(t, cfg), open(t, cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	refuse := &scriptRunner{err: fmt.Errorf("invalid: %w", api.ErrStartRefused), onCall: cancel}
+	rr := httptest.NewRecorder()
+	scripted(t, a, refuse).ServeHTTP(rr, httptest.NewRequestWithContext(ctx, "POST", "/v1/workorders", bytes.NewReader(body(t, "wo-2026-000301", "tmorais/software-factory"))))
+	require.Equal(t, http.StatusBadGateway, rr.Code)
+	got, err := a.Get(context.Background(), "wo-2026-000301")
+	require.NoError(t, err)
+	require.Equal(t, workorder.StatusFailed, got.Status, "released despite the cancelled request")
+
+	hb, spyB := instance(t, b)
+	codes := race(t, post{hb, "wo-2026-000302", "TMORAIS/software-factory"}, post{hb, "wo-2026-000303", "tmorais/software-factory"})
+	require.Equal(t, 1, count(codes, http.StatusAccepted), codes)
+	require.Equal(t, 1, count(codes, http.StatusConflict), codes)
+	require.EqualValues(t, 1, spyB.starts.Load())
+}
+
+// A committed first attempt followed by a refused retry is an uncertain start: the row keeps its slot.
+// spec: S109-6
+// spec: S160-2
+func TestSelfRetryRefusalKeepsSlot(t *testing.T) {
+	cfg := freshSchema(t)
+	a, b := open(t, cfg), open(t, cfg)
+	runner := &scriptRunner{found: true, onCall: func() {
+		require.NoError(t, a.SetStatus(context.Background(), "wo-2026-000401", workorder.StatusRunning, ""))
+	}}
+	runner.err = errors.New("retry after a committed attempt: permission denied")
+	rr := httptest.NewRecorder()
+	scripted(t, a, runner).ServeHTTP(rr, httptest.NewRequest("POST", "/v1/workorders", bytes.NewReader(body(t, "wo-2026-000401", "tmorais/software-factory"))))
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+	got, err := a.Get(context.Background(), "wo-2026-000401")
+	require.NoError(t, err)
+	require.Equal(t, workorder.StatusRunning, got.Status)
+
+	hb, spyB := instance(t, b)
+	codes := race(t, post{hb, "wo-2026-000402", "tmorais/software-factory"})
+	require.Equal(t, []int{http.StatusConflict}, codes)
+	require.EqualValues(t, 0, spyB.starts.Load())
+}
+
+// The slot predicate must not follow the database locale: Turkish ICU lower("TMORAIS") is not "tmorais".
+// spec: S109-5
+// spec: S160-1
+func TestSelfSlotLocaleIndependent(t *testing.T) {
+	dsn := os.Getenv(dsnEnv)
+	if dsn == "" {
+		t.Skipf("%s not set; run `make test-pg`", dsnEnv)
+	}
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, dsn)
+	require.NoError(t, err)
+	defer admin.Close(ctx)
+	name := fmt.Sprintf("sf_tr_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'tr-TR' LOCALE 'C'"); err != nil {
+		t.Skipf("no ICU tr-TR database available: %v", err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") })
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	cfg.ConnConfig.Database = name
+	s, err := pgstore.New(ctx, cfg)
+	require.NoError(t, err)
+	defer s.Close()
+
+	probe, err := pgx.ConnectConfig(ctx, cfg.ConnConfig.Copy())
+	require.NoError(t, err)
+	defer probe.Close(ctx)
+	var folded string
+	require.NoError(t, probe.QueryRow(ctx, `SELECT lower('TMORAIS')`).Scan(&folded))
+	if folded == "tmorais" {
+		t.Skip("database lower() is not locale-sensitive here, so the test proves nothing")
+	}
+	wo := storetest.Fixture("wo-tr-1")
+	wo.Target.Repo = "tmorais/software-factory"
+	_, err = s.Create(ctx, wo)
+	require.NoError(t, err)
+	wo.ID, wo.Target.Repo = "wo-tr-2", "TMORAIS/SOFTWARE-FACTORY"
+	_, err = s.Create(ctx, wo)
+	require.ErrorIs(t, err, workorder.ErrSlotBusy)
 }

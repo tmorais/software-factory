@@ -193,7 +193,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		_ = s.Store.SetStatus(r.Context(), wo.ID, workorder.StatusFailed, "")
+		s.release(r.Context(), wo)
 		writeJSON(w, http.StatusBadGateway, problem{Error: "could not start playbook"})
 		return
 	}
@@ -204,6 +204,17 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	rec, _ := s.Store.Get(r.Context(), wo.ID)
 	w.Header().Set("Location", "/v1/workorders/"+wo.ID)
 	writeJSON(w, http.StatusAccepted, rec)
+}
+
+// release marks a Work Order failed after a start that provably created no run. The write must outlive
+// a cancelled client request, or the reservation would strand the self slot; a failed write is logged
+// loudly because the slot then stays held until an operator clears it.
+func (s *Server) release(ctx context.Context, wo workorder.WorkOrder) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.Store.SetStatus(ctx, wo.ID, workorder.StatusFailed, ""); err != nil {
+		s.Log.ErrorContext(ctx, "release after refused start failed, slot held", "work_order", wo.ID, "err", err)
+	}
 }
 
 // holdSlot answers an uncertain self start. The reservation stays so no second run is admitted.

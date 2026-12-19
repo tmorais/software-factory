@@ -66,6 +66,7 @@ func TestTemporalFindRun(t *testing.T) {
 	require.Equal(t, "run-7", run)
 }
 
+// spec: S109-6
 // spec: S160-2
 func TestClassifyStart(t *testing.T) {
 	for _, tc := range []struct {
@@ -73,8 +74,10 @@ func TestClassifyStart(t *testing.T) {
 		refused bool
 	}{
 		{serviceerror.NewInvalidArgument("bad"), true},
-		{serviceerror.NewNamespaceNotFound("ns"), true},
-		{serviceerror.NewPermissionDenied("no", ""), true},
+		// The SDK retries Start: a committed first attempt can be followed by a refused retry, so only
+		// a request-intrinsic refusal proves no attempt created a run.
+		{serviceerror.NewNamespaceNotFound("ns"), false},
+		{serviceerror.NewPermissionDenied("no", ""), false},
 		{context.DeadlineExceeded, false},
 		{context.Canceled, false},
 		{serviceerror.NewUnavailable("down"), false},

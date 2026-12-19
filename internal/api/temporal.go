@@ -83,10 +83,11 @@ func (t TemporalRunner) Start(ctx context.Context, wo workorder.WorkOrder) (stri
 // classifyStart marks the Temporal errors that prove no workflow was created. Timeouts, cancellation,
 // unavailability and anything unrecognised stay uncertain.
 func classifyStart(err error) error {
+	// The SDK retries StartWorkflowExecution and returns only the last attempt's error, so a committed
+	// first attempt can be followed by a refused retry (PermissionDenied, NamespaceNotFound). Only a
+	// request-intrinsic refusal, which every attempt would have shared, proves no run was created.
 	var invalid *serviceerror.InvalidArgument
-	var namespace *serviceerror.NamespaceNotFound
-	var denied *serviceerror.PermissionDenied
-	if errors.As(err, &invalid) || errors.As(err, &namespace) || errors.As(err, &denied) {
+	if errors.As(err, &invalid) {
 		return fmt.Errorf("%w: %w", ErrStartRefused, err)
 	}
 	return err

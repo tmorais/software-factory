@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go.temporal.io/api/serviceerror"
 	"io"
 	"log/slog"
 	"net/http"
@@ -215,6 +216,10 @@ func TestSelfStartOutcome(t *testing.T) {
 		{"timeout but the workflow exists", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
 			r.startErr, r.lookupRun, r.lookupOK = context.DeadlineExceeded, "run-9", true
 		}, 202, workorder.StatusAccepted, "run-9", 1},
+		{"committed first attempt then refused retry keeps the run", self, func(r *scriptedRunner, st *workorder.MemoryStore, id string) {
+			r.duringAck = func() { require.NoError(t, st.SetStatus(context.Background(), id, workorder.StatusRunning, "")) }
+			r.startErr, r.lookupRun, r.lookupOK = classifyStart(serviceerror.NewPermissionDenied("revoked", "")), "run-9", true
+		}, 202, workorder.StatusRunning, "run-9", 1},
 		{"timeout and the workflow is absent keeps the slot", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
 			r.startErr = context.DeadlineExceeded
 		}, 502, workorder.StatusAccepted, "", 1},
@@ -244,6 +249,61 @@ func TestSelfStartOutcome(t *testing.T) {
 			require.Equal(t, tc.wantRunID, rec.RunID)
 			require.Len(t, runner.lookedUp, tc.wantLookups)
 			require.Len(t, runner.started, 1, "never start twice")
+		})
+	}
+}
+
+// ctxStore fails writes like a driver would once the request context is cancelled.
+type ctxStore struct {
+	*workorder.MemoryStore
+	failWrites bool
+}
+
+func (c ctxStore) SetStatus(ctx context.Context, id string, st workorder.Status, runID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if c.failWrites {
+		return errors.New("store down")
+	}
+	return c.MemoryStore.SetStatus(ctx, id, st, runID)
+}
+
+// spec: S109-6
+// spec: S160-2
+func TestSelfRefusalRelease(t *testing.T) {
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	for _, tc := range []struct {
+		name       string
+		cancel     bool
+		failWrites bool
+		want       workorder.Status
+	}{
+		{"released", false, false, workorder.StatusFailed},
+		{"client cancels during the refusal", true, false, workorder.StatusFailed},
+		{"release write fails: slot stays, answer is still 502", false, true, workorder.StatusAccepted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, mem := newServer()
+			s.Adapters = real
+			s.Store = ctxStore{MemoryStore: mem, failWrites: tc.failWrites}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			s.Runner = &scriptedRunner{startErr: fmt.Errorf("denied: %w", ErrStartRefused)}
+			if tc.cancel {
+				s.Runner.(*scriptedRunner).duringAck = cancel
+			}
+			var wo workorder.WorkOrder
+			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo.Target.Repo = "TMorais/Software-Factory"
+			body, err := json.Marshal(wo)
+			require.NoError(t, err)
+			rr := httptest.NewRecorder()
+			s.Handler().ServeHTTP(rr, httptest.NewRequestWithContext(ctx, "POST", "/v1/workorders", bytes.NewReader(body)))
+			require.Equal(t, http.StatusBadGateway, rr.Code, rr.Body.String())
+			rec, err := mem.Get(context.Background(), wo.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, rec.Status)
 		})
 	}
 }
