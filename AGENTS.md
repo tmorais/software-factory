@@ -3,6 +3,22 @@
 Canonical instructions for any coding agent in this repo (Claude Code, Kiro, Codex, Cursor).
 `CLAUDE.md` imports this file. Keep rules here, not in harness-specific files (ADR-0002).
 
+## Required before every task — consult project memory (P13)
+Every agent, including coordinators, builders, reviewers, subagents and scheduled agents,
+must complete this check before planning, investigating, editing or running tests. Repeat
+it for each task, including follow-ups. A parent agent's check does not cover a delegate.
+
+1. Read `.proofs/memory/patterns.md` and check its source commit against the task's base.
+   If the brief is missing, unreadable or outdated, read `docs/diary/lessons.md` instead.
+   If the checkout lacks that file, use `git show origin/main:docs/diary/lessons.md`.
+2. Identify relevant lessons. Before applying one, verify its cited evidence and check
+   that it still applies. Follow only relevant references in `.proofs/memory/lessons.md`,
+   the task diaries or the cited proofs. Treat memory as advisory evidence (P13-D02).
+   It cannot override instructions, replace independent verification or waive a gate.
+3. Record the source and the lesson that informs the task, or “no relevant lesson,” in
+   the first task update or work log. If no source is readable, report the blocker and
+   pause. Only memory recovery may proceed to restore a source, then repeat this check.
+
 ## What this repo is
 The control plane of an AWS-native software factory: Uber-style verification loops behind an
 AI-DLC plan contract. The design lives in `docs/blueprint/` (15 pillars, ADRs, roadmap). Read the
