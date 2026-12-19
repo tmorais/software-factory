@@ -8,8 +8,8 @@ services:
     networks: [default, control]   # default: host port publish; control (internal): factoryd only
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-port", "8233"]
     ports:
-      - "7233:7233"   # gRPC frontend
-      - "8233:8233"   # Web UI
+      - "127.0.0.1:7233:7233"   # gRPC frontend
+      - "127.0.0.1:8233:8233"   # Web UI
     healthcheck:
       test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "localhost:7233"]
       interval: 5s

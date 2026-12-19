@@ -91,5 +91,8 @@ func (s *Server) readDecision(w http.ResponseWriter, r *http.Request, rec workor
 			return deny(409, "decision does not match waiting head")
 		}
 	}
-	return d, true
+	if rec.Status != workorder.StatusAwaitingHuman {
+		return deny(http.StatusConflict, "work order is "+string(rec.Status)+", not awaiting-human")
+	}
+	return d.ForSignal(), true
 }

@@ -164,7 +164,7 @@ type HumanDecision struct {
 
 // State is what QueryState returns and what the workflow ends with.
 type State struct {
-	Decision  *HumanDecision      `json:"decision,omitempty"`
+	Decision  *DecisionEvidence   `json:"decision,omitempty"`
 	Status    workorder.Status    `json:"status"`
 	Reason    string              `json:"reason,omitempty"`
 	SpentUSD  float64             `json:"spent_usd"`

@@ -17,6 +17,7 @@ import (
 type decisionRunner struct {
 	fakeRunner
 	stateErr error
+	auditErr error
 	head     string
 	events   []playbook.AuditEvent
 }
@@ -26,7 +27,7 @@ func (f *decisionRunner) State(context.Context, string) (playbook.State, error) 
 }
 func (f *decisionRunner) Emit(_ context.Context, e playbook.AuditEvent) error {
 	f.events = append(f.events, e)
-	return nil
+	return f.auditErr
 }
 
 // spec: S69-1
@@ -54,6 +55,8 @@ func TestSelfDecision(t *testing.T) {
 		{"missing approve", "owner", owner, head, proof, 400},
 		{"disabled", "owner", owner, head, proof, 403},
 		{"state unavailable", "owner", owner, head, proof, 503},
+		{"store behind", "owner", owner, head, proof, 409},
+		{"store behind audit fails", "owner", owner, head, proof, 503},
 		{"audit unavailable", "owner", "", head, proof, 503},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,9 +85,16 @@ func TestSelfDecision(t *testing.T) {
 			}
 			_, err := store.Create(context.Background(), wo)
 			require.NoError(t, err)
-			require.NoError(t, store.SetStatus(context.Background(), wo.ID, workorder.StatusAwaitingHuman, ""))
+			status := workorder.StatusAwaitingHuman
+			if strings.HasPrefix(tc.name, "store behind") {
+				status = workorder.StatusRunning
+			}
+			if tc.name == "store behind audit fails" {
+				f.auditErr = context.DeadlineExceeded
+			}
+			require.NoError(t, store.SetStatus(context.Background(), wo.ID, status, ""))
 			approve := tc.name != "reject"
-			body := fmt.Sprintf(`{"by":%q,"approve":%t,"head_sha":%q,"proof_ref":%q}`, tc.by, approve, tc.sha, tc.proof)
+			body := fmt.Sprintf(`{"by":%q,"approve":%t,"head_sha":%q,"proof_ref":%q,"reason":"ghp_plantedcredential123456789"}`, tc.by, approve, tc.sha, tc.proof)
 			if tc.name == "missing approve" {
 				body = strings.Replace(body, `"approve":true,`, "", 1)
 			}
@@ -97,18 +107,23 @@ func TestSelfDecision(t *testing.T) {
 			s.Handler().ServeHTTP(rr, req)
 			require.Equal(t, tc.status, rr.Code, rr.Body.String())
 			if tc.status == 202 {
-				require.Equal(t, []playbook.HumanDecision{{By: tc.by, Approve: approve, HeadSHA: head, ProofRef: tc.proof}}, f.decisions)
+				reason := ""
+				if !approve {
+					reason = "details redacted"
+				}
+				require.Equal(t, []playbook.HumanDecision{{Reason: reason, By: tc.by, Approve: approve, HeadSHA: head, ProofRef: tc.proof}}, f.decisions)
 				require.Empty(t, f.events)
 			} else {
 				require.Empty(t, f.decisions)
 				rec, err := store.Get(context.Background(), wo.ID)
 				require.NoError(t, err)
-				require.Equal(t, workorder.StatusAwaitingHuman, rec.Status)
+				require.Equal(t, status, rec.Status)
 				if tc.name != "audit unavailable" {
 					require.Len(t, f.events, 1)
 					require.Equal(t, "gate.human-denied", f.events[0].Type)
 					require.Equal(t, wo.ID, f.events[0].WorkOrderID)
 					require.NotContains(t, fmt.Sprint(f.events), "mallory")
+					require.NotContains(t, fmt.Sprint(f.events), "plantedcredential")
 				}
 			}
 		})

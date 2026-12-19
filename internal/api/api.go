@@ -250,10 +250,6 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if rec.Status != workorder.StatusAwaitingHuman {
-		writeJSON(w, http.StatusConflict, problem{Error: "work order is " + string(rec.Status) + ", not awaiting-human"})
-		return
-	}
 	if err := s.Runner.Decide(r.Context(), id, d); err != nil {
 		writeJSON(w, http.StatusBadGateway, problem{Error: "could not deliver decision"})
 		return

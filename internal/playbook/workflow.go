@@ -348,7 +348,8 @@ func (r *run) awaitHuman() (HumanDecision, bool) {
 	sel.Select(r.ctx)
 	if got {
 		d.HeadSHA = r.st.HeadSHA
-		r.st.Decision = &d
+		d = d.ForSignal()
+		r.st.Decision = &DecisionEvidence{By: d.By, Approve: d.Approve, HeadSHA: d.HeadSHA, ProofRef: d.ProofRef}
 		attrs := map[string]string{"by": d.By, "approve": fmt.Sprint(d.Approve), "head_sha": d.HeadSHA}
 		if d.ProofRef != "" {
 			attrs["proof_ref"] = d.ProofRef

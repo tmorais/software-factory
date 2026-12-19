@@ -36,6 +36,8 @@ implementers or in Work Orders. Restart factoryd to rotate. This authenticates p
 - When credentials are missing, ambiguous, mismatched or out of scope
 - Then return 403, emit gate.human-denied without raw caller input and leave the gate waiting.
   Invalid evidence returns 400, a stale revision 409, and unavailable verification or audit 503. None signal.
+  If the store has yet to enter awaiting-human while the workflow is waiting, audit the conflict
+  and return 409, or 503 if audit fails.
 - Test level: HTTP integration
 
 ### S69-3: Decision evidence
@@ -45,6 +47,22 @@ implementers or in Work Orders. Restart factoryd to rotate. This authenticates p
   Legacy external calls can omit evidence and use the workflow head. Console detail shows the verdict,
   decider and decided revision independently of merge SHA.
 - Test level: Temporal workflow and Console unit
+
+### S69-4: Keep sensitive decision text out of durable records
+- Given a decision with a planted credential in its reason
+- When the API sends it or a workflow consumes a legacy signal
+- Then discard approval text, replace credential-bearing rejection text with details redacted,
+  and retain only evidence in run.decision. GET and audit must omit the credential.
+  Preserve safe explanations for #67 as a single line up to 500 characters. Pattern screening
+  cannot detect arbitrary unlabeled secrets. Never include credentials in free text.
+- Test level: HTTP and Temporal integration
+
+### S69-5: Limit direct Temporal access
+- Given the local Compose stack
+- When it publishes Temporal gRPC and UI ports
+- Then both bind to IPv4 loopback. Operators must still isolate local clients and container networks
+  before provisioning any credentials.
+- Test level: Compose contract
 
 ## Open questions
 None.
