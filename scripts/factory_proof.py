@@ -2,11 +2,12 @@
 """Stage and verify sanitized proof bytes for a factory PR (spec 155, parent spec 112, ADR-0025).
 
 Usage:
-    python3 scripts/factory_proof.py stage  --pr N --head SHA [--host NAME]
-    python3 scripts/factory_proof.py verify --pr N --head SHA --digest D --blob FILE --current-head SHA
+    python3 scripts/factory_proof.py stage  --pr N --head SHA --manifest FILE [--host NAME]
+    python3 scripts/factory_proof.py verify --pr N --head SHA --digest D --manifest FILE --blob FILE --current-head SHA
 
 `stage` works on .proofs/pr-N/SHA/ of this (trusted) repo: it refuses unsafe evidence, sanitizes the directory in
-place, re-checks it, freezes it and prints the SHA256 of the exact sanitized PROOF.md bytes. `verify` confirms a
+place, re-checks it, freezes it and writes the hash of every file to a new manifest
+FILE outside the bundle and prints the SHA256 of the exact sanitized PROOF.md bytes. `verify` confirms a
 published blob is byte-identical to that frozen PROOF.md, matches digest D recorded with the approval and that the
 factory PR head has not moved. Exit codes: 0 ok, 1 refused. No network. Messages never contain file contents.
 Python 3.12, stdlib only.
@@ -17,6 +18,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import json
+import os
 import re
 import stat
 import sys
@@ -83,23 +86,36 @@ def _inspect(d: Path) -> list[Path]:
     why = sp.refusal(str(d))
     if why:
         raise ProofError(f"path refused by sanitize_proof: {why}")
+    def walk_error(e: OSError) -> None:
+        raise ProofError(f"cannot read {Path(e.filename).relative_to(d) if e.filename else d.name}: {type(e).__name__}")
+
     files: list[Path] = []
-    for p in sorted(d.rglob("*")):
-        rel = p.relative_to(d)
-        if p.is_symlink():
-            raise ProofError(f"symlink in bundle: {rel}")
-        if p.is_dir():
-            continue
-        if not stat.S_ISREG(p.lstat().st_mode):
-            raise ProofError(f"not a regular file: {rel}")
-        raw = p.read_bytes()
-        if b"\x00" in raw:
-            raise ProofError(f"unsupported binary file: {rel}")
-        try:
-            raw.decode("utf-8")
-        except UnicodeDecodeError:
-            raise ProofError(f"unsupported non-UTF-8 file: {rel}") from None
-        files.append(p)
+    for dirpath, dirnames, filenames in os.walk(d, onerror=walk_error):
+        dirnames.sort()
+        for name in sorted(dirnames + filenames):
+            p = Path(dirpath) / name
+            rel = p.relative_to(d)
+            if p.is_symlink():
+                raise ProofError(f"symlink in bundle: {rel}")
+            if p.is_dir():
+                continue
+            st = p.lstat()
+            if not stat.S_ISREG(st.st_mode):
+                raise ProofError(f"not a regular file: {rel}")
+            if st.st_nlink > 1:
+                raise ProofError(f"hard-linked file (could modify a path outside the bundle): {rel}")
+            raw = p.read_bytes()
+            if b"\x00" in raw:
+                raise ProofError(f"unsupported binary file: {rel}")
+            try:
+                raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise ProofError(f"unsupported non-UTF-8 file: {rel}") from None
+            files.append(p)
+    # Every file we would hash must be one the sanitizer actually scans (it skips any path containing ".git").
+    skipped = sorted(set(files) - set(sp.files_under(d)))
+    if skipped:
+        raise ProofError(f"file skipped by the sanitizer, refusing to hash unsanitized bytes: {skipped[0].relative_to(d)}")
     summary = d / SUMMARY
     if not summary.is_file() or summary.stat().st_size == 0:
         raise ProofError(f"{SUMMARY} is missing or empty")
@@ -107,7 +123,34 @@ def _inspect(d: Path) -> list[Path]:
 
 
 def _hashes(d: Path) -> dict[str, str]:
-    return {str(p.relative_to(d)): sha256_hex(p.read_bytes()) for p in sorted(d.rglob("*")) if p.is_file()}
+    return {
+        str((Path(dp) / n).relative_to(d)): sha256_hex((Path(dp) / n).read_bytes())
+        for dp, _, names in sorted(os.walk(d))
+        for n in sorted(names)
+    }
+
+
+def write_manifest(bundle: Bundle, path: Path) -> None:
+    """Record the staged file hashes in a new file outside the bundle. Never overwrites or follows a symlink."""
+    if path.resolve().is_relative_to(bundle.path.resolve()):
+        raise ProofError("manifest must be outside the bundle directory")
+    try:
+        with open(path, "x", encoding="utf-8") as f:
+            json.dump({"pr": bundle.pr, "head": bundle.head, "files": bundle.files}, f, sort_keys=True)
+    except OSError as e:
+        raise ProofError(f"cannot create manifest: {type(e).__name__}") from None
+
+
+def load_manifest(path: Path, pr: int, head: str, digest: str) -> dict[str, str]:
+    try:
+        m = json.loads(path.read_text(encoding="utf-8"))
+        files = m["files"]
+        ok = m["pr"] == pr and m["head"] == head and files.get(SUMMARY) == digest
+    except (OSError, ValueError, KeyError, AttributeError):
+        raise ProofError("manifest missing or unreadable") from None
+    if not ok or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
+        raise ProofError("manifest does not match the pr, head and digest")
+    return files
 
 
 def stage_proof(pr: int, head: str, hosts: Sequence[str] = ()) -> Bundle:
@@ -155,19 +198,23 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("--pr", type=int, required=True)
         s.add_argument("--head", required=True)
     sub.choices["stage"].add_argument("--host", action="append", default=[])
+    sub.choices["stage"].add_argument("--manifest", required=True, type=Path)
     v = sub.choices["verify"]
     v.add_argument("--digest", required=True)
+    v.add_argument("--manifest", required=True, type=Path)
     v.add_argument("--blob", required=True, type=Path)
     v.add_argument("--current-head", required=True)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "stage":
-            print(stage_proof(args.pr, args.head, args.host).digest)
+            bundle = stage_proof(args.pr, args.head, args.host)
+            write_manifest(bundle, args.manifest)
+            print(bundle.digest)
         else:
             _check_ids(args.pr, args.head)
             d = _bundle_dir(args.pr, args.head)
             _inspect(d)
-            bundle = Bundle(d, args.pr, args.head, args.digest, _hashes(d))
+            bundle = Bundle(d, args.pr, args.head, args.digest, load_manifest(args.manifest, args.pr, args.head, args.digest))
             blob = args.blob.read_bytes() if args.blob.is_file() else None
             print(verify_publication(bundle, blob, args.current_head))
     except ProofError as e:

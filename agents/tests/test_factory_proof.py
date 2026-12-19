@@ -77,9 +77,11 @@ def _never_hash(*_a: object, **_k: object) -> str:
 @pytest.mark.parametrize(
     "case",
     ["bad-head", "bad-pr", "symlink-file", "symlink-dir", "no-summary", "empty-summary", "binary", "bad-utf8",
-     "sanitizer-error", "check-error", "residue", "no-dir"],
+     "sanitizer-error", "check-error", "residue", "no-dir", "git-entry", "hardlink", "unreadable-dir"],
 )
-def test_unsafe_proof(repo: Path, monkeypatch: pytest.MonkeyPatch, case: str) -> None:
+def test_unsafe_proof(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, case: str
+) -> None:
     monkeypatch.setattr(fp, "sha256_hex", _never_hash)
     pr, head = PR, HEAD
     if case == "bad-head":
@@ -106,6 +108,19 @@ def test_unsafe_proof(repo: Path, monkeypatch: pytest.MonkeyPatch, case: str) ->
             (d / "PROOF.md").write_bytes(b"")
         elif case == "binary":
             (d / "blob.bin").write_bytes(b"\x00\x01\x02")
+        elif case == "git-entry":  # the sanitizer skips any .git path, so it would hash unsanitized bytes
+            (d / ".git").mkdir()
+            (d / ".git" / "log").write_text(f"token {CANARY}\n")
+        elif case == "hardlink":
+            outside = repo.parent / "outside.log"
+            outside.write_text(f"token {CANARY}\n")
+            outside.chmod(0o644)
+            os.link(outside, d / "linked.log")
+        elif case == "unreadable-dir":
+            (d / "sub").mkdir()
+            (d / "sub" / "x.log").write_text("x\n")
+            (d / "sub").chmod(0)
+            request.addfinalizer(lambda: (d / "sub").chmod(0o755))
         elif case == "bad-utf8":
             (d / "blob.log").write_bytes(b"\xff\xfe\xfa")
         elif case == "sanitizer-error":
@@ -118,6 +133,12 @@ def test_unsafe_proof(repo: Path, monkeypatch: pytest.MonkeyPatch, case: str) ->
     with pytest.raises(fp.ProofError) as e:
         fp.stage_proof(pr, head)
     assert CANARY not in str(e.value) and "top secret" not in str(e.value)
+    if case == "git-entry":
+        assert ".git" in str(e.value)  # names the blocking file
+    if case == "hardlink":
+        out = repo.parent / "outside.log"
+        assert out.read_text() == f"token {CANARY}\n" and out.stat().st_mode & 0o777 == 0o644  # untouched
+        assert "linked.log" in str(e.value)
     if case == "symlink-file":
         assert (repo.parent / "secret.txt").read_text() == "top secret\n"  # never followed or rewritten
     if case == "symlink-dir":
@@ -170,15 +191,34 @@ def test_publish_proof(repo: Path) -> None:
 
 # spec: S155-1
 # spec: S155-3
+# spec: S155-4
 def test_cli(repo: Path, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    seed(repo)
-    assert fp.main(["stage", "--pr", str(PR), "--head", HEAD]) == 0
+    d = seed(repo)
+    man = tmp_path / "manifest.json"
+    assert fp.main(["stage", "--pr", str(PR), "--head", HEAD, "--manifest", str(man)]) == 0
     assert capsys.readouterr().out.strip().splitlines()[-1] == sha(CLEAN_PROOF)  # digest is the last line
+    assert fp.main(["stage", "--pr", str(PR), "--head", HEAD, "--manifest", str(man)]) == 1  # never overwrite
+    assert fp.main(["stage", "--pr", "0", "--head", HEAD, "--manifest", str(tmp_path / "m2.json")]) == 1
+    assert fp.main(["stage", "--pr", str(PR), "--head", HEAD, "--manifest", str(d / "m.json")]) == 1  # inside bundle
     blob = tmp_path / "published.md"
     blob.write_text(CLEAN_PROOF)
-    base = ["verify", "--pr", str(PR), "--head", HEAD, "--digest", sha(CLEAN_PROOF), "--blob", str(blob)]
-    assert fp.main([*base, "--current-head", HEAD]) == 0
-    assert fp.main([*base, "--current-head", "d" * 40]) == 1
-    wrong = ["verify", "--pr", str(PR), "--head", HEAD, "--digest", "0" * 64, "--blob", str(blob), "--current-head", HEAD]
-    assert fp.main(wrong) == 1
-    assert fp.main(["stage", "--pr", "0", "--head", HEAD]) == 1
+
+    def verify(digest: str = sha(CLEAN_PROOF), head: str = HEAD, manifest: Path = man) -> int:
+        return fp.main(["verify", "--pr", str(PR), "--head", HEAD, "--digest", digest, "--manifest", str(manifest),
+                        "--blob", str(blob), "--current-head", head])
+
+    assert verify() == 0
+    assert verify(head="d" * 40) == 1
+    assert verify(digest="0" * 64) == 1
+    assert verify(manifest=tmp_path / "missing.json") == 1
+    log = d / "unit-go.log"
+    log.chmod(0o644)
+    log.write_text("replaced\n")  # log replaced, summary, digest and head unchanged
+    assert verify() == 1
+    log.write_text("ok  \tgithub.com/x/y\t0.4s\n")
+    assert verify() == 0
+    (d / "added.log").write_text("new\n")
+    assert verify() == 1
+    (d / "added.log").unlink()
+    log.unlink()
+    assert verify() == 1

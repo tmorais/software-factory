@@ -27,8 +27,8 @@ approval named.
   bytes; `files` maps each relative path to its SHA256.
 - `verify_publication(bundle, blob, current_head) -> str` returns the digest when `current_head == bundle.head`, the
   staged files still hash as recorded, and `blob` equals the staged `PROOF.md` byte for byte and by digest.
-- Any failure raises `ProofError` with a safe message (never file contents). CLI: `stage --pr N --head H` prints the
-  digest on its last line; `verify --pr N --head H --digest D --blob FILE --current-head H2` (D is the digest recorded with the approval); exit 0 ok, 1 refused.
+- Any failure raises `ProofError` with a safe message (never file contents). CLI: `stage --pr N --head H --manifest M` writes every file's SHA256 to new file M outside the bundle and prints the
+  digest on its last line; `verify --pr N --head H --digest D --manifest M --blob FILE --current-head H2` (D is the digest recorded with the approval); exit 0 ok, 1 refused.
 
 ## Scenarios
 ### S155-1: Stage, sanitize and freeze
@@ -39,8 +39,8 @@ approval named.
 - **Test level:** unit
 
 ### S155-2: Refuse unsafe evidence before hashing
-- **Given** an escaping or symlinked path, a bad head, an absent or empty PROOF.md, a non-text file, a sanitizer
-  error or residual sensitive data
+- **Given** an escaping or symlinked path, a bad head, an absent or empty PROOF.md, a non-text file, a hard-linked file, a file the
+  sanitizer skips (any `.git` path), an unreadable directory, a sanitizer error or residual sensitive data
 - **When** `stage_proof` runs
 - **Then** it raises `ProofError`, never computes a digest, and no message contains the evidence
 - **Test level:** unit
