@@ -57,7 +57,7 @@ func (c *admissionClient) ExecuteWorkflow(_ context.Context, opts client.StartWo
 }
 
 func TestWorkerAdmission(t *testing.T) {
-	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	real := realAdapters
 	fake := real
 	fake.CI = "fake" // Even a worker sharing the real store and audit sink is ineligible.
 	require.Equal(t, []string{playbook.TaskQueue}, fake.WorkerQueues())

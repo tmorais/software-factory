@@ -109,7 +109,7 @@ func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
 }
 
 func TestCreateAdapterAdmission(t *testing.T) {
-	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	real := realAdapters
 	self := "tmorais/software-factory"
 	defaults := AdapterModes{Agent: "hybrid", CI: "fake", Risk: "fake", Lander: "fake", Policy: "legacy", Store: "memory", Audit: "fake"}
 	for _, tc := range []struct {
