@@ -19,6 +19,7 @@ import (
 
 // Runner starts and steers playbook runs. The Temporal adapter is TemporalRunner.
 type Runner interface {
+	SelfHostingReady(context.Context) bool
 	Start(ctx context.Context, wo workorder.WorkOrder) (runID string, err error)
 	Decide(ctx context.Context, workOrderID string, d playbook.HumanDecision) error
 	State(ctx context.Context, workOrderID string) (playbook.State, error)
@@ -46,6 +47,10 @@ func (m AdapterModes) missingForSelfHosting() []string {
 		}
 	}
 	return missing
+}
+
+func isSelfTarget(repo string) bool {
+	return strings.EqualFold(repo, killswitch.DefaultSelfRepo)
 }
 
 // Server serves the Factory API.
@@ -147,9 +152,13 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if strings.EqualFold(wo.Target.Repo, killswitch.DefaultSelfRepo) {
+	if isSelfTarget(wo.Target.Repo) {
 		if missing := s.Adapters.missingForSelfHosting(); len(missing) > 0 {
 			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + strings.Join(missing, ", ")})
+			return
+		}
+		if !s.Runner.SelfHostingReady(r.Context()) {
+			writeJSON(w, http.StatusConflict, problem{Error: "cannot confirm a self-hosting worker with " + strings.Join((AdapterModes{}).missingForSelfHosting(), ", ")})
 			return
 		}
 	}

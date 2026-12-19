@@ -23,6 +23,8 @@ type fakeRunner struct {
 	decisions []playbook.HumanDecision
 }
 
+func (f *fakeRunner) SelfHostingReady(context.Context) bool { return true }
+
 func (f *fakeRunner) Start(_ context.Context, wo workorder.WorkOrder) (string, error) {
 	f.started = append(f.started, wo.ID)
 	return "run-1", nil
