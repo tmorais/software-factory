@@ -1,0 +1,7 @@
+=== RUN   TestStartRefusesBusyConsolePort
+    console_demo_test.go:311: curl not installed
+--- SKIP: TestStartRefusesBusyConsolePort (0.03s)
+PASS
+=== RUN   TestStartRefusesBusyConsolePort
+--- PASS: TestStartRefusesBusyConsolePort (0.02s)
+PASS
