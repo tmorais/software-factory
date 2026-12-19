@@ -11,6 +11,10 @@ import (
 // ErrNotFound is returned when a Work Order does not exist.
 var ErrNotFound = errors.New("work order not found")
 
+// ErrSlotBusy is returned when a Work Order targets a repo that allows one active Work Order
+// at a time (the factory's own repo, ADR-0025) and another one still holds the slot.
+var ErrSlotBusy = errors.New("self-hosting slot is held by an active work order")
+
 // ErrConflict is returned when a Work Order ID already exists.
 var ErrConflict = errors.New("work order already exists")
 
@@ -129,7 +133,7 @@ func (m *MemoryStore) SetStatus(_ context.Context, id string, s Status, runID st
 	if !ok {
 		return ErrNotFound
 	}
-	r.Status = s
+	r.Status = r.Status.Advance(s)
 	if runID != "" {
 		r.RunID = runID
 	}
