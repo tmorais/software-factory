@@ -1,6 +1,7 @@
 package playbook
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -216,124 +217,147 @@ func (r *run) execute() (State, error) {
 		return r.finish(workorder.StatusShadowCompleted, "A0 shadow run: no PR opened")
 	}
 
-	// 2. PR loop: checks, Auto-Fix from A2 up.
-	canFix := r.wo.AutonomyLevel.Rank() >= workorder.A2.Rank()
+	// Histories already in the PR loop retain terminal Land errors. New runs
+	// reuse the same attempt counter and spend across every landing cycle.
+	recoverRed := workflow.GetVersion(r.ctx, "lander-autofix", workflow.DefaultVersion, 1) == 1
+	var updated *ChecksResult
 	for {
-		var ch ChecksResult
-		if err := workflow.ExecuteActivity(r.long(), r.a.RunChecks, r.wo, r.st.HeadSHA).Get(r.ctx, &ch); err != nil {
-			return r.finish(workorder.StatusFailed, "checks failed to run: "+err.Error())
+		// 2. PR loop: checks, Auto-Fix from A2 up.
+		canFix := r.wo.AutonomyLevel.Rank() >= workorder.A2.Rank()
+		for {
+			var ch ChecksResult
+			if updated != nil {
+				ch = *updated
+				updated = nil
+			} else if err := workflow.ExecuteActivity(r.long(), r.a.RunChecks, r.wo, r.st.HeadSHA).Get(r.ctx, &ch); err != nil {
+				return r.finish(workorder.StatusFailed, "checks failed to run: "+err.Error())
+			}
+			if recoverRed && ch.HeadSHA != r.st.HeadSHA {
+				return r.finish(workorder.StatusFailed, "checks returned a different head")
+			}
+			if ch.Passed {
+				r.audit("checks.passed", nil)
+				break
+			}
+			r.audit("checks.failed", map[string]string{"failures": fmt.Sprint(ch.Failures)})
+			if !canFix || r.st.AutoFixes >= r.cfg.MaxAutoFixAttempts {
+				return r.finish(workorder.StatusFailed, fmt.Sprintf("checks red after %d auto-fix attempts", r.st.AutoFixes))
+			}
+			if r.killed("auto-fix") {
+				return r.finish(workorder.StatusHalted, r.st.Reason)
+			}
+			r.st.AutoFixes++
+			var fixed AgentResult
+			if recoverRed {
+				ag.HeadSHA = ch.HeadSHA
+			}
+			req := AutoFixRequest{WorkOrder: r.wo, Agent: ag, Checks: ch, Attempt: r.st.AutoFixes}
+			if r.chargeFailed {
+				var status workorder.Status
+				var reason string
+				if fixed, status, reason = r.agentStep(fmt.Sprintf("autofix-%d", r.st.AutoFixes), "auto-fix", r.a.AutoFix, req); status != "" {
+					return r.finish(status, reason)
+				}
+			} else if err := workflow.ExecuteActivity(r.long(), r.a.AutoFix, req).Get(r.ctx, &fixed); err != nil {
+				return r.finish(workorder.StatusFailed, "auto-fix failed: "+err.Error())
+			}
+			r.st.HeadSHA = fixed.HeadSHA
+			pushed := map[string]string{"attempt": fmt.Sprint(r.st.AutoFixes)}
+			if r.chargeFailed {
+				pushed["cost_usd"] = fmt.Sprintf("%.2f", fixed.CostUSD)
+			}
+			r.audit("autofix.pushed", pushed)
+			if r.spend(fixed.CostUSD) {
+				return r.finish(workorder.StatusHalted, r.overBudgetReason())
+			}
 		}
-		if ch.Passed {
-			r.audit("checks.passed", nil)
-			break
+
+		// 3. Risk on the exact SHA, then the policy gate.
+		var risk RiskResult
+		if err := workflow.ExecuteActivity(r.short(), r.a.ScoreRisk, RiskRequest{WorkOrder: r.wo, HeadSHA: r.st.HeadSHA}).Get(r.ctx, &risk); err != nil {
+			return r.finish(workorder.StatusFailed, "risk scoring failed: "+err.Error())
 		}
-		r.audit("checks.failed", map[string]string{"failures": fmt.Sprint(ch.Failures)})
-		if !canFix || r.st.AutoFixes >= r.cfg.MaxAutoFixAttempts {
-			return r.finish(workorder.StatusFailed, fmt.Sprintf("checks red after %d auto-fix attempts", r.st.AutoFixes))
+		r.st.Risk = risk.Level
+		riskAttrs := map[string]string{"level": string(risk.Level), "score": fmt.Sprintf("%.2f", risk.Score)}
+		if len(risk.Reasons) > 0 {
+			riskAttrs["reasons"] = strings.Join(risk.Reasons, " | ") // why, in the evidence chain (P09)
 		}
-		if r.killed("auto-fix") {
+		r.audit("risk.scored", riskAttrs)
+
+		green := false
+		if workflow.GetVersion(r.ctx, "policy-gate-port", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+			// Runs started before the gate became a port keep the inline rule.
+			green = workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling)
+			if green {
+				r.audit("gate.green-lane", nil)
+			}
+		} else {
+			var gd GateDecision
+			req := GateRequest{WorkOrder: r.wo, HeadSHA: r.st.HeadSHA, Risk: risk}
+			if err := workflow.ExecuteActivity(r.short(), r.a.EvaluateGate, req).Get(r.ctx, &gd); err != nil {
+				gd = GateDecision{Outcome: GateRequireHuman, Reason: "policy gate activity failed, human required: " + err.Error()}
+			}
+			gateAttrs := map[string]string{"outcome": string(gd.Outcome), "engine": gd.Engine}
+			if len(gd.PolicyIDs) > 0 {
+				gateAttrs["policy_ids"] = strings.Join(gd.PolicyIDs, ",")
+			}
+			if gd.PolicyVersion != "" {
+				gateAttrs["policy_version"] = gd.PolicyVersion
+			}
+			if gd.Reason != "" {
+				gateAttrs["reason"] = gd.Reason
+			}
+			r.audit("gate.decided", gateAttrs)
+			switch gd.Outcome {
+			case GateDeny:
+				return r.finish(workorder.StatusRejected, fmt.Sprintf("denied by policy %s: %s", strings.Join(gd.PolicyIDs, ","), gd.Reason))
+			case GateAllowLand:
+				green = true
+				r.audit("gate.green-lane", nil)
+			}
+		}
+		if green {
+			r.st.Approver = "policy"
+		} else {
+			d, ok := r.awaitHuman()
+			if !ok {
+				return r.finish(workorder.StatusRejected, fmt.Sprintf("no human decision within %s", r.cfg.HumanGateTimeout))
+			}
+			if !d.Approve {
+				return r.finish(workorder.StatusRejected, "rejected by "+d.By+": "+d.Reason)
+			}
+			r.st.Approver = d.By
+			r.setStatus(workorder.StatusRunning, "")
+		}
+
+		// 4. Land through the merge queue at the pinned SHA.
+		if r.killed("land") {
 			return r.finish(workorder.StatusHalted, r.st.Reason)
 		}
-		r.st.AutoFixes++
-		var fixed AgentResult
-		req := AutoFixRequest{WorkOrder: r.wo, Agent: ag, Checks: ch, Attempt: r.st.AutoFixes}
-		if r.chargeFailed {
-			var status workorder.Status
-			var reason string
-			if fixed, status, reason = r.agentStep(fmt.Sprintf("autofix-%d", r.st.AutoFixes), "auto-fix", r.a.AutoFix, req); status != "" {
-				return r.finish(status, reason)
+		var landed LandResult
+		lr := LandRequest{WorkOrder: r.wo, PRNumber: r.st.PRNumber, HeadSHA: r.st.HeadSHA, Approver: r.st.Approver}
+		if err := workflow.ExecuteActivity(r.landCtx(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
+			var failure *temporal.ApplicationError
+			var red ChecksResult
+			if recoverRed && errors.As(err, &failure) && failure.Type() == ChecksRedAfterUpdate &&
+				failure.Details(&red) == nil && !red.Passed && red.HeadSHA != "" && red.HeadSHA != lr.HeadSHA {
+				r.st.HeadSHA, r.st.Approver, r.st.Risk = red.HeadSHA, "", ""
+				updated = &red
+				continue
 			}
-		} else if err := workflow.ExecuteActivity(r.long(), r.a.AutoFix, req).Get(r.ctx, &fixed); err != nil {
-			return r.finish(workorder.StatusFailed, "auto-fix failed: "+err.Error())
+			return r.finish(workorder.StatusFailed, "landing failed: "+err.Error())
 		}
-		r.st.HeadSHA = fixed.HeadSHA
-		pushed := map[string]string{"attempt": fmt.Sprint(r.st.AutoFixes)}
-		if r.chargeFailed {
-			pushed["cost_usd"] = fmt.Sprintf("%.2f", fixed.CostUSD)
+		r.st.MergeSHA = landed.MergeSHA
+		if workflow.GetVersion(r.ctx, "land-metrics", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+			// Queue metrics for ADR-0004; the OTel instruments hook in here (step 11).
+			r.audit("land.completed", map[string]string{
+				"merge_sha": landed.MergeSHA, "landed_sha": landed.LandedSHA,
+				"slot_wait_ms": fmt.Sprint(landed.SlotWaitMS), "land_ms": fmt.Sprint(landed.LandMS),
+				"branch_updated": fmt.Sprint(landed.BranchUpdated), "rebases": fmt.Sprint(landed.Rebases),
+			})
 		}
-		r.audit("autofix.pushed", pushed)
-		if r.spend(fixed.CostUSD) {
-			return r.finish(workorder.StatusHalted, r.overBudgetReason())
-		}
+		return r.finish(workorder.StatusLanded, "approved by "+r.st.Approver)
 	}
-
-	// 3. Risk on the exact SHA, then the policy gate.
-	var risk RiskResult
-	if err := workflow.ExecuteActivity(r.short(), r.a.ScoreRisk, RiskRequest{WorkOrder: r.wo, HeadSHA: r.st.HeadSHA}).Get(r.ctx, &risk); err != nil {
-		return r.finish(workorder.StatusFailed, "risk scoring failed: "+err.Error())
-	}
-	r.st.Risk = risk.Level
-	riskAttrs := map[string]string{"level": string(risk.Level), "score": fmt.Sprintf("%.2f", risk.Score)}
-	if len(risk.Reasons) > 0 {
-		riskAttrs["reasons"] = strings.Join(risk.Reasons, " | ") // why, in the evidence chain (P09)
-	}
-	r.audit("risk.scored", riskAttrs)
-
-	green := false
-	if workflow.GetVersion(r.ctx, "policy-gate-port", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
-		// Runs started before the gate became a port keep the inline rule.
-		green = workorder.GreenLaneEligible(r.wo.AutonomyLevel, risk.Level, r.wo.Policy.RiskCeiling)
-		if green {
-			r.audit("gate.green-lane", nil)
-		}
-	} else {
-		var gd GateDecision
-		req := GateRequest{WorkOrder: r.wo, HeadSHA: r.st.HeadSHA, Risk: risk}
-		if err := workflow.ExecuteActivity(r.short(), r.a.EvaluateGate, req).Get(r.ctx, &gd); err != nil {
-			gd = GateDecision{Outcome: GateRequireHuman, Reason: "policy gate activity failed, human required: " + err.Error()}
-		}
-		gateAttrs := map[string]string{"outcome": string(gd.Outcome), "engine": gd.Engine}
-		if len(gd.PolicyIDs) > 0 {
-			gateAttrs["policy_ids"] = strings.Join(gd.PolicyIDs, ",")
-		}
-		if gd.PolicyVersion != "" {
-			gateAttrs["policy_version"] = gd.PolicyVersion
-		}
-		if gd.Reason != "" {
-			gateAttrs["reason"] = gd.Reason
-		}
-		r.audit("gate.decided", gateAttrs)
-		switch gd.Outcome {
-		case GateDeny:
-			return r.finish(workorder.StatusRejected, fmt.Sprintf("denied by policy %s: %s", strings.Join(gd.PolicyIDs, ","), gd.Reason))
-		case GateAllowLand:
-			green = true
-			r.audit("gate.green-lane", nil)
-		}
-	}
-	if green {
-		r.st.Approver = "policy"
-	} else {
-		d, ok := r.awaitHuman()
-		if !ok {
-			return r.finish(workorder.StatusRejected, fmt.Sprintf("no human decision within %s", r.cfg.HumanGateTimeout))
-		}
-		if !d.Approve {
-			return r.finish(workorder.StatusRejected, "rejected by "+d.By+": "+d.Reason)
-		}
-		r.st.Approver = d.By
-		r.setStatus(workorder.StatusRunning, "")
-	}
-
-	// 4. Land through the merge queue at the pinned SHA.
-	if r.killed("land") {
-		return r.finish(workorder.StatusHalted, r.st.Reason)
-	}
-	var landed LandResult
-	lr := LandRequest{WorkOrder: r.wo, PRNumber: r.st.PRNumber, HeadSHA: r.st.HeadSHA, Approver: r.st.Approver}
-	if err := workflow.ExecuteActivity(r.landCtx(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
-		return r.finish(workorder.StatusFailed, "landing failed: "+err.Error())
-	}
-	r.st.MergeSHA = landed.MergeSHA
-	if workflow.GetVersion(r.ctx, "land-metrics", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
-		// Queue metrics for ADR-0004; the OTel instruments hook in here (step 11).
-		r.audit("land.completed", map[string]string{
-			"merge_sha": landed.MergeSHA, "landed_sha": landed.LandedSHA,
-			"slot_wait_ms": fmt.Sprint(landed.SlotWaitMS), "land_ms": fmt.Sprint(landed.LandMS),
-			"branch_updated": fmt.Sprint(landed.BranchUpdated), "rebases": fmt.Sprint(landed.Rebases),
-		})
-	}
-	return r.finish(workorder.StatusLanded, "approved by "+r.st.Approver)
 }
 
 func (r *run) awaitHuman() (HumanDecision, bool) {
@@ -351,3 +375,6 @@ func (r *run) awaitHuman() (HumanDecision, bool) {
 	}
 	return d, got
 }
+
+// ChecksRedAfterUpdate carries a ChecksResult for the new head in error details.
+const ChecksRedAfterUpdate = "ChecksRedAfterUpdate"

@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"go.temporal.io/sdk/temporal"
+
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
@@ -217,8 +219,12 @@ func (l *Lander) updateBranch(ctx context.Context, gh forge.GitHub, repo string,
 	}
 }
 
-// reverify runs the factory's checks on a head SHA the playbook never saw. Red checks fail the
-// land (the Work Order fails with the PR open); looping back to Auto-Fix is a known gap.
+// Return the verdict through Temporal error details so the slot is released
+// before the workflow starts Auto-Fix. Never retry Land on the old head.
+func redAfterUpdate(ch playbook.ChecksResult) error {
+	return temporal.NewNonRetryableApplicationError(fmt.Sprintf("checks on updated head %s: failed %v", ch.HeadSHA, ch.Failures), playbook.ChecksRedAfterUpdate, nil, ch)
+}
+
 func (l *Lander) reverify(ctx context.Context, req playbook.LandRequest, sha string) error {
 	if l.CI == nil {
 		return forge.NonRetryable("NoVerifier", errors.New("update-branch produced a new head and no CI is configured to verify it"))
@@ -227,8 +233,11 @@ func (l *Lander) reverify(ctx context.Context, req playbook.LandRequest, sha str
 	if err != nil {
 		return err
 	}
-	if !ch.Passed || ch.HeadSHA != sha {
-		return forge.NonRetryable("ChecksRedAfterUpdate", fmt.Errorf("checks on updated head %s: failed %v", sha, ch.Failures))
+	if ch.HeadSHA != sha {
+		return forge.NonRetryable("HeadMismatch", errors.New("CI did not verify updated head"))
+	}
+	if !ch.Passed {
+		return redAfterUpdate(ch)
 	}
 	return nil
 }
@@ -271,6 +280,9 @@ func (l *Lander) merge(ctx context.Context, gh forge.GitHub, repo string, req pl
 				runs, cerr := gh.CheckRuns(ctx, repo, sha)
 				if cerr == nil {
 					if _, failed := forge.Summarize(runs); len(failed) > 0 {
+						if sha != req.HeadSHA {
+							return "", redAfterUpdate(playbook.ChecksResult{HeadSHA: sha, Failures: failed})
+						}
 						return "", forge.NonRetryable("ChecksRed", fmt.Errorf("required checks failed on %s: %v", sha, failed))
 					}
 				}

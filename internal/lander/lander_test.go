@@ -52,6 +52,7 @@ type mergeReply struct {
 }
 
 type ghFake struct {
+	red bool
 	t   *testing.T
 	srv *httptest.Server
 	mu  sync.Mutex
@@ -116,6 +117,10 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.reply(w, 200, map[string]any{"behind_by": behind})
 	case parts[3] == "commits" && parts[5] == "check-runs":
+		if f.red {
+			f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "status": "completed", "conclusion": "failure"}}})
+			return
+		}
 		f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "status": "in_progress"}}})
 	case parts[3] == "pulls":
 		var n int
@@ -202,13 +207,17 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 type fakeCI struct {
-	calls  []string
-	passed bool
-	err    error
+	wrongHead bool
+	calls     []string
+	passed    bool
+	err       error
 }
 
 func (c *fakeCI) Checks(_ context.Context, _ workorder.WorkOrder, sha string) (playbook.ChecksResult, error) {
 	c.calls = append(c.calls, sha)
+	if c.wrongHead {
+		sha = sha1
+	}
 	if c.err != nil {
 		return playbook.ChecksResult{}, c.err
 	}
@@ -278,6 +287,7 @@ func TestLandUpdateBranchNewSHAIsReverifiedThenMerged(t *testing.T) {
 	require.Equal(t, []string{sha2}, p.mergeCalls)
 }
 
+// spec: S68-1
 func TestLandRedChecksAfterUpdateNeverMerge(t *testing.T) {
 	f := newFake(t)
 	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
@@ -468,4 +478,32 @@ func TestMemLockerContextCancel(t *testing.T) {
 	rel2, err := lk.Acquire(context.Background(), "k")
 	require.NoError(t, err)
 	rel2()
+}
+
+// spec: S68-1
+func TestUpdatedRequiredChecks(t *testing.T) {
+	f := newFake(t)
+	f.red = true
+	f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2, mergeQueue: []mergeReply{{405, "Required status checks have not succeeded."}}})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, playbook.ChecksRedAfterUpdate, ae.Type())
+	var ch playbook.ChecksResult
+	require.NoError(t, ae.Details(&ch))
+	require.Equal(t, sha2, ch.HeadSHA)
+	require.NotEmpty(t, ch.Failures)
+}
+
+// spec: S68-3
+func TestUpdatedCheckMismatchIsNotFixable(t *testing.T) {
+	f := newFake(t)
+	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
+	l, _ := newLander(f, &fakeCI{wrongHead: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, "HeadMismatch", ae.Type())
+	require.Empty(t, p.mergeCalls)
 }
