@@ -1,0 +1,9 @@
+=== RUN   TestReview153Container
+2026/12/19 10:54:48 INFO checks work_order=wo-test-1 sha=576036b678073d15b60f738a4d6f2ade572edec9 passed=false failures=[gh:docs]
+    review153_test.go:14: pending=false poll=2 fixable: checks on updated head 576036b678073d15b60f738a4d6f2ade572edec9: failed [gh:docs] (type: ChecksRedAfterUpdate, retryable: false)
+2026/12/19 10:54:49 INFO checks work_order=wo-test-1 sha=576036b678073d15b60f738a4d6f2ade572edec9 passed=false failures=[gh:timeout]
+    review153_test.go:14: pending=true poll=35 fixable: checks on updated head 576036b678073d15b60f738a4d6f2ade572edec9: failed [gh:timeout] (type: ChecksRedAfterUpdate, retryable: false)
+--- FAIL: TestReview153Container (1.08s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/cicontainer	1.396s
+FAIL
