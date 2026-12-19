@@ -1,10 +1,12 @@
 package lander
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/tmorais/software-factory/internal/forge"
+	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -43,7 +46,24 @@ type ghPR struct {
 	pendingUpdate bool
 	lagLeft       int
 	updateCalls   int
-	mergeCalls    []string // the sha precondition of each merge call
+	mergeCalls    []string    // the sha precondition of each merge call
+	puts          []putRecord // every PUT the lander issued, in order, with its decoded body
+	loseMergeResp bool        // apply the next merge, then drop the connection (lost response)
+}
+
+// putRecord is one PUT request the fake received (S111-1, S111-2).
+type putRecord struct {
+	path string
+	body map[string]any
+}
+
+func (p *ghPR) mergePuts() (n int) {
+	for _, r := range p.puts {
+		if strings.HasSuffix(r.path, "/merge") {
+			n++
+		}
+	}
+	return n
 }
 
 type mergeReply struct {
@@ -127,6 +147,13 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 			f.reply(w, 404, "no such PR")
 			return
 		}
+		if r.Method == http.MethodPut {
+			var raw map[string]any
+			b, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(b, &raw)
+			r.Body = io.NopCloser(bytes.NewReader(b))
+			p.puts = append(p.puts, putRecord{path: r.URL.Path, body: raw})
+		}
 		switch {
 		case len(parts) == 5 && r.Method == http.MethodGet:
 			if p.pendingUpdate {
@@ -190,7 +217,14 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 			f.inMerge[repo]--
 			f.inAll--
 			p.merged, p.state = true, "closed"
+			lose := p.loseMergeResp
+			p.loseMergeResp = false
 			f.mu.Unlock()
+			if lose {
+				conn, _, _ := w.(http.Hijacker).Hijack()
+				_ = conn.Close() // GitHub applied the squash; the answer never arrived
+				return
+			}
 			f.reply(w, 200, map[string]any{"sha": p.mergeSHA, "merged": true})
 		default:
 			f.mu.Unlock()
@@ -468,4 +502,225 @@ func TestMemLockerContextCancel(t *testing.T) {
 	rel2, err := lk.Acquire(context.Background(), "k")
 	require.NoError(t, err)
 	rel2()
+}
+
+// flagKill is a Checker whose verdict a test can flip between merge attempts.
+type flagKill struct {
+	on  atomic.Bool
+	err error
+}
+
+func (k *flagKill) Killed(context.Context, string) (bool, string, error) {
+	if k.err != nil {
+		return true, "flag factory-kill-global unreadable (fail-closed)", k.err
+	}
+	return k.on.Load(), "flag factory-kill-global is on", nil
+}
+
+func selfReq(n int, sha string) playbook.LandRequest { return req(killswitch.DefaultSelfRepo, n, sha) }
+
+func mergeShas(p *ghPR) (out []any) {
+	for _, r := range p.puts {
+		if strings.HasSuffix(r.path, "/merge") {
+			out = append(out, r.body["sha"])
+		}
+	}
+	return out
+}
+
+// spec: S111-1 S163-1
+func TestPinnedMergeRetry(t *testing.T) {
+	ctx := context.Background()
+	t.Run("pending then pass pins every request", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: []mergeReply{
+			{405, "Required status check \"verify\" is expected."}, {405, "Required status checks have not succeeded."},
+		}})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		res, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, []any{sha1, sha1, sha1}, mergeShas(p))
+		for _, r := range p.puts {
+			require.Equal(t, "squash", r.body["merge_method"])
+		}
+		require.Equal(t, sha1, res.LandedSHA)
+		require.NotEmpty(t, res.MergeSHA)
+	})
+	t.Run("push before entry causes zero PUTs", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha2})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, nonRetry := errTypeOf(t, err)
+		require.Equal(t, "HeadMoved", typ)
+		require.True(t, nonRetry)
+		require.Empty(t, p.puts)
+	})
+	t.Run("head conflict ends HeadMoved without trying the new head", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: []mergeReply{{409, "Head branch was modified. Review and try the merge again."}}})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, nonRetry := errTypeOf(t, err)
+		require.Equal(t, "HeadMoved", typ)
+		require.True(t, nonRetry)
+		require.Equal(t, []any{sha1}, mergeShas(p))
+	})
+	t.Run("lost response then retry reconciles without another PUT and reuses the slot", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, loseMergeResp: true})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.Error(t, err)
+		require.Equal(t, 1, p.mergePuts())
+		res, err := l.Land(ctx, req("o/r", 1, sha1)) // same Locker: the first Land must have released it
+		require.NoError(t, err)
+		require.Equal(t, 1, p.mergePuts(), "reconcile must not PUT again")
+		require.Equal(t, sha1, res.LandedSHA)
+		require.Equal(t, strings.Repeat("c", 40), res.MergeSHA)
+	})
+	t.Run("merged at another head or without a squash sha fails", func(t *testing.T) {
+		f := newFake(t)
+		other := f.add("o/r", 1, ghPR{head: sha2, merged: true})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, nonRetry := errTypeOf(t, err)
+		require.Equal(t, "MergedExternally", typ)
+		require.True(t, nonRetry)
+		require.Empty(t, other.puts)
+
+		noSHA := f.add("o/r", 2, ghPR{head: sha1, merged: true})
+		noSHA.mergeSHA = ""
+		_, err = l.Land(ctx, req("o/r", 2, sha1))
+		typ, _ = errTypeOf(t, err)
+		require.Equal(t, "MergedExternally", typ)
+		require.Empty(t, noSHA.puts)
+	})
+	t.Run("merged response without a squash sha is not success", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, mergeSHA: "x"})
+		p.mergeSHA = ""
+		l, _ := newLander(f, &fakeCI{passed: true})
+		res, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.Error(t, err)
+		require.Empty(t, res.MergeSHA)
+		require.Equal(t, 1, p.mergePuts())
+	})
+}
+
+// spec: S111-2 S163-2
+func TestKillBeforeEachMerge(t *testing.T) {
+	ctx := context.Background()
+	pending := []mergeReply{{405, "Required status check \"verify\" is expected."}, {405, "Required status check \"verify\" is expected."}}
+
+	t.Run("flag flipped while polling stops before the next PUT", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: pending})
+		k := &flagKill{}
+		p.onQueued = func(*ghPR) { k.on.Store(true) }
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = k
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, nonRetry := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.True(t, nonRetry)
+		require.ErrorContains(t, err, "factory-kill-global")
+		require.Equal(t, 1, p.mergePuts(), "exactly the PUT before the flip")
+	})
+	t.Run("kill before update-branch writes nothing", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = killswitch.Static{Global: true}
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.Empty(t, p.puts)
+	})
+	t.Run("evaluation error fails closed before the first PUT", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = &flagKill{err: errors.New("flagd down")}
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, nonRetry := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.True(t, nonRetry)
+		require.Empty(t, p.puts)
+	})
+	t.Run("class kill", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = killswitch.Static{Classes: map[string]bool{"bugfix": true}}
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.ErrorContains(t, err, "factory-kill-bugfix")
+		require.Empty(t, p.puts)
+	})
+	t.Run("self kill stops a self Work Order, not another repository", func(t *testing.T) {
+		f := newFake(t)
+		self := f.add(killswitch.DefaultSelfRepo, 1, ghPR{head: sha1})
+		other := f.add("o/r", 1, ghPR{head: sha1})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = killswitch.Static{SelfHosting: true}
+		_, err := l.Land(ctx, selfReq(1, sha1))
+		typ, nonRetry := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.True(t, nonRetry)
+		require.ErrorContains(t, err, killswitch.SelfHostingFlag)
+		require.Empty(t, self.puts)
+		_, err = l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, 1, other.mergePuts())
+	})
+	t.Run("healthy self checker lands a self Work Order", func(t *testing.T) {
+		f := newFake(t)
+		self := f.add(killswitch.DefaultSelfRepo, 1, ghPR{head: sha1})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = killswitch.Static{}
+		_, err := l.Land(ctx, selfReq(1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, 1, self.mergePuts())
+	})
+	t.Run("self Work Order without a self checker fails closed", func(t *testing.T) {
+		f := newFake(t)
+		self := f.add(killswitch.DefaultSelfRepo, 1, ghPR{head: sha1})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		for _, k := range []killswitch.Checker{nil, killer{}} {
+			l.Kill = k
+			_, err := l.Land(ctx, selfReq(1, sha1))
+			typ, nonRetry := errTypeOf(t, err)
+			require.Equal(t, "KillSwitch", typ)
+			require.True(t, nonRetry)
+			require.Empty(t, self.puts)
+		}
+	})
+	t.Run("slot is released after a kill", func(t *testing.T) {
+		f := newFake(t)
+		f.add("o/r", 1, ghPR{head: sha1})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = killswitch.Static{Global: true}
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.Error(t, err)
+		l.Kill = killswitch.Static{}
+		_, err = l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+	})
+}
+
+// spec: S111-2 S163-2
+func TestProtectionStopsMerge(t *testing.T) {
+	f := newFake(t)
+	p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: []mergeReply{
+		{405, "Pull request is not mergeable: 1 approving review is required by reviewers with write access."},
+	}})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	typ, nonRetry := errTypeOf(t, err)
+	require.Equal(t, "BaseProtection", typ)
+	require.True(t, nonRetry)
+	require.Equal(t, 1, p.mergePuts(), "no retry, bypass or fix")
+	require.Zero(t, p.updateCalls)
 }
