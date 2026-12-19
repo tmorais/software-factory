@@ -194,6 +194,10 @@ func main() {
 		Addr:              *addr,
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: (&api.Server{
+			Adapters: api.AdapterModes{
+				Agent: *agentMode, CI: *ciMode, Risk: *riskMode, Lander: *landerMode,
+				Policy: *policyMode, Store: *storeMode, Audit: *auditMode,
+			},
 			Metrics: telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
 			Store: store, Log: log, Now: time.Now,
 			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},

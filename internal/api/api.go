@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -23,12 +24,37 @@ type Runner interface {
 	State(ctx context.Context, workOrderID string) (playbook.State, error)
 }
 
+// AdapterModes holds factoryd's selected modes. Unset modes fail closed for self-hosting.
+type AdapterModes struct {
+	Agent, CI, Risk, Lander, Policy, Store, Audit string
+}
+
+// S49-12 requires HTTP specifically, even though hybrid also uses real services.
+func (m AdapterModes) missingForSelfHosting() []string {
+	var missing []string
+	for _, mode := range []struct{ name, got, want string }{
+		{"agent", m.Agent, "http"},
+		{"ci", m.CI, "container"},
+		{"risk", m.Risk, "rules"},
+		{"lander", m.Lander, "github"},
+		{"policy", m.Policy, "cedar"},
+		{"store", m.Store, "postgres"},
+		{"audit", m.Audit, "postgres"},
+	} {
+		if mode.got != mode.want {
+			missing = append(missing, mode.name+"="+mode.want)
+		}
+	}
+	return missing
+}
+
 // Server serves the Factory API.
 type Server struct {
-	Store  workorder.Store
-	Runner Runner
-	Log    *slog.Logger
-	Now    func() time.Time
+	Adapters AdapterModes
+	Store    workorder.Store
+	Runner   Runner
+	Log      *slog.Logger
+	Now      func() time.Time
 
 	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
 	Audit         AuditReader
@@ -120,6 +146,12 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	wo, ok := s.parse(w, r)
 	if !ok {
 		return
+	}
+	if strings.EqualFold(wo.Target.Repo, killswitch.DefaultSelfRepo) {
+		if missing := s.Adapters.missingForSelfHosting(); len(missing) > 0 {
+			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + strings.Join(missing, ", ")})
+			return
+		}
 	}
 	if wo.CreatedAt.IsZero() {
 		wo.CreatedAt = s.Now().UTC()
