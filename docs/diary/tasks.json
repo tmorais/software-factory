@@ -1,0 +1,1646 @@
+[
+  {
+    "issue": 100,
+    "pr": 101,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 94,
+    "pr": 102,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  },
+  {
+    "issue": 99,
+    "pr": 103,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  },
+  {
+    "issue": 105,
+    "pr": 106,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 107,
+    "pr": 108,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 104,
+    "pr": 115,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L7"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L8"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "Database skips revisited",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  },
+  {
+    "issue": 95,
+    "pr": 120,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  },
+  {
+    "issue": 96,
+    "pr": 145,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "Database skips revisited",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  },
+  {
+    "issue": 44,
+    "pr": 146,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "Database skips revisited",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  },
+  {
+    "issue": 48,
+    "pr": 51,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L18"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L19"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L20"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L16"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 50,
+    "pr": 52,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L16"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 40,
+    "pr": 53,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "Targeted Go race checks",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 43,
+    "pr": 55,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L18"
+      },
+      {
+        "action": "Targeted Go race checks",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L19"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 54,
+    "pr": 56,
+    "attempts": [
+      {
+        "action": "make test-pg",
+        "outcome": "failed",
+        "reason": "port occupied",
+        "source": "PROOF.md#L8"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L8"
+      },
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L16"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 42,
+    "pr": 57,
+    "attempts": [
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "Targeted Go race checks",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L18"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 41,
+    "pr": 58,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L18"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L19"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L20"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L21"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L21"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  },
+  {
+    "issue": 60,
+    "pr": 74,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 70,
+    "pr": 75,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 72,
+    "pr": 76,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 61,
+    "pr": 77,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 62,
+    "pr": 78,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 59,
+    "pr": 79,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L18"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 66,
+    "pr": 80,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "Targeted Go race checks",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 71,
+    "pr": 82,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 65,
+    "pr": 83,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 85,
+    "pr": 86,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 87,
+    "pr": 88,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L8"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "instrumented unit run",
+        "outcome": "failed",
+        "reason": "global JSON affected go list",
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 89,
+    "pr": 90,
+    "attempts": [
+      {
+        "action": "instrumented unit run",
+        "outcome": "failed",
+        "reason": "global JSON affected go list",
+        "source": "PROOF.md#L18"
+      },
+      {
+        "action": "Separate JSON counts",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L18"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make lint",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      },
+      {
+        "action": "make test",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 73,
+    "pr": 91,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L7"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L8"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L9"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L10"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 93,
+    "pr": 97,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L11"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L12"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "unknown",
+        "reason": null,
+        "source": null
+      }
+    ]
+  },
+  {
+    "issue": 92,
+    "pr": 98,
+    "attempts": [
+      {
+        "action": "make lint",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L13"
+      },
+      {
+        "action": "make test",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L14"
+      },
+      {
+        "action": "make test-console",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L15"
+      },
+      {
+        "action": "make test-e2e",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L16"
+      },
+      {
+        "action": "make test-pg",
+        "outcome": "passed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "Dedicated database port",
+        "outcome": "observed",
+        "reason": null,
+        "source": "PROOF.md#L17"
+      },
+      {
+        "action": "TestPostgresStoreContract",
+        "outcome": "passed",
+        "reason": null,
+        "source": "pg.log#L17"
+      },
+      {
+        "action": "Temporal package",
+        "outcome": "passed",
+        "reason": null,
+        "source": "e2e.log#L2"
+      }
+    ]
+  }
+]
