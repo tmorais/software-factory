@@ -33,6 +33,7 @@ func sh(t *testing.T, dir string, args ...string) string {
 }
 
 type fixture struct {
+	lookup    http.HandlerFunc
 	ci        *CI
 	remote    string
 	seed      string
@@ -72,6 +73,8 @@ func newFixture(t *testing.T) *fixture {
 		defer f.mu.Unlock()
 		f.ghAuth = append(f.ghAuth, r.Header.Get("Authorization"))
 		switch {
+		case r.URL.Path == "/graphql" && f.lookup != nil:
+			f.lookup(w, r)
 		case strings.HasSuffix(r.URL.Path, "/actions/workflows"):
 			wf := []map[string]string{}
 			for i := 0; i < f.workflows; i++ {
