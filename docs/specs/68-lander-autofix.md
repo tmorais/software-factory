@@ -46,3 +46,11 @@ on the updated commit with GitHub's CheckRun.isRequired for this PR. If
 required verification is pending and optional docs failed, keep polling.
 Missing, mismatched or unavailable evidence cannot authorize Auto-Fix.
 If the merge remains blocked, time out without writing a fix.
+
+The container adapter must apply this rule before returning the updated
+head verdict to Lander. After local success, a green required check and a
+failed optional check allow a merge attempt. Pending checks that time out
+or an unavailable required-check lookup stop landing without a repair.
+If both required and optional checks fail, pass only the confirmed required
+failure to Auto-Fix. A failed local verification can authorize a repair on
+its own. Ordinary pre-landing CI retains its existing aggregation behavior.

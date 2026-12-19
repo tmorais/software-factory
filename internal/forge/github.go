@@ -207,7 +207,10 @@ func Summarize(runs []CheckRun) (bool, []string) {
 func (g GitHub) RequiredFailures(ctx context.Context, pr int, sha string, runs []CheckRun) ([]string, error) {
 	var ids []string
 	for _, run := range runs {
-		if run.NodeID != "" && run.Status == "completed" && run.Conclusion == "failure" {
+		if run.Status == "completed" && run.Conclusion != "success" && run.Conclusion != "skipped" && run.Conclusion != "neutral" {
+			if run.NodeID == "" || run.Conclusion != "failure" {
+				return nil, fmt.Errorf("inconclusive check %q on %s", run.Name, sha)
+			}
 			ids = append(ids, run.NodeID)
 		}
 	}
@@ -227,7 +230,7 @@ func (g GitHub) RequiredFailures(ctx context.Context, pr int, sha string, runs [
 		Data   struct {
 			Nodes []struct {
 				ID, Name, Status, Conclusion string
-				IsRequired                   bool
+				IsRequired                   *bool
 				CheckSuite                   struct{ Commit struct{ OID string } }
 			}
 		}
@@ -241,7 +244,10 @@ func (g GitHub) RequiredFailures(ctx context.Context, pr int, sha string, runs [
 	}
 	var failed []string
 	for i, node := range result.Data.Nodes {
-		if node.ID == ids[i] && node.CheckSuite.Commit.OID == sha && node.IsRequired && node.Status == "COMPLETED" && node.Conclusion == "FAILURE" && node.Name != "" {
+		if node.ID != ids[i] || node.CheckSuite.Commit.OID != sha || node.IsRequired == nil || node.Status != "COMPLETED" || node.Conclusion != "FAILURE" || node.Name == "" {
+			return nil, fmt.Errorf("inconclusive required check for PR #%d on %s", pr, sha)
+		}
+		if *node.IsRequired {
 			failed = append(failed, "gh:"+node.Name)
 		}
 	}

@@ -242,6 +242,10 @@ type fakeCI struct {
 	err       error
 }
 
+func (c *fakeCI) ChecksForUpdate(ctx context.Context, req playbook.LandRequest, sha string) (playbook.ChecksResult, error) {
+	return c.Checks(ctx, req.WorkOrder, sha)
+}
+
 func (c *fakeCI) Checks(_ context.Context, _ workorder.WorkOrder, sha string) (playbook.ChecksResult, error) {
 	c.calls = append(c.calls, sha)
 	if c.wrongHead {

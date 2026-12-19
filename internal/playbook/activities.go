@@ -49,6 +49,9 @@ type AgentRunner interface {
 	AutoFix(ctx context.Context, req AutoFixRequest) (AgentResult, error)
 }
 type CI interface {
+	// ChecksForUpdate returns red only for local verification or confirmed required
+	// failures on this PR. Inconclusive verification must return an error.
+	ChecksForUpdate(ctx context.Context, req LandRequest, headSHA string) (ChecksResult, error)
 	Checks(ctx context.Context, wo workorder.WorkOrder, headSHA string) (ChecksResult, error)
 }
 type RiskScorer interface {

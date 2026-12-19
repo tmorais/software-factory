@@ -229,7 +229,7 @@ func (l *Lander) reverify(ctx context.Context, req playbook.LandRequest, sha str
 	if l.CI == nil {
 		return forge.NonRetryable("NoVerifier", errors.New("update-branch produced a new head and no CI is configured to verify it"))
 	}
-	ch, err := l.CI.Checks(ctx, req.WorkOrder, sha)
+	ch, err := l.CI.ChecksForUpdate(ctx, req, sha)
 	if err != nil {
 		return err
 	}
