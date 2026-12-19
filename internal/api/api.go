@@ -14,6 +14,7 @@ import (
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/queueview"
+	"github.com/tmorais/software-factory/internal/selfruntime"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -28,6 +29,11 @@ type Runner interface {
 // AdapterModes holds factoryd's selected modes. Unset modes fail closed for self-hosting.
 type AdapterModes struct {
 	Agent, CI, Risk, Lander, Policy, Store, Audit string
+	// Runtime evidence for self-hosting (spec 159): the GitHub credential kind githubTokens selected,
+	// whether OTLP export is configured, and whether the agent itself reported local Ollama with the pinned model.
+	GitHubAuth string
+	OTLP       bool
+	LocalModel bool
 }
 
 // S49-12 requires HTTP specifically, even though hybrid also uses real services.
@@ -45,6 +51,15 @@ func (m AdapterModes) missingForSelfHosting() []string {
 		if mode.got != mode.want {
 			missing = append(missing, mode.name+"="+mode.want)
 		}
+	}
+	if m.GitHubAuth != "github-app" {
+		missing = append(missing, "github=github-app")
+	}
+	if !m.OTLP {
+		missing = append(missing, "otlp=configured")
+	}
+	if !m.LocalModel {
+		missing = append(missing, "agent-model="+selfruntime.Provider+"/"+selfruntime.ModelID+" (local)")
 	}
 	return missing
 }

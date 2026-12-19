@@ -33,9 +33,12 @@ import (
 const ServiceName = "factoryd"
 
 // Enabled reports whether an OTLP endpoint variable is set.
-func Enabled() bool {
+func Enabled() bool { return EnabledIn(os.Getenv) }
+
+// EnabledIn is Enabled over an injectable environment.
+func EnabledIn(getenv func(string) string) bool {
 	for _, k := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"} {
-		if os.Getenv(k) != "" {
+		if getenv(k) != "" {
 			return true
 		}
 	}

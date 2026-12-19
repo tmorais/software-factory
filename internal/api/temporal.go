@@ -21,7 +21,7 @@ type TemporalRunner struct {
 	Config playbook.Config
 }
 
-const selfHostingQueue = playbook.TaskQueue + "-self-hosting-v1"
+const selfHostingQueue = playbook.TaskQueue + "-self-hosting-v2" // v2: eligibility now includes App auth, OTLP and agent model evidence (spec 159); v1 pollers are never counted
 
 // WorkerQueues isolates both workflow tasks and activities (which inherit the
 // workflow queue). Real workers continue to serve ordinary targets too.
