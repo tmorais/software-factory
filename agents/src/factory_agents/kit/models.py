@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit, urlunsplit
 from typing import Mapping
 
 from factory_agents.kit.budget import Price
@@ -60,6 +61,20 @@ class ModelConfig:
     model_id: str
     max_tokens: int = 8192
     ollama_host: str = "http://localhost:11434"
+
+    def evidence(self) -> dict[str, str]:
+        """What /ping tells the factory about the model this process will really call (spec 159).
+        Never carries credentials: userinfo is stripped from the Ollama host."""
+        parts = urlsplit(self.ollama_host)
+        host = parts.hostname or ""
+        netloc = f"[{host}]" if ":" in host else host
+        if parts.port:
+            netloc += f":{parts.port}"
+        return {
+            "provider": self.provider,
+            "model_id": self.model_id,
+            "ollama_host": urlunsplit((parts.scheme, netloc, parts.path, "", "")),
+        }
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "ModelConfig":

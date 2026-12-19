@@ -170,6 +170,7 @@ func main() {
 		Agent: *agentMode, CI: *ciMode, Risk: *riskMode, Lander: *landerMode,
 		Policy: *policyMode, Store: *storeMode, Audit: *auditMode,
 	}
+	modes = selfModes(ctx, modes, os.Getenv, *githubAPI, *agentURL)
 	if *runWorker {
 		for _, taskQueue := range modes.WorkerQueues() {
 			w := worker.New(tc, taskQueue, worker.Options{})

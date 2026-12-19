@@ -109,7 +109,7 @@ func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
 }
 
 func TestCreateAdapterAdmission(t *testing.T) {
-	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
 	self := "tmorais/software-factory"
 	defaults := AdapterModes{Agent: "hybrid", CI: "fake", Risk: "fake", Lander: "fake", Policy: "legacy", Store: "memory", Audit: "fake"}
 	for _, tc := range []struct {
@@ -128,6 +128,12 @@ func TestCreateAdapterAdmission(t *testing.T) {
 		{"store", self, real, func(m *AdapterModes) { m.Store = "memory" }, "store=postgres"},
 		{"audit", self, real, func(m *AdapterModes) { m.Audit = "fake" }, "audit=postgres"},
 		{"unset", self, AdapterModes{}, nil, "agent=http, ci=container, risk=rules, lander=github, policy=cedar, store=postgres, audit=postgres"},
+		// spec: S109-4
+		// spec: S159-1
+		{"token only", self, real, func(m *AdapterModes) { m.GitHubAuth = "github-token" }, "github=github-app"},
+		{"no github auth", self, real, func(m *AdapterModes) { m.GitHubAuth = "" }, "github=github-app"},
+		{"otlp off", self, real, func(m *AdapterModes) { m.OTLP = false }, "otlp=configured"},
+		{"model evidence", self, real, func(m *AdapterModes) { m.LocalModel = false }, "agent-model=ollama/qwen3.8:27b (local)"},
 		// spec: S64-2
 		{"real", self, real, nil, ""},
 		// spec: S64-3
