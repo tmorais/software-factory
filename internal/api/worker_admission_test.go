@@ -68,7 +68,7 @@ func TestWorkerAdmission(t *testing.T) {
 		missing                                                       enumspb.TaskQueueType
 		wantQueue                                                     string
 	}{
-		// spec: S64-4
+		// spec: S64-4, S109-3, S157-3
 		{name: "API only"},
 		{name: "split fake only", fakeWorker: true},
 		{name: "missing workflow", realWorker: true, missing: enumspb.TASK_QUEUE_TYPE_WORKFLOW},
@@ -103,8 +103,7 @@ func TestWorkerAdmission(t *testing.T) {
 				register("fake", fake)
 			}
 			require.NotContains(t, c.queues[selfHostingQueue], "fake")
-			var wo workorder.WorkOrder
-			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo := selfFixture(workorder.ClassBugfix, workorder.A2)
 			wo.Target.Repo = "TMorais/Software-Factory"
 			if tc.sandbox {
 				wo.Target.Repo = "tmorais/factory-sandbox"

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -132,10 +133,21 @@ func (s *Server) parse(w http.ResponseWriter, r *http.Request) (workorder.WorkOr
 		writeJSON(w, http.StatusBadRequest, problem{Error: "malformed work order: " + err.Error()})
 		return wo, false
 	}
+	self := isSelfTarget(wo.Target.Repo)
+	if self && selfCeilingExceeded(wo) { // S49-4: 400, not the generic 422 below.
+		writeJSON(w, http.StatusBadRequest, problem{Error: fmt.Sprintf("%s autonomy %s exceeds the charter ceiling A2 for the self repo", wo.WorkClass, wo.AutonomyLevel)})
+		return wo, false
+	}
+	var problems []string
 	if err := workorder.Validate(wo); err != nil {
 		var ve *workorder.ValidationError
 		errors.As(err, &ve)
-		writeJSON(w, http.StatusUnprocessableEntity, problem{Error: "invalid work order", Problems: ve.Problems})
+		problems = ve.Problems
+	} else if self {
+		problems = validateSelfOrder(wo)
+	}
+	if len(problems) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, problem{Error: "invalid work order", Problems: problems})
 		return wo, false
 	}
 	return wo, true
