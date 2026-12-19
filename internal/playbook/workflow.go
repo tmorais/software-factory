@@ -347,7 +347,14 @@ func (r *run) awaitHuman() (HumanDecision, bool) {
 	sel.AddFuture(workflow.NewTimer(r.ctx, r.cfg.HumanGateTimeout), func(workflow.Future) {})
 	sel.Select(r.ctx)
 	if got {
-		r.audit("gate.human-decided", map[string]string{"by": d.By, "approve": fmt.Sprint(d.Approve)})
+		d.HeadSHA = r.st.HeadSHA
+		d = d.ForSignal()
+		r.st.Decision = &DecisionEvidence{By: d.By, Approve: d.Approve, HeadSHA: d.HeadSHA, ProofRef: d.ProofRef}
+		attrs := map[string]string{"by": d.By, "approve": fmt.Sprint(d.Approve), "head_sha": d.HeadSHA}
+		if d.ProofRef != "" {
+			attrs["proof_ref"] = d.ProofRef
+		}
+		r.audit("gate.human-decided", attrs)
 	}
 	return d, got
 }
