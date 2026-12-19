@@ -29,6 +29,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/tmorais/software-factory/internal/forge"
+	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -88,6 +89,10 @@ func charged(err error, ar agentResponse, called bool) error {
 // Run makes the change on a fresh tree from the base branch.
 func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.AgentResult, error) {
 	wo := req.WorkOrder
+	link, err := sourceLink(wo)
+	if err != nil {
+		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
+	}
 	task, err := TaskFor(wo)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
@@ -116,13 +121,16 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 		return res, nil
 	}
 	res.PRNumber, err = r.gh().EnsurePR(ctx, wo.Target.Repo, branch, wo.Target.BaseBranch,
-		fmt.Sprintf("[factory] %s: %s", wo.WorkClass, firstLine(task)), prBody(wo, ar))
+		fmt.Sprintf("[factory] %s: %s", wo.WorkClass, firstLine(task)), prBody(wo, ar, link))
 	return res, charged(err, ar, true)
 }
 
 // AutoFix continues on the agent's branch with the failing checks as the task.
 func (r *Runner) AutoFix(ctx context.Context, req playbook.AutoFixRequest) (playbook.AgentResult, error) {
 	wo := req.WorkOrder
+	if _, err := sourceLink(wo); err != nil {
+		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
+	}
 	task, err := TaskFor(wo)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
@@ -357,7 +365,48 @@ func truncate(s string, n int) string {
 	return s[:n] + "…"
 }
 
-func prBody(wo workorder.WorkOrder, ar agentResponse) string {
+var sourceSpec = regexp.MustCompile(`^spec:(docs/specs/([1-9][0-9]*)-[a-z0-9][a-z0-9-]*\.md)$`)
+
+// sourceLink checks the compiler's reserved contracts before any side effects (S49-2).
+func sourceLink(wo workorder.WorkOrder) (string, error) {
+	if !strings.EqualFold(wo.Target.Repo, killswitch.DefaultSelfRepo) {
+		return "", nil
+	}
+	invalid := forge.NonRetryable("InvalidSource", errors.New("expected one local issue and matching spec in plan.contracts"))
+	var issue string
+	var spec []string
+	for _, c := range wo.Plan.Contracts {
+		key, _, ok := strings.Cut(c, ":")
+		if !ok {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "issue":
+			if issue != "" {
+				return "", invalid
+			}
+			issue = c
+		case "spec":
+			if spec != nil {
+				return "", invalid
+			}
+			spec = sourceSpec.FindStringSubmatch(c)
+			if spec == nil {
+				return "", invalid
+			}
+		}
+	}
+	if spec == nil || issue != "issue:"+killswitch.DefaultSelfRepo+"#"+spec[2] {
+		return "", invalid
+	}
+	return "Closes #" + spec[2] + "\nSpec: " + spec[1], nil
+}
+
+func prBody(wo workorder.WorkOrder, ar agentResponse, link string) string {
+	// Free-form agent output and verification commands can contain closing directives.
+	if link != "" {
+		return fmt.Sprintf("%s\n\nOpened by the software factory for Work Order `%s`.\n", link, wo.ID)
+	}
 	return fmt.Sprintf("Opened by the software factory.\n\n- Work Order: `%s` (%s, autonomy %s)\n- Model: `%s`, cost $%.4f\n- Verification: `%s`\n\n### Agent summary\n%s\n",
 		wo.ID, wo.WorkClass, wo.AutonomyLevel, ar.Model, ar.CostUSD, wo.Plan.VerificationCommand, truncate(ar.Summary, 8000))
 }
