@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -157,6 +159,91 @@ func TestCreateAdapterAdmission(t *testing.T) {
 			}
 			require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
 			require.Equal(t, []string{wo.ID}, runner.started)
+		})
+	}
+}
+
+// scriptedRunner scripts one Start outcome and the reconciliation lookup that follows it.
+type scriptedRunner struct {
+	fakeRunner
+	startErr  error
+	duringAck func() // runs before Start returns, like a workflow advancing status mid-acknowledgement
+	lookupRun string
+	lookupOK  bool
+	lookupErr error
+	lookedUp  []string
+}
+
+func (r *scriptedRunner) Start(ctx context.Context, wo workorder.WorkOrder) (string, error) {
+	r.started = append(r.started, wo.ID)
+	if r.duringAck != nil {
+		r.duringAck()
+	}
+	if r.startErr != nil {
+		return "", r.startErr
+	}
+	return "run-1", nil
+}
+
+func (r *scriptedRunner) FindRun(_ context.Context, id string) (string, bool, error) {
+	r.lookedUp = append(r.lookedUp, id)
+	return r.lookupRun, r.lookupOK, r.lookupErr
+}
+
+// spec: S109-6
+// spec: S160-2
+func TestSelfStartOutcome(t *testing.T) {
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	const self, other = "TMorais/Software-Factory", "tmorais/factory-sandbox"
+	refused := fmt.Errorf("namespace unknown: %w", ErrStartRefused)
+	for _, tc := range []struct {
+		name, repo  string
+		script      func(*scriptedRunner, *workorder.MemoryStore, string)
+		wantCode    int
+		wantStatus  workorder.Status
+		wantRunID   string
+		wantLookups int
+	}{
+		{"acknowledged", self, func(*scriptedRunner, *workorder.MemoryStore, string) {}, 202, workorder.StatusAccepted, "run-1", 0},
+		{"status advances before the acknowledgement", self, func(r *scriptedRunner, st *workorder.MemoryStore, id string) {
+			r.duringAck = func() { require.NoError(t, st.SetStatus(context.Background(), id, workorder.StatusRunning, "")) }
+		}, 202, workorder.StatusRunning, "run-1", 0},
+		{"terminal before the acknowledgement", self, func(r *scriptedRunner, st *workorder.MemoryStore, id string) {
+			r.duringAck = func() { require.NoError(t, st.SetStatus(context.Background(), id, workorder.StatusLanded, "")) }
+		}, 202, workorder.StatusLanded, "run-1", 0},
+		{"definite refusal releases", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) { r.startErr = refused }, 502, workorder.StatusFailed, "", 0},
+		{"timeout but the workflow exists", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr, r.lookupRun, r.lookupOK = context.DeadlineExceeded, "run-9", true
+		}, 202, workorder.StatusAccepted, "run-9", 1},
+		{"timeout and the workflow is absent keeps the slot", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr = context.DeadlineExceeded
+		}, 502, workorder.StatusAccepted, "", 1},
+		{"timeout and lookup fails keeps the slot", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr, r.lookupErr = errors.New("unavailable"), errors.New("lookup down")
+		}, 502, workorder.StatusAccepted, "", 1},
+		{"ordinary target keeps failing closed", other, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr = context.DeadlineExceeded
+		}, 502, workorder.StatusFailed, "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, store := newServer()
+			s.Adapters = real
+			runner := &scriptedRunner{}
+			s.Runner = runner
+			var wo workorder.WorkOrder
+			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo.Target.Repo = tc.repo
+			tc.script(runner, store, wo.ID)
+			body, err := json.Marshal(wo)
+			require.NoError(t, err)
+			rr := do(s.Handler(), "POST", "/v1/workorders", body)
+			require.Equal(t, tc.wantCode, rr.Code, rr.Body.String())
+			rec, err := store.Get(context.Background(), wo.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantStatus, rec.Status)
+			require.Equal(t, tc.wantRunID, rec.RunID)
+			require.Len(t, runner.lookedUp, tc.wantLookups)
+			require.Len(t, runner.started, 1, "never start twice")
 		})
 	}
 }

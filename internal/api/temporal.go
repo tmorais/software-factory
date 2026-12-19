@@ -2,11 +2,14 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	enumspb "go.temporal.io/api/enums/v1"
 
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 
@@ -72,9 +75,35 @@ func (t TemporalRunner) Start(ctx context.Context, wo workorder.WorkOrder) (stri
 		Memo:      map[string]any{"tenant": wo.Tenant, "class": wo.WorkClass},
 	}, playbook.Workflow, playbook.Input{WorkOrder: wo, Config: t.Config})
 	if err != nil {
-		return "", err
+		return "", classifyStart(err)
 	}
 	return run.GetRunID(), nil
+}
+
+// classifyStart marks the Temporal errors that prove no workflow was created. Timeouts, cancellation,
+// unavailability and anything unrecognised stay uncertain.
+func classifyStart(err error) error {
+	var invalid *serviceerror.InvalidArgument
+	var namespace *serviceerror.NamespaceNotFound
+	var denied *serviceerror.PermissionDenied
+	if errors.As(err, &invalid) || errors.As(err, &namespace) || errors.As(err, &denied) {
+		return fmt.Errorf("%w: %w", ErrStartRefused, err)
+	}
+	return err
+}
+
+// FindRun reports the current run of the workflow whose ID is the Work Order ID. Absence is
+// (_, false, nil); any other failure is an error, never "not found".
+func (t TemporalRunner) FindRun(ctx context.Context, id string) (string, bool, error) {
+	desc, err := t.Client.DescribeWorkflowExecution(ctx, id, "")
+	var missing *serviceerror.NotFound
+	if errors.As(err, &missing) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return desc.GetWorkflowExecutionInfo().GetExecution().GetRunId(), true, nil
 }
 
 func (t TemporalRunner) Decide(ctx context.Context, id string, d playbook.HumanDecision) error {
