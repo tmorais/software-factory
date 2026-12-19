@@ -279,10 +279,11 @@ func (l *Lander) merge(ctx context.Context, gh forge.GitHub, repo string, req pl
 			case statusCheckHit.MatchString(body):
 				runs, cerr := gh.CheckRuns(ctx, repo, sha)
 				if cerr == nil {
-					if _, failed := forge.Summarize(runs); len(failed) > 0 {
-						if sha != req.HeadSHA {
+					if sha != req.HeadSHA {
+						if failed, err := gh.RequiredFailures(ctx, req.PRNumber, sha, runs); err == nil && len(failed) > 0 {
 							return "", redAfterUpdate(playbook.ChecksResult{HeadSHA: sha, Failures: failed})
 						}
+					} else if _, failed := forge.Summarize(runs); len(failed) > 0 {
 						return "", forge.NonRetryable("ChecksRed", fmt.Errorf("required checks failed on %s: %v", sha, failed))
 					}
 				}

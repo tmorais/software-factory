@@ -30,3 +30,19 @@ Never land an exhausted or halted run.
 
 Given a mismatched verdict, missing details, another landing error or a
 pre-change history, when landing fails, then fail without starting a fixer.
+
+### S68-4 Duplicate or delayed approval
+
+After a landing repair, the human decision must include `head_sha` for the
+current repaired revision. Ignore unbound or stale decisions, including
+duplicates queued at the first gate and signals delivered after the next
+gate opens. Keep the original gate deadline. A timeout rejects the run.
+The first gate retains compatibility with existing clients.
+
+### S68-5 Required checks are pending
+
+When GitHub blocks a merge after update-branch, confirm a completed failure
+on the updated commit with GitHub's CheckRun.isRequired for this PR. If
+required verification is pending and optional docs failed, keep polling.
+Missing, mismatched or unavailable evidence cannot authorize Auto-Fix.
+If the merge remains blocked, time out without writing a fix.

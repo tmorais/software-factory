@@ -221,6 +221,7 @@ func (r *run) execute() (State, error) {
 	// reuse the same attempt counter and spend across every landing cycle.
 	recoverRed := workflow.GetVersion(r.ctx, "lander-autofix", workflow.DefaultVersion, 1) == 1
 	var updated *ChecksResult
+	requireDecisionHead := false
 	for {
 		// 2. PR loop: checks, Auto-Fix from A2 up.
 		canFix := r.wo.AutonomyLevel.Rank() >= workorder.A2.Rank()
@@ -319,7 +320,7 @@ func (r *run) execute() (State, error) {
 		if green {
 			r.st.Approver = "policy"
 		} else {
-			d, ok := r.awaitHuman()
+			d, ok := r.awaitHuman(requireDecisionHead)
 			if !ok {
 				return r.finish(workorder.StatusRejected, fmt.Sprintf("no human decision within %s", r.cfg.HumanGateTimeout))
 			}
@@ -342,6 +343,7 @@ func (r *run) execute() (State, error) {
 			if recoverRed && errors.As(err, &failure) && failure.Type() == ChecksRedAfterUpdate &&
 				failure.Details(&red) == nil && !red.Passed && red.HeadSHA != "" && red.HeadSHA != lr.HeadSHA {
 				r.st.HeadSHA, r.st.Approver, r.st.Risk = red.HeadSHA, "", ""
+				requireDecisionHead = workflow.GetVersion(r.ctx, "lander-repair-decision-head", workflow.DefaultVersion, 1) == 1
 				updated = &red
 				continue
 			}
@@ -360,7 +362,7 @@ func (r *run) execute() (State, error) {
 	}
 }
 
-func (r *run) awaitHuman() (HumanDecision, bool) {
+func (r *run) awaitHuman(requireHead bool) (HumanDecision, bool) {
 	r.setStatus(workorder.StatusAwaitingHuman, "risk "+string(r.st.Risk)+" or autonomy "+string(r.wo.AutonomyLevel)+" needs a human")
 	r.audit("gate.human-requested", nil)
 	ch := workflow.GetSignalChannel(r.ctx, SignalHumanDecision)
@@ -369,7 +371,15 @@ func (r *run) awaitHuman() (HumanDecision, bool) {
 	sel := workflow.NewSelector(r.ctx)
 	sel.AddReceive(ch, func(c workflow.ReceiveChannel, _ bool) { c.Receive(r.ctx, &d); got = true })
 	sel.AddFuture(workflow.NewTimer(r.ctx, r.cfg.HumanGateTimeout), func(workflow.Future) {})
-	sel.Select(r.ctx)
+	// Keep one deadline across buffered and delayed stale decisions.
+	for {
+		sel.Select(r.ctx)
+		if !got || !requireHead || d.HeadSHA == r.st.HeadSHA {
+			break
+		}
+		got = false
+		d = HumanDecision{}
+	}
 	if got {
 		r.audit("gate.human-decided", map[string]string{"by": d.By, "approve": fmt.Sprint(d.Approve)})
 	}

@@ -50,7 +50,15 @@ func TestUpdatedHeadRepeatsReview(t *testing.T) {
 	h := newHarness(t, w, playbook.Ports{Lander: l, Agent: a})
 	for i, by := range []string{"first", "second"} {
 		h.env.RegisterDelayedCallback(func() {
-			h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: by})
+			var mid playbook.State
+			v, err := h.env.QueryWorkflow(playbook.QueryState)
+			require.NoError(t, err)
+			require.NoError(t, v.Get(&mid))
+			require.Equal(t, workorder.StatusAwaitingHuman, mid.Status)
+			if i == 1 {
+				h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: "stale", HeadSHA: l.requests[0].HeadSHA})
+			}
+			h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: by, HeadSHA: mid.HeadSHA})
 		}, time.Hour*time.Duration(i+1))
 	}
 	st := h.run(t, w)
@@ -118,6 +126,34 @@ func TestUpdatedHeadStops(t *testing.T) {
 			} else {
 				require.Len(t, l.requests, 1)
 			}
+		})
+	}
+}
+
+// spec: S68-1
+// spec: S68-4
+func TestUpdatedHeadRejectsDuplicateApproval(t *testing.T) {
+	for _, delay := range []time.Duration{0, time.Hour} {
+		t.Run(delay.String(), func(t *testing.T) {
+			w := wo(workorder.A2)
+			l := &updateLander{red: 1}
+			h := newHarness(t, w, playbook.Ports{Lander: l})
+			approve := func() {
+				h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: "first"})
+			}
+			h.env.RegisterDelayedCallback(func() {
+				approve()
+				if delay == 0 {
+					approve()
+				}
+			}, time.Hour)
+			if delay != 0 {
+				h.env.RegisterDelayedCallback(approve, time.Hour+delay)
+			}
+			st := h.run(t, w)
+			require.Len(t, l.requests, 1)
+			require.Equal(t, workorder.StatusRejected, st.Status)
+			require.Empty(t, st.MergeSHA)
 		})
 	}
 }
