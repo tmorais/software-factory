@@ -1,0 +1,31 @@
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	0.470s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	0.666s
+ok  	github.com/tmorais/software-factory/deploy/local	0.334s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	21.811s
+ok  	github.com/tmorais/software-factory/internal/api	1.539s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.707s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.378s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	6.149s
+ok  	github.com/tmorais/software-factory/internal/forge	1.063s
+ok  	github.com/tmorais/software-factory/internal/killswitch	0.237s
+ok  	github.com/tmorais/software-factory/internal/lander	1.112s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.485s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.364s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.201s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.349s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.393s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.253s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.254s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.217s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	2.949s
+cd agents && <worktree>/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 48%]
+........................................................................ [ 97%]
+....                                                                     [100%]
+148 passed in 13.80s
+make $t  25.02s user 23.06s system 123% cpu 39.049 total

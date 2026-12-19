@@ -1,0 +1,6 @@
+sanitize_proof: clean ($TMPDIR/.proofs/pr-7/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+sanitize_proof: clean ($TMPDIR/.proofs/pr-7/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+unsanitized and hashed True True external changed True 0o444
+f6ed42a9d765eeb230a069bbc3d5dc346b2669594bb0b83cc6d14d5d967b8961
+cli exit 0
+ProofError
