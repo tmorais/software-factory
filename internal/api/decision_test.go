@@ -30,6 +30,7 @@ func (f *decisionRunner) Emit(_ context.Context, e playbook.AuditEvent) error {
 	return f.auditErr
 }
 
+// spec: S69-4
 // spec: S69-1
 // spec: S69-2
 func TestSelfDecision(t *testing.T) {
@@ -43,6 +44,8 @@ func TestSelfDecision(t *testing.T) {
 		{"review", reviewer, agent, head, proof, 202},
 		{"owner", "owner", owner, head, proof, 202},
 		{"reject", "owner", owner, head, "", 202},
+		{"reject basic", "owner", owner, head, "", 202},
+		{"reject prose", "owner", owner, head, "", 202},
 		{"spoof", reviewer, "", head, proof, 403},
 		{"wrong", "owner", agent, head, proof, 403},
 		{"unlisted", "mallory", owner, head, proof, 403},
@@ -93,8 +96,15 @@ func TestSelfDecision(t *testing.T) {
 				f.auditErr = context.DeadlineExceeded
 			}
 			require.NoError(t, store.SetStatus(context.Background(), wo.ID, status, ""))
-			approve := tc.name != "reject"
-			body := fmt.Sprintf(`{"by":%q,"approve":%t,"head_sha":%q,"proof_ref":%q,"reason":"ghp_plantedcredential123456789"}`, tc.by, approve, tc.sha, tc.proof)
+			approve := !strings.HasPrefix(tc.name, "reject")
+			input := "ghp_plantedcredential123456789"
+			switch tc.name {
+			case "reject basic":
+				input = "Basic\u00a0dXNlcjpwYXNz"
+			case "reject prose":
+				input = "missing basic tests"
+			}
+			body := fmt.Sprintf(`{"by":%q,"approve":%t,"head_sha":%q,"proof_ref":%q,"reason":%q}`, tc.by, approve, tc.sha, tc.proof, input)
 			if tc.name == "missing approve" {
 				body = strings.Replace(body, `"approve":true,`, "", 1)
 			}
@@ -110,6 +120,9 @@ func TestSelfDecision(t *testing.T) {
 				reason := ""
 				if !approve {
 					reason = "details redacted"
+					if tc.name == "reject prose" {
+						reason = input
+					}
 				}
 				require.Equal(t, []playbook.HumanDecision{{Reason: reason, By: tc.by, Approve: approve, HeadSHA: head, ProofRef: tc.proof}}, f.decisions)
 				require.Empty(t, f.events)

@@ -1,6 +1,8 @@
 package playbook
 
 import (
+	"bytes"
+	"encoding/base64"
 	"regexp"
 	"strings"
 )
@@ -17,6 +19,20 @@ type DecisionEvidence struct {
 // Also screen unlabeled hex bearer credentials used by local decision clients.
 var decisionCredential = regexp.MustCompile(`(?i)gh[pousr]_|github_pat_|(AKIA|ASIA)[A-Z0-9]{16}|bearer\s|://|private key|password|secret|token\s*[:=]|api[_ -]?key|authorization|sk-ant-|sk-[a-z0-9_-]{12}|[a-f0-9]{64}`)
 
+// Match standalone Basic values after whitespace normalization. Check the
+// decoded user:password separator so ordinary prose stays readable.
+var basicValue = regexp.MustCompile(`(?i)\bbasic ([a-z0-9+/]+)`)
+
+func containsBasicCredential(reason string) bool {
+	for _, match := range basicValue.FindAllStringSubmatch(reason, -1) {
+		decoded, err := base64.RawStdEncoding.DecodeString(match[1])
+		if err == nil && bytes.ContainsRune(decoded, ':') {
+			return true
+		}
+	}
+	return false
+}
+
 // ForSignal removes unused or unsafe text before Temporal persists the signal.
 // Apply it again in the workflow for signals from older clients.
 func (d HumanDecision) ForSignal() HumanDecision {
@@ -24,7 +40,7 @@ func (d HumanDecision) ForSignal() HumanDecision {
 		d.Reason = ""
 	} else {
 		d.Reason = strings.Join(strings.Fields(d.Reason), " ")
-		if decisionCredential.MatchString(d.Reason) {
+		if decisionCredential.MatchString(d.Reason) || containsBasicCredential(d.Reason) {
 			d.Reason = "details redacted"
 		} else if r := []rune(d.Reason); len(r) > 500 {
 			d.Reason = string(r[:499]) + "…"

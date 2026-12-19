@@ -53,11 +53,22 @@ func (r completedRunner) State(context.Context, string) (playbook.State, error) 
 // spec: S69-4
 // spec: S69-3
 func TestDecisionEvidence(t *testing.T) {
-	for _, approve := range []bool{true, false} {
+	const githubToken = "ghp_plantedcredential123456789"
+	const basicToken = "dXNlcjpwYXNz"
+	for _, tc := range []struct {
+		approve               bool
+		reason, planted, want string
+	}{
+		{true, githubToken, githubToken, ""},
+		{false, githubToken, githubToken, "details redacted"},
+		{false, "Basic\u00a0" + basicToken, basicToken, "details redacted"},
+		{false, "missing basic tests", "", "missing basic tests"},
+	} {
+		approve := tc.approve
 		w := wo(workorder.A2)
 		h := newHarness(t, w, playbook.Ports{})
-		const planted = "ghp_plantedcredential123456789"
-		d := playbook.HumanDecision{Reason: planted, By: "owner", Approve: approve, ProofRef: strings.Repeat("a", 64)}
+
+		d := playbook.HumanDecision{Reason: tc.reason, By: "owner", Approve: approve, ProofRef: strings.Repeat("a", 64)}
 		h.env.RegisterDelayedCallback(func() { h.env.SignalWorkflow(playbook.SignalHumanDecision, d) }, time.Minute)
 		st := h.run(t, w)
 		require.NotEmpty(t, st.HeadSHA)
@@ -65,9 +76,11 @@ func TestDecisionEvidence(t *testing.T) {
 		require.Equal(t, &playbook.DecisionEvidence{By: d.By, Approve: approve, ProofRef: d.ProofRef, HeadSHA: d.HeadSHA}, st.Decision)
 		audit, err := json.Marshal(h.audit.Events)
 		require.NoError(t, err)
-		require.NotContains(t, string(audit), planted)
+		if tc.planted != "" {
+			require.NotContains(t, string(audit), tc.planted)
+		}
 		if !approve {
-			require.Contains(t, string(audit), "rejected by owner: details redacted")
+			require.Contains(t, string(audit), "rejected by owner: "+tc.want)
 		}
 		store := workorder.NewMemoryStore()
 		_, err = store.Create(context.Background(), w)
@@ -77,7 +90,12 @@ func TestDecisionEvidence(t *testing.T) {
 		rr := httptest.NewRecorder()
 		server.Handler().ServeHTTP(rr, httptest.NewRequest("GET", "/v1/workorders/"+w.ID, nil))
 		require.Equal(t, 200, rr.Code)
-		require.NotContains(t, rr.Body.String(), planted)
+		if tc.planted != "" {
+			require.NotContains(t, rr.Body.String(), tc.planted)
+		}
+		if !approve {
+			require.Contains(t, rr.Body.String(), "rejected by owner: "+tc.want)
+		}
 		var response struct {
 			Run struct{ Decision map[string]any }
 		}
@@ -104,6 +122,10 @@ func TestDecisionEvidence(t *testing.T) {
 func TestDecisionSignalReason(t *testing.T) {
 	for input, want := range map[string]string{
 		"missing\n  tests":           "missing tests",
+		"bAsIc\tYTo=":                "details redacted",
+		"Basic YTpi":                 "details redacted",
+		"missing basic tests":        "missing basic tests",
+		"missing basic coverage":     "missing basic coverage",
 		"password=planted":           "details redacted",
 		"postgres://user:planted@db": "details redacted",
 		strings.Repeat("a", 64):      "details redacted",

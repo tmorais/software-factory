@@ -53,6 +53,8 @@ implementers or in Work Orders. Restart factoryd to rotate. This authenticates p
 - When the API sends it or a workflow consumes a legacy signal
 - Then discard approval text, replace credential-bearing rejection text with details redacted,
   and retain only evidence in run.decision. GET and audit must omit the credential.
+  Screen standalone HTTP Basic credentials even with nonbreaking whitespace before signaling
+  and during legacy signal consumption. Preserve ordinary prose such as “missing basic tests”.
   Preserve safe explanations for #67 as a single line up to 500 characters. Pattern screening
   cannot detect arbitrary unlabeled secrets. Never include credentials in free text.
 - Test level: HTTP and Temporal integration
