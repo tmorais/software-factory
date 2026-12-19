@@ -1,65 +1,66 @@
-# PR #169 review for #155
+# PR #169 second review for #155
 
-Reviewed 7d1c74bd0251025ed7592a3e4f5ae8d1b08344e3 against merge base 62e867a30897c1c010c7bd6bfb256caccfd27bff on 2026-12-19 UTC. go version go1.27.5 darwin/arm64, Python 3.14.8, Docker version 29.10.2, build 57d3ebd.
+Reviewed 37355735c811389fdd180c0b6f6d375471fc13f1 against merge base 62e867a30897c1c010c7bd6bfb256caccfd27bff on 2026-12-19 UTC. Go 1.27.5 darwin/arm64, Python 3.14.8, Docker 29.10.2.
 
-## Review results
+All three [original findings](https://github.com/tmorais/software-factory/pull/169#issuecomment-7873681476) are fixed. Changes requested for the remaining error contract in [spec 155](../../specs/155-proof-bundle.md). No live publication or AWS calls.
 
-Changes requested. The trailing newline is included in the SHA256 and the in-memory verifier checks exact blob bytes. Three temporary fixture checks failed. No live publication, model inference in tests, or AWS calls were needed.
+## Independent checks
 
-| Command | Exit | Passed / failed / skipped | Seconds |
-|---|---|---|---|
-| make lint | 0 | 1 target / 0 / 0 | 1.630 |
-| make test | 0 | 446 Go and 148 Python / 0 / 28 Go | 39.049 |
-| make test-e2e | 0 | 1 package / 0 / 0 packages | 15.524 |
-| make test-pg | 0 | 68 tests and subtests / 0 / 0 | 3.018 |
+The probes used a temporary repo root, synthetic data and a hash function that fails if called on unsafe evidence. A skipped .git/log, an outside hard link and an unreadable subdirectory all raised ProofError before hashing. Outside bytes and mode 0640 survived. Separate CLI processes accepted the original and restored log and refused changed, added and removed logs with unchanged summary, digest and head.
 
-Go counts include subtests from the JSON rerun. The unit suite skipped 27 database cases covered separately on isolated Postgres 16 and TestStartRefusesBusyConsolePort because port 18088 was occupied. The Python JUnit rerun also passed 148 tests.
+- scripts/factory_proof.py L107 reads a mode 000 regular log without translating PermissionError. The caller expecting ProofError cannot handle the refusal as specified. Normalize filesystem errors at the public staging and verification boundaries, including reads during hashing, and test with an unreadable file before hashing.
+- scripts/factory_proof.py L144–150 indexes the decoded manifest without checking its type. Replacing the external manifest with JSON [] raises TypeError and prints a traceback. Validate the top-level object before indexing and assert a clean refusal with exit 1. Neither case accepted bad evidence.
 
-## Scenario coverage
+## Local evidence
 
-All locations refer to agents/tests/test_factory_proof.py. S112-8 covers only the local blob comparison here. Live reconciliation belongs to later work.
+| Command | Direct exit | Pass | Fail | Skip | Seconds |
+|---|---|---|---|---|---|
+| make lint | 0 | 1 target | 0 | 0 | 3.005 |
+| make test | 0 | 480 Go including subtests and 151 Python | 0 | 28 Go | 92.44 |
+| make test-e2e | 0 | 1 package | 0 | 0 packages | 19.425 |
+| make test-pg | 0 | 68 including subtests | 0 | 0 | 3.537 |
+
+The Go JSON and Python JUnit reruns supply the counts. Postgres on isolated port 55169 covered the 27 database skips. TestStartRefusesBusyConsolePort skipped because 18088 was occupied. The wrapper summary overlooked skips. Logs are trimmed to 300 lines plus failure and skip lines. Raw output stays local.
+
+## Scenario trace
+
+All tests are in agents/tests/test_factory_proof.py.
 
 | Scenario | Given, action and expectation | Test and line | Result |
 |---|---|---|---|
-| S155-1 / S112-1 | Stage a canary and newline, freeze the sanitized bytes and hash exactly | test_stage_proof L58 | Pass |
-| S155-2 / S112-2 | Reject unsafe input before hashing | test_unsafe_proof L82 | 12 passed, two additional probes failed |
-| S155-3 | Match frozen bytes and head to return digest | test_publish_proof L137, test_cli L173 | Pass |
-| S155-4 / S112-8 (partial) | Reject bad or missing blobs, moved head and changes after staging | test_publish_proof L137, test_cli L173 | Unit tests passed, CLI log replacement probe failed |
-| S155-5 | Repeat stage and verification without changing bytes | test_stage_proof L58, test_publish_proof L137 | Pass |
+| S155-1 / S112-1 | Stage a canary with newline, freeze and hash sanitized bytes | test_stage_proof L58, test_cli L195 | Pass |
+| S155-2 / S112-2 | Reject unsafe inputs before hashing | test_unsafe_proof L82 | 15 passed, additional unreadable regular file probe raised the wrong exception |
+| S155-3 | Verify matching bytes and head, return digest | test_publish_proof L158, test_cli L195 | Pass |
+| S155-4 / S112-8 local comparison | Refuse blob, head and log changes | test_publish_proof L158, test_cli L195 | Pass, malformed manifest separately triggered traceback |
+| S155-5 | Repeat staging and verification without changing bytes | test_stage_proof L58, test_publish_proof L158 | Pass |
 
 ## Gates
 
 | Gate | Result | Evidence |
 |---|---|---|
-| 1 Tracking | Pass | main, #155, project 2 In Review, P09, ADR-0025, self-hosting, docs/specs/155-proof-bundle.md |
-| 2 CI | Pass | Six green checks on reviewed code |
-| 3 Scope | Pass | Script, tests, child spec and only the parent spec from cc6b4d1 |
-| 4 Invariants | Pass | No workflow or replay, contract, policy, kill switch, budget, agent restrictions or AWS changes. Model-free fixtures |
-| 5 Decisions | Pass | Standard library, existing ADR-0024 and ADR-0025 |
-| 6 Local suites | Pass | Four direct exits 0 with skips disclosed above |
-| 7 Spec | Fail | S155-2 and S155-4 counterexamples below |
-| 8 Hygiene | Pass | Synthetic canary, no generated binaries, P09 commits |
+| 1 Tracking | Pass | main, #155, project 2 In Review, P09, ADR-0025, self-hosting and matching spec |
+| 2 CI | Pass | Six checks on reviewed code, branch behind main |
+| 3 Scope | Pass | Proof script, tests and specs, prior reviewer evidence |
+| 4 Invariants | Pass | Local fixtures only, no workflow, policy, budget, kill switch, agent or AWS changes |
+| 5 Decisions | Pass | Standard library under ADR-0024 and ADR-0025 |
+| 6 Suites | Hold | Direct exits 0, one uncovered console skip |
+| 7 Spec | Fail | Error contract above |
+| 8 Hygiene | Pass | Synthetic fixtures, P09 commits, no generated binaries |
 
-1. `scripts/factory_proof.py:87–95,120–129` accepts files the sanitizer skips. With a valid summary and a synthetic token in `.git/log`, both sanitizer passes printed clean. The unchanged token was still in the file and its digest appeared in `Bundle.files`. The sanitizer excludes every path containing `.git` at `scripts/sanitize_proof.py:143`. Reject skipped entries before hashing and fail on traversal errors instead of silently omitting unreadable directories. Test that no digest is computed (S155-2).
-2. `scripts/factory_proof.py:93–95,120–127` treats a hard link as a safe regular file. Linking a log to an outside fixture changed the outside bytes and set its mode to 0444. Refuse multiply linked files before any sanitizer write or chmod. Assert outside bytes and permissions stay intact (S155-2).
-3. `scripts/factory_proof.py:169–172` builds the CLI verification baseline from the current directory. Replacing a log after staging and keeping the original summary, digest and head produced exit 0. Carry the original file hashes from staging through a trusted manifest or caller input and test changed, added and removed logs through the CLI (S155-4).
+## Local Ollama wrapper
 
-## Serialized Claude Code validation
-
-Local Ollama only, no hosted fallback. Each invocation reported its make target passed. Counts come from modelUsage.
-
-| Target | Exit | Model | Input | Output | Cache read | Permission denials |
+| Target | Claude exit | Model | Input | Output | Cache read | Permission denials |
 |---|---|---|---|---|---|---|
-| lint | 0 | qwen3.8:27b | 551 | 140 | 971 | 0 |
-| test | 0 | qwen3.8:27b | 1169 | 245 | 982 | 0 |
-| test-e2e | 0 | qwen3.8:27b | 569 | 183 | 1027 | 0 |
-| test-pg | 0 | qwen3.8:27b | 2851 | 490 | 1002 | 0 |
+| lint | 0 | qwen3.8:27b | 722 | 133 | 762 | 0 |
+| test | 0 | qwen3.8:27b | 1150 | 212 | 951 | 0 |
+| test-e2e | 0 | qwen3.8:27b | 569 | 211 | 992 | 0 |
+| test-pg | 0 | qwen3.8:27b | 2451 | 327 | 1386 | 0 |
 
-## Reviewed CI runs
+## CI on 3735573
 
-- [work-item](https://github.com/tmorais/software-factory/actions/runs/50526705139/job/155903872015) — SUCCESS
-- [agents](https://github.com/tmorais/software-factory/actions/runs/50525959149/job/155901541613) — SUCCESS
-- [compose-demo](https://github.com/tmorais/software-factory/actions/runs/50525959149/job/155901541586) — SUCCESS
-- [go](https://github.com/tmorais/software-factory/actions/runs/50525959149/job/155901541404) — SUCCESS
-- [images](https://github.com/tmorais/software-factory/actions/runs/50525959149/job/155901541684) — SUCCESS
-- [egress](https://github.com/tmorais/software-factory/actions/runs/50525959149/job/155901541655) — SUCCESS
+- [agents](https://github.com/tmorais/software-factory/actions/runs/50532561082/job/155922145208) SUCCESS
+- [go](https://github.com/tmorais/software-factory/actions/runs/50532561082/job/155922145286) SUCCESS
+- [work-item](https://github.com/tmorais/software-factory/actions/runs/50532561217/job/155922145379) SUCCESS
+- [compose-demo](https://github.com/tmorais/software-factory/actions/runs/50532561082/job/155922145277) SUCCESS
+- [images](https://github.com/tmorais/software-factory/actions/runs/50532561082/job/155922145310) SUCCESS
+- [egress](https://github.com/tmorais/software-factory/actions/runs/50532561082/job/155922144946) SUCCESS

@@ -14,21 +14,21 @@ test-pg: Postgres at 127.0.0.1:55169
 === RUN   TestPostgresStoreContract/List
 === RUN   TestPostgresStoreContract/ListLimitIsBounded
 === RUN   TestPostgresStoreContract/ListSinceSeesStatusChange
---- PASS: TestPostgresStoreContract (1.04s)
-    --- PASS: TestPostgresStoreContract/CreateThenGet (0.27s)
-    --- PASS: TestPostgresStoreContract/DuplicateCreateConflicts (0.08s)
-    --- PASS: TestPostgresStoreContract/ConcurrentCreateOneWins (0.13s)
-    --- PASS: TestPostgresStoreContract/GetMissing (0.06s)
-    --- PASS: TestPostgresStoreContract/SetStatusMissing (0.04s)
-    --- PASS: TestPostgresStoreContract/SetStatus (0.18s)
+--- PASS: TestPostgresStoreContract (1.59s)
+    --- PASS: TestPostgresStoreContract/CreateThenGet (0.50s)
+    --- PASS: TestPostgresStoreContract/DuplicateCreateConflicts (0.29s)
+    --- PASS: TestPostgresStoreContract/ConcurrentCreateOneWins (0.16s)
+    --- PASS: TestPostgresStoreContract/GetMissing (0.05s)
+    --- PASS: TestPostgresStoreContract/SetStatusMissing (0.03s)
+    --- PASS: TestPostgresStoreContract/SetStatus (0.23s)
         --- PASS: TestPostgresStoreContract/SetStatus/sets_run_id (0.04s)
-        --- PASS: TestPostgresStoreContract/SetStatus/empty_run_id_keeps_previous (0.05s)
-        --- PASS: TestPostgresStoreContract/SetStatus/non-empty_run_id_overwrites (0.04s)
+        --- PASS: TestPostgresStoreContract/SetStatus/empty_run_id_keeps_previous (0.06s)
+        --- PASS: TestPostgresStoreContract/SetStatus/non-empty_run_id_overwrites (0.07s)
         --- PASS: TestPostgresStoreContract/SetStatus/status_only (0.06s)
-    --- PASS: TestPostgresStoreContract/RecordsAreIndependent (0.08s)
-    --- PASS: TestPostgresStoreContract/List (0.06s)
-    --- PASS: TestPostgresStoreContract/ListLimitIsBounded (0.10s)
-    --- PASS: TestPostgresStoreContract/ListSinceSeesStatusChange (0.04s)
+    --- PASS: TestPostgresStoreContract/RecordsAreIndependent (0.05s)
+    --- PASS: TestPostgresStoreContract/List (0.07s)
+    --- PASS: TestPostgresStoreContract/ListLimitIsBounded (0.14s)
+    --- PASS: TestPostgresStoreContract/ListSinceSeesStatusChange (0.06s)
 === RUN   TestMigrationsIdempotent
 --- PASS: TestMigrationsIdempotent (0.06s)
 === RUN   TestConcurrentOpen
@@ -36,7 +36,7 @@ test-pg: Postgres at 127.0.0.1:55169
 === RUN   TestOpenFailsOnBadDSN
 --- PASS: TestOpenFailsOnBadDSN (0.00s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	1.315s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	1.833s
 === RUN   TestCanonicalIsStable
 --- PASS: TestCanonicalIsStable (0.00s)
 === RUN   TestLinkHashDefinition
@@ -62,35 +62,35 @@ ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	1.315s
     --- PASS: TestCheckLink/rows_swapped (0.00s)
     --- PASS: TestCheckLink/forged_row_appended (0.00s)
 === RUN   TestPostgresAuditEventsForWorkOrder
---- PASS: TestPostgresAuditEventsForWorkOrder (0.14s)
+--- PASS: TestPostgresAuditEventsForWorkOrder (0.09s)
 === RUN   TestPostgresAuditAppendAndVerify
---- PASS: TestPostgresAuditAppendAndVerify (0.06s)
+--- PASS: TestPostgresAuditAppendAndVerify (0.10s)
 === RUN   TestPostgresAuditIdempotent
---- PASS: TestPostgresAuditIdempotent (0.06s)
+--- PASS: TestPostgresAuditIdempotent (0.08s)
 === RUN   TestPostgresAuditConcurrentAppends
---- PASS: TestPostgresAuditConcurrentAppends (0.22s)
+--- PASS: TestPostgresAuditConcurrentAppends (0.30s)
 === RUN   TestPostgresAuditAppendOnly
---- PASS: TestPostgresAuditAppendOnly (0.05s)
+--- PASS: TestPostgresAuditAppendOnly (0.07s)
 === RUN   TestPostgresAuditTamperDetected
 === RUN   TestPostgresAuditTamperDetected/event_edited
 === RUN   TestPostgresAuditTamperDetected/hash_edited
 === RUN   TestPostgresAuditTamperDetected/row_rewritten_consistently
 === RUN   TestPostgresAuditTamperDetected/middle_row_deleted
 === RUN   TestPostgresAuditTamperDetected/forged_row_appended
---- PASS: TestPostgresAuditTamperDetected (0.34s)
-    --- PASS: TestPostgresAuditTamperDetected/event_edited (0.07s)
-    --- PASS: TestPostgresAuditTamperDetected/hash_edited (0.08s)
-    --- PASS: TestPostgresAuditTamperDetected/row_rewritten_consistently (0.06s)
-    --- PASS: TestPostgresAuditTamperDetected/middle_row_deleted (0.07s)
-    --- PASS: TestPostgresAuditTamperDetected/forged_row_appended (0.05s)
+--- PASS: TestPostgresAuditTamperDetected (0.41s)
+    --- PASS: TestPostgresAuditTamperDetected/event_edited (0.08s)
+    --- PASS: TestPostgresAuditTamperDetected/hash_edited (0.07s)
+    --- PASS: TestPostgresAuditTamperDetected/row_rewritten_consistently (0.05s)
+    --- PASS: TestPostgresAuditTamperDetected/middle_row_deleted (0.06s)
+    --- PASS: TestPostgresAuditTamperDetected/forged_row_appended (0.14s)
 === RUN   TestPostgresAuditMigrationsIdempotent
---- PASS: TestPostgresAuditMigrationsIdempotent (0.05s)
+--- PASS: TestPostgresAuditMigrationsIdempotent (0.10s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	1.123s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	1.358s
 === RUN   TestLandHappyPathMergesPinnedSHA
 --- PASS: TestLandHappyPathMergesPinnedSHA (0.00s)
 === RUN   TestLandUpdateBranchNewSHAIsReverifiedThenMerged
---- PASS: TestLandUpdateBranchNewSHAIsReverifiedThenMerged (0.01s)
+--- PASS: TestLandUpdateBranchNewSHAIsReverifiedThenMerged (0.00s)
 === RUN   TestLandRedChecksAfterUpdateNeverMerge
 --- PASS: TestLandRedChecksAfterUpdateNeverMerge (0.00s)
 === RUN   TestLandWithoutVerifierRefusesChangedHead
@@ -134,11 +134,10 @@ ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	1.123s
 === RUN   TestMemLockerContextCancel
 --- PASS: TestMemLockerContextCancel (0.01s)
 === RUN   TestPGLockerSerializesAcrossPools
---- PASS: TestPGLockerSerializesAcrossPools (0.11s)
+--- PASS: TestPGLockerSerializesAcrossPools (0.10s)
 === RUN   TestLandFeedsQueueView
 --- PASS: TestLandFeedsQueueView (0.30s)
 === RUN   TestLandRemovesWaiterThatTimesOutOrIsCancelled
 --- PASS: TestLandRemovesWaiterThatTimesOutOrIsCancelled (0.03s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/lander	1.079s
-make $t  1.69s user 2.03s system 123% cpu 3.018 total
+ok  	github.com/tmorais/software-factory/internal/lander	1.049s
