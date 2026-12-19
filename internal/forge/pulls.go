@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // PullRequest is the subset of a GitHub pull request the Lander reads.
@@ -63,4 +64,29 @@ func (g GitHub) MergePR(ctx context.Context, repo string, n int, sha, title stri
 		return "", fmt.Errorf("github merge PR %d: response says not merged", n)
 	}
 	return out.SHA, nil
+}
+
+// CommentOnce reconciles ambiguous POST results before retrying.
+func (g GitHub) CommentOnce(ctx context.Context, repo string, n int, runID, body string) error {
+	pr, err := g.PullRequest(ctx, repo, n)
+	if err != nil || pr.State != "open" {
+		return err
+	}
+	path := fmt.Sprintf("/repos/%s/issues/%d/comments", repo, n)
+	marker := "<!-- factory-terminal:" + runID + " -->"
+	for page := 1; ; page++ {
+		var comments []struct{ Body string }
+		if err := g.do(ctx, http.MethodGet, fmt.Sprintf("%s?per_page=100&page=%d", path, page), nil, &comments); err != nil {
+			return err
+		}
+		for _, c := range comments {
+			if strings.HasSuffix(c.Body, marker) {
+				return nil
+			}
+		}
+		if len(comments) < 100 {
+			break
+		}
+	}
+	return g.do(ctx, http.MethodPost, path, map[string]string{"body": body + "\n\n" + marker}, nil)
 }
