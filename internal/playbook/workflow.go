@@ -91,8 +91,19 @@ func (r *run) setStatus(s workorder.Status, reason string) {
 }
 
 func (r *run) finish(s workorder.Status, reason string) (State, error) {
+	report := r.st.PRNumber > 0 && (s == workorder.StatusFailed || s == workorder.StatusHalted || s == workorder.StatusRejected) &&
+		workflow.GetVersion(r.ctx, "terminal-pr-reason", workflow.DefaultVersion, 1) == 1
+	if report {
+		reason = publicReason(reason)
+	}
 	r.setStatus(s, reason)
 	r.audit("workorder."+string(s), map[string]string{"reason": reason})
+	if report {
+		msg := TerminalReport{Repo: r.wo.Target.Repo, PRNumber: r.st.PRNumber, RunID: workflow.GetInfo(r.ctx).WorkflowExecution.RunID, Status: s, Reason: reason}
+		if err := workflow.ExecuteActivity(r.short(), r.a.ReportTerminal, msg).Get(r.ctx, nil); err != nil {
+			workflow.GetLogger(r.ctx).Warn("terminal PR comment delivery failed", "pr", r.st.PRNumber)
+		}
+	}
 	return r.st, nil
 }
 

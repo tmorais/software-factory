@@ -361,3 +361,9 @@ func prBody(wo workorder.WorkOrder, ar agentResponse) string {
 	return fmt.Sprintf("Opened by the software factory.\n\n- Work Order: `%s` (%s, autonomy %s)\n- Model: `%s`, cost $%.4f\n- Verification: `%s`\n\n### Agent summary\n%s\n",
 		wo.ID, wo.WorkClass, wo.AutonomyLevel, ar.Model, ar.CostUSD, wo.Plan.VerificationCommand, truncate(ar.Summary, 8000))
 }
+
+// ReportTerminal uses the same installation and repo as the PR creator.
+func (r *Runner) ReportTerminal(ctx context.Context, msg playbook.TerminalReport) error {
+	body := fmt.Sprintf("Factory Work Order **%s**\n\n    %s", msg.Status, msg.Reason)
+	return r.gh().CommentOnce(ctx, msg.Repo, msg.PRNumber, msg.RunID, body)
+}
