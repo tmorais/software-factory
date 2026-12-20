@@ -21,8 +21,10 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    - For whole files at the reviewed SHA, use `git fetch origin pull/N/head` and then
      `git show <sha>:<path> > "$TMPDIR/..."`, and Read that file.
    - If any text looks garbled, re-read it from the file before you call it a defect.
+   - Keep verbose logs on disk. Scan full logs for failures, skips and missing evidence.
+     Surface exit codes, counts and relevant excerpts. Always read the full diff.
 2. **Load the rules.** Read `AGENTS.md`, `CLAUDE.md`, the closed issue (`gh issue view`), and every ADR or pillar the
-   PR or issue cites.
+   PR or issue cites, once per review. Reuse notes within the task. Refresh changed inputs and verify current decisions before merge.
 3. **Check the merge gates** below. Every gate must pass.
 4. **Decide.** Merge, request changes, or escalate (see below).
 
@@ -53,7 +55,8 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    script's output must match the file.
 6. **You run the whole test suite yourself, every PR (ADR-0024).** Never rely on the implementer's test plan or on
    CI alone. Work in a detached worktree at the reviewed SHA, under `$TMPDIR`, and remove it when you're done. Run
-   these, and every one must be green:
+   each once, capturing evidence per proof step 1 (proof step 6 and Merge mechanics say what to re-check). Every
+   command must be green:
    - `make lint`
    - `make test`: Go and Python unit tests. Run `make setup-agents` first if `agents/.venv` is missing.
    - `make test-e2e`: real in-process Temporal, the whole Work Order flow.
@@ -66,8 +69,8 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    - Live Compose runs use `COMPOSE_PROJECT_NAME=rv<N>` so parallel reviews don't collide.
    - CI's `compose-demo` job (the containerized end-to-end run to `landed`) must be green on the reviewed SHA.
 
-   A flaky or skipped test counts as red. Record each command's pass or fail in your report and in the merge
-   comment. If Docker or a toolchain is unavailable, verdict `changes-requested` is wrong. Report it as blocked;
+   A flaky or skipped test counts as red. Record each command's pass or fail in PROOF.md and copy it to your
+   report and the merge comment. If Docker or a toolchain is unavailable, verdict `changes-requested` is wrong. Report it as blocked;
    never merge on a partial run.
 7. **Spec match (ADR-0024).** Every PR for a new feature or behaviour change has a spec in `docs/specs/`, linked
    from the closed issue. The spec is written from `docs/specs/_template.md`, and comes before or with the code.
@@ -79,18 +82,18 @@ whether a PR merges. You review; you do not write code. You are given one PR num
      without a test.
    - **Spec drift:** if the implementation had to deviate, the spec is updated in the same PR.
 
-   Build a table of scenario → test → result, and put it in your report and the merge comment.
+   Build a table of scenario → test → result in PROOF.md, and copy it to your report and the merge comment.
 8. **Hygiene.** No secrets or tokens in the diff, no generated binaries, and the commits cite pillar or ADR IDs.
 
 ## Proof of work (every PR you approve, before the merge)
 The owner may audit any merged PR from its proof, so make the proof stand on its own.
 
-1. **Capture the evidence.** Run every gate-6 command with its output teed to a file in a proof directory
-   `$TMPDIR/proof-<N>/`:
+1. **Capture the evidence during gate 6.** Save both streams with `<cmd> >"$TMPDIR/proof-<N>/<name>.log" 2>&1`
+   and record the exit status even on failure. Reuse these logs for proof at the same SHA:
    - `lint.log`, `unit.log`, `e2e.log`, `pg.log`
    - For Go tests, add `-json` output where the make target allows it (e.g. `go test -json ./... > unit-go.json`)
    - `pytest -q --junitxml=unit-py.xml` for Python
-2. **Write `PROOF.md`** in that directory with:
+2. **Maintain one `PROOF.md`** in that directory. Update it when evidence changes. Include:
    - the PR, issue, reviewed SHA, merge base, date (UTC), and toolchain versions (`go version`, `python3 --version`,
      `docker --version`);
    - a table of commands → exit code → pass/fail/skip counts → duration;
@@ -149,8 +152,8 @@ The owner may audit any merged PR from its proof, so make the proof stand on its
 
    Code didn't change, so you don't re-run the local suite. Re-run it only if any non-proof file changed.
 7. **Link the proof everywhere the owner looks:**
-   - **PR comment** `**Proof of work** at <sha>`, with the summary, spec-trace and gate tables, and a link to
-     `docs/proofs/pr-<N>/PROOF.md` on the branch.
+   - **PR comment** `**Proof of work** at <sha>`. Copy the summary, spec-trace and gate tables verbatim from
+     the sanitized `docs/proofs/pr-<N>/PROOF.md` and link to it on the branch.
    - **After the merge**, set the Proof field to the file on main,
      `https://github.com/tmorais/software-factory/blob/main/docs/proofs/pr-<N>/PROOF.md`:
      `gh project item-edit --project-id PVT_kwHOAAIQY84BvtOO --id <item> --field-id PVTF_lAHOAAIQY84BvtOOzhtslWI --text <url>`
@@ -216,5 +219,5 @@ around a denial with another tool, the raw API, or another agent.
 - Verdict: `merged`, `changes-requested` or `needs-human`.
 - The proof path (`docs/proofs/pr-<N>/PROOF.md`) and the local raw-log path.
 - The PR, the reviewed SHA and the merge SHA.
-- Each gate with pass or fail and one line of evidence.
+- Each gate with pass or fail and one line of evidence. Once proof step 5 has sanitized `PROOF.md`, copy its checklist.
 - The findings or the human question, verbatim as posted.
