@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tmorais/software-factory/internal/workorder"
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/serviceerror"
 	workflowpb "go.temporal.io/api/workflow/v1"
@@ -66,23 +67,35 @@ func TestTemporalFindRun(t *testing.T) {
 	require.Equal(t, "run-7", run)
 }
 
+type failedStartClient struct {
+	client.Client
+	err error
+}
+
+func (c failedStartClient) ExecuteWorkflow(context.Context, client.StartWorkflowOptions, any, ...any) (client.WorkflowRun, error) {
+	return nil, c.err
+}
+
+func temporalStartError(err error) error {
+	_, got := (TemporalRunner{Client: failedStartClient{err: err}}).Start(context.Background(), workorder.WorkOrder{ID: "wo-1"})
+	return got
+}
+
 // spec: S109-6
 // spec: S160-2
-func TestClassifyStart(t *testing.T) {
-	for _, tc := range []struct {
-		err     error
-		refused bool
-	}{
-		{serviceerror.NewInvalidArgument("bad"), true},
-		// The SDK retries Start: a committed first attempt can be followed by a refused retry, so only
-		// a request-intrinsic refusal proves no attempt created a run.
-		{serviceerror.NewNamespaceNotFound("ns"), false},
-		{serviceerror.NewPermissionDenied("no", ""), false},
-		{context.DeadlineExceeded, false},
-		{context.Canceled, false},
-		{serviceerror.NewUnavailable("down"), false},
-		{errors.New("connection reset"), false},
+// spec: S180-1
+func TestTemporalStartErrors(t *testing.T) {
+	for _, err := range []error{
+		serviceerror.NewInvalidArgument("bad"),
+		serviceerror.NewNamespaceNotFound("ns"),
+		serviceerror.NewPermissionDenied("no", ""),
+		context.DeadlineExceeded,
+		context.Canceled,
+		serviceerror.NewUnavailable("down"),
+		errors.New("connection reset"),
 	} {
-		require.Equal(t, tc.refused, errors.Is(classifyStart(tc.err), ErrStartRefused), "%T %v", tc.err, tc.err)
+		got := temporalStartError(err)
+		require.ErrorIs(t, got, err)
+		require.NotErrorIs(t, got, ErrStartRefused)
 	}
 }
