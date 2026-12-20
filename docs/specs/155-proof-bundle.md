@@ -40,7 +40,7 @@ approval named.
 
 ### S155-2: Refuse unsafe evidence before hashing
 - **Given** an escaping or symlinked path, a bad head, an absent or empty PROOF.md, a non-text file, a hard-linked file, a file the
-  sanitizer skips (any `.git` path), an unreadable directory, a sanitizer error or residual sensitive data
+  sanitizer skips (any `.git` path), an unreadable directory or regular log (S182-1), a sanitizer error or residual sensitive data
 - **When** `stage_proof` runs
 - **Then** it raises `ProofError`, never computes a digest, and no message contains the evidence
 - **Test level:** unit
@@ -53,7 +53,7 @@ approval named.
 
 ### S155-4: Discrepancies are refused
 - **Given** a tampered, truncated or missing blob (interrupted or pending publication), a moved head or a staged file
-  changed after freezing
+  changed after freezing or unreadable during verification (S182-2)
 - **When** `verify_publication` runs
 - **Then** it raises `ProofError`; nothing is rewritten
 - **Test level:** unit
