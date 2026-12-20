@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
@@ -228,6 +229,7 @@ def test_publish_proof(repo: Path) -> None:
 # spec: S155-1
 # spec: S155-3
 # spec: S155-4
+# spec: S183-1
 def test_cli(repo: Path, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     d = seed(repo)
     man = tmp_path / "manifest.json"
@@ -247,6 +249,16 @@ def test_cli(repo: Path, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> 
     assert verify(head="d" * 40) == 1
     assert verify(digest="0" * 64) == 1
     assert verify(manifest=tmp_path / "missing.json") == 1
+    malformed = tmp_path / "malformed.json"
+    ids = {"pr": PR, "head": HEAD}
+    capsys.readouterr()
+    for value in ([], None, "private", 42, False, ids, {**ids, "files": ["private"]}, {**ids, "files": None}):
+        malformed.write_text(json.dumps(value))
+        assert verify(manifest=malformed) == 1
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err == "factory_proof: manifest missing or unreadable\n"
+
     log = d / "unit-go.log"
     log.chmod(0o644)
     log.write_text("replaced\n")  # log replaced, summary, digest and head unchanged
