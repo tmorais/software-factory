@@ -8,23 +8,30 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/history/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/server/temporaltest"
 
 	"github.com/tmorais/software-factory/internal/api"
+	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
+	"github.com/tmorais/software-factory/internal/lander"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
 	"github.com/tmorais/software-factory/internal/workorder"
@@ -39,7 +46,7 @@ func flags(t *testing.T, killGlobal bool) openfeature.IClient {
 		return memprovider.InMemoryFlag{Key: k, State: memprovider.Enabled, DefaultVariant: v, Variants: map[string]any{"on": true, "off": false}}
 	}
 	p := memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
-		killswitch.GlobalFlag:                   mk(killswitch.GlobalFlag, killGlobal),
+		killswitch.GlobalFlag:                      mk(killswitch.GlobalFlag, killGlobal),
 		killswitch.ClassFlag("dependency-upgrade"): mk(killswitch.ClassFlag("dependency-upgrade"), false),
 		killswitch.ClassFlag("cve-patch"):          mk(killswitch.ClassFlag("cve-patch"), false),
 	})
@@ -107,4 +114,85 @@ func TestEndToEnd(t *testing.T) {
 	defer cresp.Body.Close()
 	require.Equal(t, http.StatusNotFound, cresp.StatusCode)
 	_ = client.Client(tc)
+}
+
+// spec: S111-6
+// spec: S164-4
+// spec: S111-5
+// spec: S164-3
+func TestApprovedHeadReplay(t *testing.T) {
+	replay := worker.NewWorkflowReplayer()
+	replay.RegisterWorkflow(playbook.Workflow)
+	// Synthetic A2 approval without head or proof recorded at e8be0b3.
+	// Worker identities, activity inputs and execution IDs were removed.
+	require.NoError(t, replay.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/pre-approved-head.json"))
+	for _, fixes := range []int{0, 1} {
+		t.Run(fmt.Sprintf("repairs=%d", fixes), func(t *testing.T) {
+			tc := temporaltest.NewServer(temporaltest.WithT(t)).GetDefaultClient()
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			store := workorder.NewMemoryStore()
+			wo := workorder.WorkOrder{ID: "wo-2026-000164", WorkClass: "feature", AutonomyLevel: workorder.A2, Target: workorder.Target{Repo: killswitch.DefaultSelfRepo}, Policy: workorder.Policy{Budget: workorder.Budget{MaxUSD: 10}}}
+			_, err := store.Create(ctx, wo)
+			require.NoError(t, err)
+			var head atomic.Value
+			var updates, merges atomic.Int32
+			squash := strings.Repeat("a", 40)
+			gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				path := r.URL.Path
+				switch {
+				case strings.Contains(path, "/compare/"):
+					fmt.Fprintf(w, `{"behind_by":%d}`, fixes-int(updates.Load()))
+				case r.Method == "GET":
+					fmt.Fprintf(w, `{"number":1,"state":"open","head":{"sha":%q},"base":{"ref":"main"}}`, head.Load())
+				case strings.HasSuffix(path, "/update-branch"):
+					updates.Add(1)
+					head.Store(strings.Repeat("b", 40))
+					w.WriteHeader(http.StatusAccepted)
+				case strings.HasSuffix(path, "/merge"):
+					var body map[string]any
+					if json.NewDecoder(r.Body).Decode(&body) != nil || body["sha"] != head.Load() || body["merge_method"] != "squash" {
+						t.Error("unpinned merge")
+					}
+					merges.Add(1)
+					fmt.Fprintf(w, `{"merged":true,"sha":%q}`, squash)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer gh.Close()
+			l := &lander.Lander{GitHubAPI: gh.URL, Tokens: forge.StaticToken("fake"), Kill: killswitch.Static{}, CI: &fakes.CI{FailFirst: fixes}, Locker: &lander.MemLocker{}}
+			w := worker.New(tc, playbook.TaskQueue, worker.Options{})
+			w.RegisterWorkflow(playbook.Workflow)
+			w.RegisterActivity(&playbook.Activities{P: playbook.Ports{Kill: killswitch.Static{}, Agent: &fakes.Agent{}, CI: &fakes.CI{}, Risk: fakes.Risk{Level: workorder.RiskLow}, Lander: l, Audit: &fakes.Audit{}, Store: store}})
+			require.NoError(t, w.Start())
+			defer w.Stop()
+			run, err := tc.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: wo.ID, TaskQueue: playbook.TaskQueue}, playbook.Workflow, playbook.Input{WorkOrder: wo, Config: playbook.DefaultConfig()})
+			require.NoError(t, err)
+			var st playbook.State
+			for i := 0; i <= fixes; i++ {
+				require.Eventually(t, func() bool {
+					v, err := tc.QueryWorkflow(ctx, wo.ID, "", playbook.QueryState)
+					return err == nil && v.Get(&st) == nil && st.Status == workorder.StatusAwaitingHuman && st.AutoFixes == i
+				}, 10*time.Second, 30*time.Millisecond)
+				head.Store(st.HeadSHA)
+				d := playbook.HumanDecision{By: "reviewer", Approve: true, HeadSHA: st.HeadSHA, ProofRef: fmt.Sprintf("%064x", i+1)}
+				require.NoError(t, tc.SignalWorkflow(ctx, wo.ID, "", playbook.SignalHumanDecision, d))
+			}
+			require.NoError(t, run.Get(ctx, &st))
+			require.Equal(t, workorder.StatusLanded, st.Status, st.Reason)
+			require.Equal(t, squash, st.MergeSHA)
+			require.EqualValues(t, fixes, updates.Load())
+			require.EqualValues(t, 1, merges.Load())
+			it := tc.GetWorkflowHistory(ctx, wo.ID, run.GetRunID(), false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+			h := &history.History{}
+			for it.HasNext() {
+				e, err := it.Next()
+				require.NoError(t, err)
+				h.Events = append(h.Events, e)
+			}
+			require.NoError(t, replay.ReplayWorkflowHistory(nil, h))
+		})
+	}
 }
