@@ -86,6 +86,9 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 - An independent reviewer agent reviews each PR it did not write. Once every gate in
   `.claude/agents/pr-reviewer.md` passes, the reviewer automatically squash-merges the PR pinned to the
   verified head SHA without asking for routine confirmation. Green CI alone is insufficient.
+- When a harness lets a child agent inherit the parent's conversation (e.g. Codex `spawn_agent` `fork_turns`),
+  spawn reviewers and implementers with no inherited history (`fork_turns="none"`) and a self-contained task
+  message. Reviewers must start fresh (ADR-0022).
 - Hold a PR with an unresolved `needs-human` decision. Continue reviewing other PRs. After the owner
   answers, verify the decision covers the current diff and recheck the gates before merging.
 - Merge one PR at a time. Verify CI on the resulting `main` commit is green before the next merge.
