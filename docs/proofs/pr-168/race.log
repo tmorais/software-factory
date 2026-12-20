@@ -1,0 +1,2 @@
+(trimmed: last 300 lines plus FAIL/SKIP/panic lines)
+ok  	github.com/tmorais/software-factory/internal/lander	6.512s

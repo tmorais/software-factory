@@ -1,0 +1,3 @@
+(trimmed: last 300 lines plus FAIL/SKIP/panic lines)
+cd test/e2e && go test -count=1 ./...
+ok  	github.com/tmorais/software-factory/test/e2e	2.624s
