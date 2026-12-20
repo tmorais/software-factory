@@ -22,6 +22,8 @@ func TestTelemetryTopology(t *testing.T) {
 	data, err := os.ReadFile("docker-compose.yml")
 	require.NoError(t, err)
 	require.NoError(t, yaml.Unmarshal(data, &cfg))
+	// spec: S69-5
+	require.ElementsMatch(t, []string{"127.0.0.1:7233:7233", "127.0.0.1:8233:8233"}, cfg.Services["temporal"].Ports)
 	// spec: S73-1
 	for _, name := range []string{"otel-collector", "jaeger"} {
 		svc := cfg.Services[name]

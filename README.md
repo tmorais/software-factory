@@ -65,6 +65,10 @@ Human gate demo: `go run ./cmd/factoryd -agent=fake -fake-risk=medium`, submit a
 curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"thiago"}'
 ```
 
+The demo uses an external target. For self-hosted decisions, factoryd requires a separate
+bearer credential per principal, the current head SHA and proof digest on approval.
+Both identities default to disabled. See [decision setup and trust boundaries](docs/specs/69-decision-identity.md#contract).
+
 ## Architecture
 
 ### Hybrid development workflow

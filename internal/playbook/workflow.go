@@ -336,6 +336,9 @@ func (r *run) execute() (State, error) {
 				return r.finish(workorder.StatusRejected, fmt.Sprintf("no human decision within %s", r.cfg.HumanGateTimeout))
 			}
 			if !d.Approve {
+				if d.Reason == redactedReason {
+					return r.finish(workorder.StatusRejected, redactedReason)
+				}
 				return r.finish(workorder.StatusRejected, "rejected by "+d.By+": "+d.Reason)
 			}
 			r.st.Approver = d.By
@@ -392,7 +395,14 @@ func (r *run) awaitHuman(requireHead bool) (HumanDecision, bool) {
 		d = HumanDecision{}
 	}
 	if got {
-		r.audit("gate.human-decided", map[string]string{"by": d.By, "approve": fmt.Sprint(d.Approve)})
+		d.HeadSHA = r.st.HeadSHA
+		d = d.ForSignal()
+		r.st.Decision = &DecisionEvidence{By: d.By, Approve: d.Approve, HeadSHA: d.HeadSHA, ProofRef: d.ProofRef}
+		attrs := map[string]string{"by": d.By, "approve": fmt.Sprint(d.Approve), "head_sha": d.HeadSHA}
+		if d.ProofRef != "" {
+			attrs["proof_ref"] = d.ProofRef
+		}
+		r.audit("gate.human-decided", attrs)
 	}
 	return d, got
 }
