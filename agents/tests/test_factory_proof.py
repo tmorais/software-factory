@@ -145,6 +145,42 @@ def test_unsafe_proof(
         assert (repo.parent / "outside" / "PROOF.md").read_text() == "x\n"
 
 
+# spec: S182-1
+# spec: S155-2
+# spec: S112-2
+def test_unreadable_log(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    log = seed(repo) / "unit-go.log"
+    log.chmod(0)
+    if os.access(log, os.R_OK):  # privileged runners can bypass mode 000
+        read = Path.read_bytes
+
+        def denied(path: Path) -> bytes:
+            if path == log:
+                raise PermissionError(CANARY)
+            return read(path)
+
+        monkeypatch.setattr(Path, "read_bytes", denied)
+    monkeypatch.setattr(fp, "sha256_hex", _never_hash)
+    with pytest.raises(fp.ProofError) as error:
+        fp.stage_proof(PR, HEAD)
+    assert CANARY not in str(error.value) and str(log) not in str(error.value)
+
+
+# spec: S182-2
+# spec: S155-4
+# spec: S112-8
+def test_verify_read_error(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bundle, blob = staged(repo)
+
+    def denied(_path: Path) -> bytes:
+        raise OSError(CANARY)
+
+    monkeypatch.setattr(Path, "read_bytes", denied)
+    with pytest.raises(fp.ProofError) as error:
+        fp.verify_publication(bundle, blob, HEAD)
+    assert CANARY not in str(error.value)
+
+
 def staged(repo: Path) -> tuple[object, bytes]:
     seed(repo)
     b = fp.stage_proof(PR, HEAD)

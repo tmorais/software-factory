@@ -23,7 +23,8 @@ import os
 import re
 import stat
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,6 +74,18 @@ def _bundle_dir(pr: int, head: str) -> Path:
     return Path(sp.REPO_ROOT) / ".proofs" / f"pr-{pr}" / head
 
 
+@contextmanager
+def _proof_io() -> Iterator[None]:
+    try:
+        yield
+    except OSError as e:
+        raise ProofError(f"proof filesystem error: {type(e).__name__}") from None
+
+
+def _walk_error(error: OSError) -> None:
+    raise error  # os.walk otherwise silently omits unreadable directories
+
+
 def _inspect(d: Path) -> list[Path]:
     """Refuse symlinks, non-regular files, unreadable text and a missing summary. Returns the regular files."""
     base = Path(sp.REPO_ROOT) / ".proofs"
@@ -86,11 +99,8 @@ def _inspect(d: Path) -> list[Path]:
     why = sp.refusal(str(d))
     if why:
         raise ProofError(f"path refused by sanitize_proof: {why}")
-    def walk_error(e: OSError) -> None:
-        raise ProofError(f"cannot read {Path(e.filename).relative_to(d) if e.filename else d.name}: {type(e).__name__}")
-
     files: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(d, onerror=walk_error):
+    for dirpath, dirnames, filenames in os.walk(d, onerror=_walk_error):
         dirnames.sort()
         for name in sorted(dirnames + filenames):
             p = Path(dirpath) / name
@@ -125,11 +135,12 @@ def _inspect(d: Path) -> list[Path]:
 def _hashes(d: Path) -> dict[str, str]:
     return {
         str((Path(dp) / n).relative_to(d)): sha256_hex((Path(dp) / n).read_bytes())
-        for dp, _, names in sorted(os.walk(d))
+        for dp, _, names in sorted(os.walk(d, onerror=_walk_error))
         for n in sorted(names)
     }
 
 
+@_proof_io()
 def write_manifest(bundle: Bundle, path: Path) -> None:
     """Record the staged file hashes in a new file outside the bundle. Never overwrites or follows a symlink."""
     if path.resolve().is_relative_to(bundle.path.resolve()):
@@ -153,6 +164,7 @@ def load_manifest(path: Path, pr: int, head: str, digest: str) -> dict[str, str]
     return files
 
 
+@_proof_io()
 def stage_proof(pr: int, head: str, hosts: Sequence[str] = ()) -> Bundle:
     """Sanitize in place, re-check, freeze and hash .proofs/pr-<pr>/<head>/. Raises ProofError before any hashing."""
     _check_ids(pr, head)
@@ -172,6 +184,7 @@ def stage_proof(pr: int, head: str, hosts: Sequence[str] = ()) -> Bundle:
     return Bundle(d, pr, head, sha256_hex((d / SUMMARY).read_bytes()), hashes)
 
 
+@_proof_io()
 def verify_publication(bundle: Bundle, blob: bytes | None, current_head: str) -> str:
     """Return the digest when the published blob is the frozen PROOF.md and the head has not moved."""
     if not isinstance(current_head, str) or not HEAD_RE.fullmatch(current_head):
@@ -206,17 +219,18 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--current-head", required=True)
     args = ap.parse_args(argv)
     try:
-        if args.cmd == "stage":
-            bundle = stage_proof(args.pr, args.head, args.host)
-            write_manifest(bundle, args.manifest)
-            print(bundle.digest)
-        else:
-            _check_ids(args.pr, args.head)
-            d = _bundle_dir(args.pr, args.head)
-            _inspect(d)
-            bundle = Bundle(d, args.pr, args.head, args.digest, load_manifest(args.manifest, args.pr, args.head, args.digest))
-            blob = args.blob.read_bytes() if args.blob.is_file() else None
-            print(verify_publication(bundle, blob, args.current_head))
+        with _proof_io():
+            if args.cmd == "stage":
+                bundle = stage_proof(args.pr, args.head, args.host)
+                write_manifest(bundle, args.manifest)
+                print(bundle.digest)
+            else:
+                _check_ids(args.pr, args.head)
+                d = _bundle_dir(args.pr, args.head)
+                _inspect(d)
+                bundle = Bundle(d, args.pr, args.head, args.digest, load_manifest(args.manifest, args.pr, args.head, args.digest))
+                blob = args.blob.read_bytes() if args.blob.is_file() else None
+                print(verify_publication(bundle, blob, args.current_head))
     except ProofError as e:
         print(f"factory_proof: {e}", file=sys.stderr)
         return 1
