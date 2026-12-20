@@ -107,7 +107,7 @@ func (r Risk) Score(context.Context, playbook.RiskRequest) (playbook.RiskResult,
 type Lander struct{}
 
 func (Lander) Land(_ context.Context, req playbook.LandRequest) (playbook.LandResult, error) {
-	return playbook.LandResult{MergeSHA: sha("merge", req.HeadSHA)}, nil
+	return playbook.LandResult{LandedSHA: req.HeadSHA, MergeSHA: sha("merge", req.HeadSHA)}, nil
 }
 
 // Audit logs and keeps events in memory.

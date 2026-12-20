@@ -343,6 +343,7 @@ func TestSelfRetryRefusalKeepsSlot(t *testing.T) {
 // The slot predicate must not follow the database locale: Turkish ICU lower("TMORAIS") is not "tmorais".
 // spec: S109-5
 // spec: S160-1
+// spec: S181-1
 func TestSelfSlotLocaleIndependent(t *testing.T) {
 	dsn := os.Getenv(dsnEnv)
 	if dsn == "" {
@@ -351,12 +352,15 @@ func TestSelfSlotLocaleIndependent(t *testing.T) {
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, dsn)
 	require.NoError(t, err)
-	defer admin.Close(ctx)
+	t.Cleanup(func() { require.NoError(t, admin.Close(ctx)) })
 	name := fmt.Sprintf("sf_tr_%d", time.Now().UnixNano())
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'tr-TR' LOCALE 'C'"); err != nil {
 		t.Skipf("no ICU tr-TR database available: %v", err)
 	}
-	t.Cleanup(func() { _, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") })
+	t.Cleanup(func() {
+		_, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+		require.NoError(t, err, "drop ICU database %s", name)
+	})
 	cfg, err := pgxpool.ParseConfig(dsn)
 	require.NoError(t, err)
 	cfg.ConnConfig.Database = name

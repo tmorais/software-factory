@@ -234,6 +234,7 @@ func (r *scriptedRunner) FindRun(_ context.Context, id string) (string, bool, er
 
 // spec: S109-6
 // spec: S160-2
+// spec: S180-1
 func TestSelfStartOutcome(t *testing.T) {
 	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
 	const self, other = "TMorais/Software-Factory", "tmorais/factory-sandbox"
@@ -259,8 +260,14 @@ func TestSelfStartOutcome(t *testing.T) {
 		}, 202, workorder.StatusAccepted, "run-9", 1},
 		{"committed first attempt then refused retry keeps the run", self, func(r *scriptedRunner, st *workorder.MemoryStore, id string) {
 			r.duringAck = func() { require.NoError(t, st.SetStatus(context.Background(), id, workorder.StatusRunning, "")) }
-			r.startErr, r.lookupRun, r.lookupOK = classifyStart(serviceerror.NewPermissionDenied("revoked", "")), "run-9", true
+			r.startErr, r.lookupRun, r.lookupOK = temporalStartError(serviceerror.NewPermissionDenied("revoked", "")), "run-9", true
 		}, 202, workorder.StatusRunning, "run-9", 1},
+		{"committed first attempt then InvalidArgument retry", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr, r.lookupRun, r.lookupOK = temporalStartError(serviceerror.NewInvalidArgument("retry rejected")), "run-9", true
+		}, 202, workorder.StatusAccepted, "run-9", 1},
+		{"InvalidArgument and inconclusive lookup keeps the slot", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr = temporalStartError(serviceerror.NewInvalidArgument("retry rejected"))
+		}, 502, workorder.StatusAccepted, "", 1},
 		{"timeout and the workflow is absent keeps the slot", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
 			r.startErr = context.DeadlineExceeded
 		}, 502, workorder.StatusAccepted, "", 1},

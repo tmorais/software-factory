@@ -1,0 +1,31 @@
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.628s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	0.573s
+ok  	github.com/tmorais/software-factory/deploy/local	0.732s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	16.002s
+ok  	github.com/tmorais/software-factory/internal/api	1.655s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.741s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.312s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	5.299s
+ok  	github.com/tmorais/software-factory/internal/forge	1.009s
+ok  	github.com/tmorais/software-factory/internal/killswitch	0.432s
+ok  	github.com/tmorais/software-factory/internal/lander	1.512s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.678s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.525s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.445s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.309s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.239s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.546s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.449s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.198s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.284s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	2.481s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv187/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 37%]
+........................................................................ [ 75%]
+................................................                         [100%]
+192 passed in 17.08s
