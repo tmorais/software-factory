@@ -34,7 +34,7 @@ POST /v1/workorders validates before checking runtime eligibility, then reserves
 - **Given** a valid direct request and spies for storage and Temporal
 - **When** one of seven adapters is fake or worker evidence is stale, incomplete or unavailable
 - **Then** return 409 naming required settings (S49-12), with zero writes and starts. With eligible workers return 202 and start once. A sandbox control still accepts fakes.
-- **Test level:** unit, extend TestCreateAdapterAdmission in internal/api/self_profile_test.go and readiness cases in internal/api/worker_admission_test.go
+- **Test level:** unit, extend TestCreateAdapterAdmission in internal/api/api_test.go and readiness cases in internal/api/worker_admission_test.go
 
 ## Implementation map
 internal/api/api.go Server.parse and Server.create, new internal/api/self_profile.go validateSelfOrder. Reuse isSelfTarget, workorder.Validate, MaxAutonomy and internal/wocompile/wocompile.go DefaultConfig. Keep the S49-4 exception narrowly scoped. Update valid self fixtures before testing adapter failures.
