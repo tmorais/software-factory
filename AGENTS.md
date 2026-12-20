@@ -8,8 +8,10 @@ Every agent, including coordinators, builders, reviewers, subagents and schedule
 must complete this check before planning, investigating, editing or running tests. Repeat
 it for each task, including follow-ups. A parent agent's check does not cover a delegate.
 
-1. Read `.proofs/memory/patterns.md` and check its source commit against the task's base.
-   If the brief is missing, unreadable or outdated, read `docs/diary/lessons.md` instead.
+1. Read `.proofs/memory/patterns.md`. Its source commit is the `Reviewed main <sha>` line. The brief is
+   current when `git diff --quiet <source commit> <task base> -- docs/proofs docs/diary` succeeds (no change to
+   its inputs). If the brief is missing, unreadable or outdated (that command fails), read
+   `docs/diary/lessons.md` instead.
    If the checkout lacks that file, use `git show origin/main:docs/diary/lessons.md`.
 2. Identify relevant lessons. Before applying one, verify its cited evidence and check
    that it still applies. Follow only relevant references in `.proofs/memory/lessons.md`,
