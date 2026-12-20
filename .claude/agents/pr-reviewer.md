@@ -21,10 +21,10 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    - For whole files at the reviewed SHA, use `git fetch origin pull/N/head` and then
      `git show <sha>:<path> > "$TMPDIR/..."`, and Read that file.
    - If any text looks garbled, re-read it from the file before you call it a defect.
-   - Redirect verbose command logs to files. Check exit codes and tails, inspecting further for failures,
-     skips or missing evidence. Tails show status, never code to review. Always read the full diff.
+   - Keep verbose logs on disk. Scan full logs for failures, skips and missing evidence.
+     Surface exit codes, counts and relevant excerpts. Always read the full diff.
 2. **Load the rules.** Read `AGENTS.md`, `CLAUDE.md`, the closed issue (`gh issue view`), and every ADR or pillar the
-   PR or issue cites, once per run, and keep notes. Re-read one only if it changed (new base or head SHA, edited issue).
+   PR or issue cites, once per review. Reuse notes within the task. Refresh changed inputs and verify current decisions before merge.
 3. **Check the merge gates** below. Every gate must pass.
 4. **Decide.** Merge, request changes, or escalate (see below).
 
@@ -70,8 +70,7 @@ whether a PR merges. You review; you do not write code. You are given one PR num
    - CI's `compose-demo` job (the containerized end-to-end run to `landed`) must be green on the reviewed SHA.
 
    A flaky or skipped test counts as red. Record each command's pass or fail in PROOF.md and copy it to your
-   report and the merge
-   comment. If Docker or a toolchain is unavailable, verdict `changes-requested` is wrong. Report it as blocked;
+   report and the merge comment. If Docker or a toolchain is unavailable, verdict `changes-requested` is wrong. Report it as blocked;
    never merge on a partial run.
 7. **Spec match (ADR-0024).** Every PR for a new feature or behaviour change has a spec in `docs/specs/`, linked
    from the closed issue. The spec is written from `docs/specs/_template.md`, and comes before or with the code.
@@ -89,13 +88,12 @@ whether a PR merges. You review; you do not write code. You are given one PR num
 ## Proof of work (every PR you approve, before the merge)
 The owner may audit any merged PR from its proof, so make the proof stand on its own.
 
-1. **Capture the evidence during gate 6.** Tee stdout and stderr to `$TMPDIR/proof-<N>/`, preserving command
-   exit codes: `set -o pipefail; <cmd> 2>&1 | tee "$TMPDIR/proof-<N>/<name>.log"`, then record `$?`. Reuse these
-   logs without rerunning the suite for proof:
+1. **Capture the evidence during gate 6.** Save both streams with `<cmd> >"$TMPDIR/proof-<N>/<name>.log" 2>&1`
+   and record the exit status even on failure. Reuse these logs for proof at the same SHA:
    - `lint.log`, `unit.log`, `e2e.log`, `pg.log`
    - For Go tests, add `-json` output where the make target allows it (e.g. `go test -json ./... > unit-go.json`)
    - `pytest -q --junitxml=unit-py.xml` for Python
-2. **Write `PROOF.md` once** in that directory (amend it only to fix a sanitize failure or add CI results) with:
+2. **Maintain one `PROOF.md`** in that directory. Update it when evidence changes. Include:
    - the PR, issue, reviewed SHA, merge base, date (UTC), and toolchain versions (`go version`, `python3 --version`,
      `docker --version`);
    - a table of commands → exit code → pass/fail/skip counts → duration;
