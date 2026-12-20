@@ -1,0 +1,310 @@
+--- FAIL: TestTerminalReport (0.00s)
+    --- FAIL: TestTerminalReport/rejected (0.00s)
+--- FAIL: TestTerminalReasonAcrossOutputs (0.01s)
+    --- FAIL: TestTerminalReasonAcrossOutputs/unicode_bearer (0.00s)
+    --- FAIL: TestTerminalReasonAcrossOutputs/database_URI (0.00s)
+    --- FAIL: TestTerminalReasonAcrossOutputs/authorization (0.00s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/playbook	0.308s
+FAIL
+--- last 300 lines ---
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType Land
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType AutoFix
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 20 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 21 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 22 ActivityType Land
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 23 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 24 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 25 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType AutoFix
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType AutoFix
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 20 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 21 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType AutoFix
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType AutoFix
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 20 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 21 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 22 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 23 ActivityType AutoFix
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 24 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 25 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 26 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 27 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 28 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 29 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG Auto fire timer TimerID 0 TimerDuration 1h0m0s TimeSkipped 1h0m0s
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 20 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 21 ActivityType Land
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 22 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 23 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 24 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG Auto fire timer TimerID 0 TimerDuration 1m0s TimeSkipped 1m0s
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 20 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG Auto fire timer TimerID 15 TimerDuration 72h0m0s TimeSkipped 72h0m0s
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType Land
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG Auto fire timer TimerID 0 TimerDuration 1h0m0s TimeSkipped 1h0m0s
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 20 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 21 ActivityType Land
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 22 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 23 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 24 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG Auto fire timer TimerID 15 TimerDuration 72h0m0s TimeSkipped 72h0m0s
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG Auto fire timer TimerID 15 TimerDuration 72h0m0s TimeSkipped 72h0m0s
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType ReportTerminal
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 1 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 2 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 3 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 4 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 5 ActivityType RunAgent
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 6 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 7 ActivityType RunChecks
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 8 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 9 ActivityType ScoreRisk
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 10 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 11 ActivityType EvaluateGate
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 12 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 13 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 14 ActivityType CheckKillSwitch
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 15 ActivityType CheckSelfHostingKill
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 16 ActivityType Land
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 17 ActivityType EmitAudit
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 18 ActivityType UpdateStatus
+2026/12/20 12:05:24 DEBUG handleActivityResult: *workflowservice.RespondActivityTaskCompletedRequest. ActivityID 19 ActivityType EmitAudit
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/playbook	0.308s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	(cached)
+ok  	github.com/tmorais/software-factory/internal/queueview	(cached)
+ok  	github.com/tmorais/software-factory/internal/risk/rules	(cached)
+ok  	github.com/tmorais/software-factory/internal/telemetry	(cached)
+ok  	github.com/tmorais/software-factory/internal/wocompile	(cached)
+ok  	github.com/tmorais/software-factory/internal/workorder	(cached)
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	(cached)
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	(cached)
+FAIL
+make: *** [test-go] Error 1
