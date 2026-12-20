@@ -205,7 +205,7 @@ func main() {
 			Store: store, Log: log, Now: time.Now,
 			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
 			// Read model and Factory Console (ADR-0015, local-profile step 14).
-			Audit: auditReader(audit), Kill: kill, Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
+			Audit: auditReader(audit), Kill: kill, SelfRepo: envOr("FACTORY_SELF_REPO", ""), Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
 			TemporalUIURL: *temporalUI, Namespace: *namespace, Queue: queue,
 			JaegerQueryURL: *jaegerQuery, JaegerUIURL: *jaegerUI,
 		}).Handler(),
