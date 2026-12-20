@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -75,22 +74,11 @@ func (t TemporalRunner) Start(ctx context.Context, wo workorder.WorkOrder) (stri
 		Memo:      map[string]any{"tenant": wo.Tenant, "class": wo.WorkClass},
 	}, playbook.Workflow, playbook.Input{WorkOrder: wo, Config: t.Config})
 	if err != nil {
-		return "", classifyStart(err)
+		// Even InvalidArgument may come from a retry after a committed start
+		// lost its response. Leave reconciliation to the caller.
+		return "", err
 	}
 	return run.GetRunID(), nil
-}
-
-// classifyStart marks the Temporal errors that prove no workflow was created. Timeouts, cancellation,
-// unavailability and anything unrecognised stay uncertain.
-func classifyStart(err error) error {
-	// The SDK retries StartWorkflowExecution and returns only the last attempt's error, so a committed
-	// first attempt can be followed by a refused retry (PermissionDenied, NamespaceNotFound). Only a
-	// request-intrinsic refusal, which every attempt would have shared, proves no run was created.
-	var invalid *serviceerror.InvalidArgument
-	if errors.As(err, &invalid) {
-		return fmt.Errorf("%w: %w", ErrStartRefused, err)
-	}
-	return err
 }
 
 // FindRun reports the current run of the workflow whose ID is the Work Order ID. Absence is
