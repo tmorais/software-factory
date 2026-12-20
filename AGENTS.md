@@ -89,6 +89,9 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 **Route first (ADR-0025).** Before dispatch or mutation follow the CLAUDE.md
 checklist and repeat it as reviewer. Hold uncertain linkage. For verified
 awaiting-human factory PRs use a fresh independent Sonnet Orca pr-reviewer.
+After recorded approval, require the separate Publication only route for
+the same reviewer to publish or retry reconciliation against the verified
+Work Order, PR, head and frozen digest. Never replay a decision.
 The reviewer never pushes to, updates, enqueues or merges the factory PR.
 Only the Lander merges it. The ordinary merge and on-branch proof rules
 below apply to ordinary PRs, including the separate publication PR.

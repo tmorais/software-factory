@@ -7,22 +7,65 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from scripts import factory_proof as fp  # noqa: E402
+from scripts import factory_proof as fp
+from scripts import factory_review as fr
 
 HEAD = "a" * 40
 REVIEW = " ".join((ROOT / ".claude/agents/pr-reviewer.md").read_text().split())
 
 
+CHECKLIST = (ROOT / "CLAUDE.md").read_text().split("## Route before dispatch")[1]
+ROWS = [line.split("|")[1:3] for line in CHECKLIST.splitlines() if line.startswith("| ")][1:]
+
+
+def dispatch(
+    matches: int | None,
+    head: str,
+    state: str,
+    *,
+    pr: int = 7,
+    order: str = "wo-7",
+    decision: dict[str, object] | None = None,
+    bundle: fp.Bundle | None = None,
+) -> str:
+    """Apply the first matching instruction to synthetic forge and Work Order reads."""
+    for evidence, action in ROWS:
+        if "Failed read" in evidence:
+            applies = matches not in (0, 1) or head != HEAD or pr != 7 or order != "wo-7"
+        elif "both awaiting-human" in evidence:
+            applies = matches == 1 and state == "awaiting-human" and decision is None and bundle is None
+        elif "Recorded approval" in evidence:
+            applies = (
+                matches == 1
+                and bundle is not None
+                and bundle.pr == pr
+                and bundle.head == head
+                and decision is not None
+                and decision.get("approve") is True
+                and decision.get("by") == fr.REVIEWER
+                and decision.get("head_sha") == head
+                and decision.get("proof_ref") == bundle.digest
+            )
+        elif "Other linked state" in evidence:
+            applies = matches == 1 or decision is not None or bundle is not None
+        else:
+            assert "Confirmed ordinary" in evidence
+            applies = matches == 0
+        if applies:
+            return action.strip()
+    raise AssertionError("no routing instruction")
+
+
 # spec: S112-7
 # spec: S161-1
 def test_review_routing() -> None:
-    checklist = (ROOT / "CLAUDE.md").read_text().split("## Route before dispatch")[1]
-    rows = [line.split("|")[1:3] for line in checklist.splitlines() if line.startswith("| ")][1:]
-    assert len(rows) == 4
-    assert "conflicting or multiple matches, stale head" in rows[0][0]
-    assert "at A2, order and run both awaiting-human with no decision" in rows[1][0]
-    assert "Other linked state" in rows[2][0]
-    assert "Confirmed ordinary" in rows[3][0]
+    checklist = CHECKLIST
+    assert "conflicting or multiple matches, stale head" in ROWS[0][0]
+    assert "at A2, order and run both awaiting-human with no decision" in ROWS[1][0]
+    assert len(ROWS) == 5
+    assert "Recorded approval" in ROWS[2][0] and "frozen proof digest D" in ROWS[2][0]
+    assert "separate publication-only Orca task spec" in checklist
+    assert "Never replay a decision" in checklist
     assert "Never default to ordinary" in checklist
     assert "Repeat the trusted CLAUDE.md checklist" in REVIEW
     assert "Never update, push to, enqueue or merge the factory PR" in REVIEW
@@ -30,32 +73,28 @@ def test_review_routing() -> None:
     assert "git push" in REVIEW and "--squash --delete-branch --match-head-commit" in REVIEW
     assert "gh run watch <id> --exit-status" in REVIEW
 
-    def dispatch(matches: int | None, head: str, state: str) -> list[str]:
-        if matches is None or matches > 1 or head != HEAD:
-            row = 0
-        elif matches:
-            row = 1 if state == "awaiting-human" else 2
-        else:
-            row = 3
-        action = rows[row][1].strip()
+    def transcript(matches: int | None, head: str, state: str) -> list[str]:
+        action = dispatch(matches, head, state)
         return {
             "Hold": [],
             "Fresh Sonnet Orca pr-reviewer": ["fresh Sonnet", "decision only"],
             "Ordinary Orca review": ["proof commit", "push", "pinned squash", "main CI"],
         }[action]
 
-    assert dispatch(0, HEAD, "") == ["proof commit", "push", "pinned squash", "main CI"]
-    assert dispatch(1, HEAD, "awaiting-human") == ["fresh Sonnet", "decision only"]
-    assert dispatch(1, HEAD, "running") == []
-    assert dispatch(1, "b" * 40, "awaiting-human") == []
+    assert transcript(0, HEAD, "") == ["proof commit", "push", "pinned squash", "main CI"]
+    assert transcript(1, HEAD, "awaiting-human") == ["fresh Sonnet", "decision only"]
+    assert transcript(1, HEAD, "running") == []
+    assert transcript(1, "b" * 40, "awaiting-human") == []
     for links in (None, 2):
-        assert dispatch(links, HEAD, "awaiting-human") == []
+        assert transcript(links, HEAD, "awaiting-human") == []
 
 
 # spec: S112-8
 # spec: S161-2
 def test_publish_proof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for instruction in (
+        "On first entry and every retry repeat the CLAUDE.md route",
+        "Never replay a decision",
         "separate tracked docs-only PR M from main",
         "fresh independent ordinary reviewer",
         "docs/proofs/pr-M/",
@@ -75,7 +114,32 @@ def test_publish_proof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     events: list[str] = []
     project: dict[str, str] = {}
 
-    def reconcile(head: str = HEAD, *, merged: bool = False, fail_write: bool = False) -> bool:
+    assert dispatch(1, HEAD, "awaiting-human") == "Fresh Sonnet Orca pr-reviewer"
+    approval = {"by": fr.REVIEWER, "approve": True, "head_sha": HEAD, "proof_ref": digest}
+    assert dispatch(1, HEAD, "approved", decision=approval, bundle=bundle) == "Publication only"
+
+    def reconcile(
+        head: str = HEAD,
+        *,
+        merged: bool = False,
+        fail_write: bool = False,
+        record: dict[str, object] | None = approval,
+        matches: int | None = 1,
+        pr: int = 7,
+        order: str = "wo-7",
+    ) -> bool:
+        action = dispatch(
+            matches,
+            head,
+            "landed" if merged else "approved",
+            pr=pr,
+            order=order,
+            decision=record,
+            bundle=bundle,
+        )
+        if action == "Hold":
+            return False
+        assert action == "Publication only"
         if not events:
             assert fp.verify_publication(bundle, (stage / "PROOF.md").read_bytes(), head) == digest
             events.extend(["tracked issue #8", "PR 9 from main closes #8 exempt: docs-only"])
@@ -98,13 +162,30 @@ def test_publish_proof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         return True
 
     moved = "b" * 40
+    assert dispatch(1, HEAD, "approved", decision=approval) == "Hold"
+    for invalid in (
+        None,
+        {},
+        approval | {"approve": False},
+        approval | {"by": "other"},
+        approval | {"head_sha": moved},
+        approval | {"proof_ref": "0" * 64},
+    ):
+        assert not reconcile(record=invalid)
+    for links in (None, 0, 2):
+        assert not reconcile(matches=links)
+    assert not reconcile(pr=8)
+    assert not reconcile(order="wo-8")
+    assert dispatch(1, HEAD, "awaiting-human", bundle=bundle) == "Hold"
     with pytest.raises(fp.ProofError, match="head moved"):
-        reconcile(moved)
+        fp.verify_publication(bundle, (stage / "PROOF.md").read_bytes(), moved)
+    assert not reconcile(moved)
     assert events == []
     assert not reconcile()
     assert events[-1] == "ordinary proof pr-9"
+    assert not reconcile(moved, merged=True)
     with pytest.raises(fp.ProofError, match="head moved"):
-        reconcile(moved, merged=True)
+        fp.verify_publication(bundle, published["PROOF.md"], moved)
     published["PROOF.md"] = b"reviewed"
     with pytest.raises(fp.ProofError, match="differs"):
         reconcile(merged=True)
@@ -116,6 +197,9 @@ def test_publish_proof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     published["unit.log"] = b"PASS\n"
     assert not reconcile(merged=True, fail_write=True)
     assert not project and url not in events
+    assert not reconcile(merged=True, record=None)
+    assert not reconcile(merged=True, record=approval | {"proof_ref": "0" * 64})
+    assert not project
     assert reconcile(merged=True)
     assert project == {"Proof": url}
     assert reconcile(merged=True)

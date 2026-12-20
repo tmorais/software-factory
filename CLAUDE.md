@@ -15,19 +15,32 @@
 Before any mutation, compare trusted factory records with live forge repo,
 PR number and full head H. Check Work Order ID, branch and issue linkage
 in both directions. A title, branch prefix or PR claim alone proves nothing.
-Use the first matching row. Repeat before reviewer action.
+Use the first matching row. Repeat before reviewer action and every retry.
+Both factory rows require the same unique local A2 linkage and eligible class.
+A publication request missing any required evidence always holds, even if
+the order still says awaiting-human. Never route it back to a decision.
 
 | Evidence | Action |
 |---|---|
 | Failed read, missing expected link, conflicting or multiple matches, stale head or out of scope | Hold |
 | Unique matching local tmorais/software-factory feature/refactor/bugfix at A2, order and run both awaiting-human with no decision | Fresh Sonnet Orca pr-reviewer |
+| Recorded approval by the trusted reviewer for the same Work Order and PR N, matching live head H and frozen proof digest D | Publication only |
 | Other linked state | Hold |
 | Confirmed ordinary | Ordinary Orca review |
 
 Hold means stop without writes and escalate. Never default to ordinary on
-uncertainty. For the factory row start a fresh independent Claude Orca worker
+uncertainty. For the awaiting-human row start a fresh independent Claude Orca worker
 in a clean worktree with the Sonnet model explicitly pinned and verified.
 Pass trusted .claude/agents/pr-reviewer.md, Work Order ID, repo, PR, H and
 decision-only scope in its spec. No implementer reuse or fallback model.
+That authorization ends at decision readback.
+
+For Publication only, verify the recorded run decision (by #158's REVIEWER,
+approve=true, head_sha=H, proof_ref=D) and the original frozen manifest and
+summary bytes. This entry remains available after landing. Give the same
+factory reviewer a separate publication-only Orca task spec binding Work
+Order, repo, N, H, D and approval reference. Permit only the tracked docs
+publication and reconciliation in the reviewer instructions. On retry repeat
+this route and resume the matching publication. Never replay a decision.
 Never update, push to, enqueue or merge the factory PR. Only the Lander
-merges it. Track proof publication separately through reconciliation.
+merges it.

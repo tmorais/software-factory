@@ -29,6 +29,15 @@ without replay. Changed head invalidates review.
 
 ### Separate proof publication
 
+Enter only on a separate Publication only assignment from the coordinator.
+On first entry and every retry repeat the CLAUDE.md route using fresh reads.
+Require the same unique Work Order, repo and PR N, the recorded #158 reviewer
+identity, approve=true, head_sha=H matching the live PR and proof_ref=D
+matching the original frozen summary. Verify the frozen manifest. Hold missing,
+ambiguous or mismatched evidence without writes. Never replay a decision or
+mutate the factory PR. This assignment permits only the steps below, including
+after landing. If the matching docs PR already merged, resume at step 4.
+
 1. Recheck factory PR N head H and recorded approval. Compare frozen PROOF.md
    bytes and SHA256 to D and use verify_publication with the original manifest
    for the entire bundle. Hold discrepancies. Never regenerate or overwrite.
