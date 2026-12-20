@@ -86,9 +86,13 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 - An independent reviewer agent reviews each PR it did not write. Once every gate in
   `.claude/agents/pr-reviewer.md` passes, the reviewer automatically squash-merges the PR pinned to the
   verified head SHA without asking for routine confirmation. Green CI alone is insufficient.
-- When a harness lets a child agent inherit the parent's conversation (e.g. Codex `spawn_agent` `fork_turns`),
-  spawn reviewers and implementers with no inherited history (`fork_turns="none"`) and a self-contained task
-  message. Reviewers must start fresh (ADR-0022).
+- **Orca workers (ADR-0022).** Every agent that implements, changes, reviews or merges a PR starts as an Orca worker, so it is
+  visible and tracked: `orca orchestration worker-start --spec-file <spec> --agent claude|codex --worktree <w>`.
+  Implementer: `--worktree new-child`, one per issue; the spec names the issue and points at `.claude/agents/implementer.md`.
+  Reviewer: a fresh worker per PR; the spec points at `.claude/agents/pr-reviewer.md`. Specs are self-contained.
+  If Orca is unavailable, report it and pause; never fall back to an in-harness subagent.
+- In-harness subagents are for read-only lookups only (code search, doc or web fetches). Give them no inherited history
+  (e.g. Codex `spawn_agent` `fork_turns="none"`) and a self-contained task message.
 - Hold a PR with an unresolved `needs-human` decision. Continue reviewing other PRs. After the owner
   answers, verify the decision covers the current diff and recheck the gates before merging.
 - Merge one PR at a time. Verify CI on the resulting `main` commit is green before the next merge.
