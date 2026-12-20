@@ -2,11 +2,14 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	enumspb "go.temporal.io/api/enums/v1"
 
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 
@@ -21,7 +24,7 @@ type TemporalRunner struct {
 	Config playbook.Config
 }
 
-const selfHostingQueue = playbook.TaskQueue + "-self-hosting-v1"
+const selfHostingQueue = playbook.TaskQueue + "-self-hosting-v2" // v2: eligibility now includes App auth, OTLP and agent model evidence (spec 159); v1 pollers are never counted
 
 // WorkerQueues isolates both workflow tasks and activities (which inherit the
 // workflow queue). Real workers continue to serve ordinary targets too.
@@ -72,9 +75,36 @@ func (t TemporalRunner) Start(ctx context.Context, wo workorder.WorkOrder) (stri
 		Memo:      map[string]any{"tenant": wo.Tenant, "class": wo.WorkClass},
 	}, playbook.Workflow, playbook.Input{WorkOrder: wo, Config: t.Config})
 	if err != nil {
-		return "", err
+		return "", classifyStart(err)
 	}
 	return run.GetRunID(), nil
+}
+
+// classifyStart marks the Temporal errors that prove no workflow was created. Timeouts, cancellation,
+// unavailability and anything unrecognised stay uncertain.
+func classifyStart(err error) error {
+	// The SDK retries StartWorkflowExecution and returns only the last attempt's error, so a committed
+	// first attempt can be followed by a refused retry (PermissionDenied, NamespaceNotFound). Only a
+	// request-intrinsic refusal, which every attempt would have shared, proves no run was created.
+	var invalid *serviceerror.InvalidArgument
+	if errors.As(err, &invalid) {
+		return fmt.Errorf("%w: %w", ErrStartRefused, err)
+	}
+	return err
+}
+
+// FindRun reports the current run of the workflow whose ID is the Work Order ID. Absence is
+// (_, false, nil); any other failure is an error, never "not found".
+func (t TemporalRunner) FindRun(ctx context.Context, id string) (string, bool, error) {
+	desc, err := t.Client.DescribeWorkflowExecution(ctx, id, "")
+	var missing *serviceerror.NotFound
+	if errors.As(err, &missing) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return desc.GetWorkflowExecutionInfo().GetExecution().GetRunId(), true, nil
 }
 
 func (t TemporalRunner) Decide(ctx context.Context, id string, d playbook.HumanDecision) error {

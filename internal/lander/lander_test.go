@@ -43,6 +43,8 @@ type ghPR struct {
 	mergeSHA    string
 	onQueued    func(*ghPR) // runs (locked) when a queued merge reply is served: "base moved"
 
+	mu *sync.Mutex // the fake's lock; guards the recorded fields above for test-side reads
+
 	pendingUpdate bool
 	lagLeft       int
 	updateCalls   int
@@ -57,8 +59,28 @@ type putRecord struct {
 	body map[string]any
 }
 
+// putsSnap, calls and updates read the fake's recorded state under its lock,
+// because the HTTP handler goroutine writes them.
+func (p *ghPR) putsSnap() []putRecord {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]putRecord(nil), p.puts...)
+}
+
+func (p *ghPR) calls() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.mergeCalls...)
+}
+
+func (p *ghPR) updates() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.updateCalls
+}
+
 func (p *ghPR) mergePuts() (n int) {
-	for _, r := range p.puts {
+	for _, r := range p.putsSnap() {
 		if strings.HasSuffix(r.path, "/merge") {
 			n++
 		}
@@ -72,10 +94,13 @@ type mergeReply struct {
 }
 
 type ghFake struct {
-	t   *testing.T
-	srv *httptest.Server
-	mu  sync.Mutex
-	prs map[string]*ghPR // "owner/repo#n"
+	unknown  bool
+	optional bool
+	red      bool
+	t        *testing.T
+	srv      *httptest.Server
+	mu       sync.Mutex
+	prs      map[string]*ghPR // "owner/repo#n"
 
 	mergeDelay time.Duration
 	inMerge    map[string]int
@@ -101,6 +126,7 @@ func (f *ghFake) add(repo string, n int, p ghPR) *ghPR {
 	if p.mergeSHA == "" {
 		p.mergeSHA = strings.Repeat("c", 40)
 	}
+	p.mu = &f.mu
 	f.prs[fmt.Sprintf("%s#%d", repo, n)] = &p
 	return &p
 }
@@ -117,6 +143,29 @@ func (f *ghFake) reply(w http.ResponseWriter, code int, body any) {
 }
 
 func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/graphql" {
+		var req struct {
+			Variables struct {
+				IDs []string
+				PR  int
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Variables.PR != 1 || len(req.Variables.IDs) != 1 {
+			f.reply(w, 400, "invalid lookup")
+			return
+		}
+		if f.unknown {
+			f.reply(w, 200, map[string]any{"errors": []any{"unavailable"}})
+			return
+		}
+		name := "verify"
+		if f.optional {
+			name = "docs"
+		}
+		node := map[string]any{"id": name + "-id", "name": name, "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": !f.optional, "checkSuite": map[string]any{"commit": map[string]any{"oid": sha2}}}
+		f.reply(w, 200, map[string]any{"data": map[string]any{"nodes": []any{node}}})
+		return
+	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/") // repos/o/r/...
 	if len(parts) < 5 || parts[0] != "repos" {
 		f.reply(w, 404, "not found")
@@ -136,6 +185,14 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.reply(w, 200, map[string]any{"behind_by": behind})
 	case parts[3] == "commits" && parts[5] == "check-runs":
+		if f.optional {
+			f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "status": "in_progress"}, map[string]any{"name": "docs", "node_id": "docs-id", "status": "completed", "conclusion": "failure"}}})
+			return
+		}
+		if f.red {
+			f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "node_id": "verify-id", "status": "completed", "conclusion": "failure"}}})
+			return
+		}
 		f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "status": "in_progress"}}})
 	case parts[3] == "pulls":
 		var n int
@@ -236,13 +293,21 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 type fakeCI struct {
-	calls  []string
-	passed bool
-	err    error
+	wrongHead bool
+	calls     []string
+	passed    bool
+	err       error
+}
+
+func (c *fakeCI) ChecksForUpdate(ctx context.Context, req playbook.LandRequest, sha string) (playbook.ChecksResult, error) {
+	return c.Checks(ctx, req.WorkOrder, sha)
 }
 
 func (c *fakeCI) Checks(_ context.Context, _ workorder.WorkOrder, sha string) (playbook.ChecksResult, error) {
 	c.calls = append(c.calls, sha)
+	if c.wrongHead {
+		sha = sha1
+	}
 	if c.err != nil {
 		return playbook.ChecksResult{}, c.err
 	}
@@ -291,8 +356,8 @@ func TestLandHappyPathMergesPinnedSHA(t *testing.T) {
 	require.Equal(t, strings.Repeat("c", 40), res.MergeSHA)
 	require.Equal(t, sha1, res.LandedSHA)
 	require.False(t, res.BranchUpdated)
-	require.Equal(t, []string{sha1}, p.mergeCalls, "merge must carry the verified sha")
-	require.Zero(t, p.updateCalls, "up to date: no update-branch")
+	require.Equal(t, []string{sha1}, p.calls(), "merge must carry the verified sha")
+	require.Zero(t, p.updates(), "up to date: no update-branch")
 	require.Len(t, *ms, 1)
 	require.Equal(t, "landed", (*ms)[0].Outcome)
 	require.GreaterOrEqual(t, res.LandMS, res.SlotWaitMS)
@@ -309,9 +374,10 @@ func TestLandUpdateBranchNewSHAIsReverifiedThenMerged(t *testing.T) {
 	require.True(t, res.BranchUpdated)
 	require.Equal(t, sha2, res.LandedSHA)
 	require.Equal(t, []string{sha2}, ci.calls, "the new head must be verified by the CI port")
-	require.Equal(t, []string{sha2}, p.mergeCalls)
+	require.Equal(t, []string{sha2}, p.calls())
 }
 
+// spec: S68-1
 func TestLandRedChecksAfterUpdateNeverMerge(t *testing.T) {
 	f := newFake(t)
 	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
@@ -321,7 +387,7 @@ func TestLandRedChecksAfterUpdateNeverMerge(t *testing.T) {
 	typ, nonRetry := errTypeOf(t, err)
 	require.Equal(t, "ChecksRedAfterUpdate", typ)
 	require.True(t, nonRetry)
-	require.Empty(t, p.mergeCalls)
+	require.Empty(t, p.calls())
 	require.Equal(t, "ChecksRedAfterUpdate", (*ms)[0].Outcome)
 }
 
@@ -333,7 +399,7 @@ func TestLandWithoutVerifierRefusesChangedHead(t *testing.T) {
 	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
 	typ, _ := errTypeOf(t, err)
 	require.Equal(t, "NoVerifier", typ)
-	require.Empty(t, p.mergeCalls)
+	require.Empty(t, p.calls())
 }
 
 func TestLandFailureModes(t *testing.T) {
@@ -391,7 +457,7 @@ func TestLandPollsPendingChecksThenMerges(t *testing.T) {
 	l, _ := newLander(f, &fakeCI{passed: true})
 	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
 	require.NoError(t, err)
-	require.Len(t, p.mergeCalls, 3)
+	require.Len(t, p.calls(), 3)
 }
 
 func TestLandBaseMovedRebasesAndReverifies(t *testing.T) {
@@ -416,7 +482,7 @@ func TestLandKillSwitchBeforeMerge(t *testing.T) {
 	typ, nonRetry := errTypeOf(t, err)
 	require.Equal(t, "KillSwitch", typ)
 	require.True(t, nonRetry)
-	require.Empty(t, p.mergeCalls)
+	require.Empty(t, p.calls())
 }
 
 func TestLandBadRequests(t *testing.T) {
@@ -520,7 +586,7 @@ func (k *flagKill) Killed(context.Context, string) (bool, string, error) {
 func selfReq(n int, sha string) playbook.LandRequest { return req(killswitch.DefaultSelfRepo, n, sha) }
 
 func mergeShas(p *ghPR) (out []any) {
-	for _, r := range p.puts {
+	for _, r := range p.putsSnap() {
 		if strings.HasSuffix(r.path, "/merge") {
 			out = append(out, r.body["sha"])
 		}
@@ -528,7 +594,8 @@ func mergeShas(p *ghPR) (out []any) {
 	return out
 }
 
-// spec: S111-1 S163-1
+// spec: S111-1
+// spec: S163-1
 func TestPinnedMergeRetry(t *testing.T) {
 	ctx := context.Background()
 	t.Run("pending then pass pins every request", func(t *testing.T) {
@@ -540,7 +607,7 @@ func TestPinnedMergeRetry(t *testing.T) {
 		res, err := l.Land(ctx, req("o/r", 1, sha1))
 		require.NoError(t, err)
 		require.Equal(t, []any{sha1, sha1, sha1}, mergeShas(p))
-		for _, r := range p.puts {
+		for _, r := range p.putsSnap() {
 			require.Equal(t, "squash", r.body["merge_method"])
 		}
 		require.Equal(t, sha1, res.LandedSHA)
@@ -554,7 +621,7 @@ func TestPinnedMergeRetry(t *testing.T) {
 		typ, nonRetry := errTypeOf(t, err)
 		require.Equal(t, "HeadMoved", typ)
 		require.True(t, nonRetry)
-		require.Empty(t, p.puts)
+		require.Empty(t, p.putsSnap())
 	})
 	t.Run("head conflict ends HeadMoved without trying the new head", func(t *testing.T) {
 		f := newFake(t)
@@ -587,14 +654,14 @@ func TestPinnedMergeRetry(t *testing.T) {
 		typ, nonRetry := errTypeOf(t, err)
 		require.Equal(t, "MergedExternally", typ)
 		require.True(t, nonRetry)
-		require.Empty(t, other.puts)
+		require.Empty(t, other.putsSnap())
 
 		noSHA := f.add("o/r", 2, ghPR{head: sha1, merged: true})
 		noSHA.mergeSHA = ""
 		_, err = l.Land(ctx, req("o/r", 2, sha1))
 		typ, _ = errTypeOf(t, err)
 		require.Equal(t, "MergedExternally", typ)
-		require.Empty(t, noSHA.puts)
+		require.Empty(t, noSHA.putsSnap())
 	})
 	t.Run("merged response without a squash sha is not success", func(t *testing.T) {
 		f := newFake(t)
@@ -608,7 +675,8 @@ func TestPinnedMergeRetry(t *testing.T) {
 	})
 }
 
-// spec: S111-2 S163-2
+// spec: S111-2
+// spec: S163-2
 func TestKillBeforeEachMerge(t *testing.T) {
 	ctx := context.Background()
 	pending := []mergeReply{{405, "Required status check \"verify\" is expected."}, {405, "Required status check \"verify\" is expected."}}
@@ -635,7 +703,7 @@ func TestKillBeforeEachMerge(t *testing.T) {
 		_, err := l.Land(ctx, req("o/r", 1, sha1))
 		typ, _ := errTypeOf(t, err)
 		require.Equal(t, "KillSwitch", typ)
-		require.Empty(t, p.puts)
+		require.Empty(t, p.putsSnap())
 	})
 	t.Run("evaluation error fails closed before the first PUT", func(t *testing.T) {
 		f := newFake(t)
@@ -646,7 +714,7 @@ func TestKillBeforeEachMerge(t *testing.T) {
 		typ, nonRetry := errTypeOf(t, err)
 		require.Equal(t, "KillSwitch", typ)
 		require.True(t, nonRetry)
-		require.Empty(t, p.puts)
+		require.Empty(t, p.putsSnap())
 	})
 	t.Run("class kill", func(t *testing.T) {
 		f := newFake(t)
@@ -657,7 +725,7 @@ func TestKillBeforeEachMerge(t *testing.T) {
 		typ, _ := errTypeOf(t, err)
 		require.Equal(t, "KillSwitch", typ)
 		require.ErrorContains(t, err, "factory-kill-bugfix")
-		require.Empty(t, p.puts)
+		require.Empty(t, p.putsSnap())
 	})
 	t.Run("self kill stops a self Work Order, not another repository", func(t *testing.T) {
 		f := newFake(t)
@@ -670,7 +738,7 @@ func TestKillBeforeEachMerge(t *testing.T) {
 		require.Equal(t, "KillSwitch", typ)
 		require.True(t, nonRetry)
 		require.ErrorContains(t, err, killswitch.SelfHostingFlag)
-		require.Empty(t, self.puts)
+		require.Empty(t, self.putsSnap())
 		_, err = l.Land(ctx, req("o/r", 1, sha1))
 		require.NoError(t, err)
 		require.Equal(t, 1, other.mergePuts())
@@ -694,7 +762,7 @@ func TestKillBeforeEachMerge(t *testing.T) {
 			typ, nonRetry := errTypeOf(t, err)
 			require.Equal(t, "KillSwitch", typ)
 			require.True(t, nonRetry)
-			require.Empty(t, self.puts)
+			require.Empty(t, self.putsSnap())
 		}
 	})
 	t.Run("slot is released after a kill", func(t *testing.T) {
@@ -710,7 +778,8 @@ func TestKillBeforeEachMerge(t *testing.T) {
 	})
 }
 
-// spec: S111-2 S163-2
+// spec: S111-2
+// spec: S163-2
 func TestProtectionStopsMerge(t *testing.T) {
 	f := newFake(t)
 	p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: []mergeReply{
@@ -722,5 +791,57 @@ func TestProtectionStopsMerge(t *testing.T) {
 	require.Equal(t, "BaseProtection", typ)
 	require.True(t, nonRetry)
 	require.Equal(t, 1, p.mergePuts(), "no retry, bypass or fix")
-	require.Zero(t, p.updateCalls)
+	require.Zero(t, p.updates())
+}
+
+// spec: S68-1
+func TestUpdatedRequiredChecks(t *testing.T) {
+	f := newFake(t)
+	f.red = true
+	f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2, mergeQueue: []mergeReply{{405, "Required status checks have not succeeded."}}})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, playbook.ChecksRedAfterUpdate, ae.Type())
+	var ch playbook.ChecksResult
+	require.NoError(t, ae.Details(&ch))
+	require.Equal(t, sha2, ch.HeadSHA)
+	require.Equal(t, []string{"gh:verify"}, ch.Failures)
+}
+
+// spec: S68-3
+func TestUpdatedCheckMismatchIsNotFixable(t *testing.T) {
+	f := newFake(t)
+	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
+	l, _ := newLander(f, &fakeCI{wrongHead: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, "HeadMismatch", ae.Type())
+	require.Empty(t, p.calls())
+}
+
+// spec: S68-3
+// spec: S68-5
+func TestUpdatedPendingRequiredWithOptionalFailure(t *testing.T) {
+	f := newFake(t)
+	f.optional = true
+	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2, mergeQueue: []mergeReply{{405, "Required status check \"verify\" is expected."}}})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	require.NoError(t, err)
+	require.Equal(t, []string{sha2, sha2}, p.calls())
+}
+
+// spec: S68-3
+func TestUnknownRequiredStatusTimesOut(t *testing.T) {
+	f := newFake(t)
+	f.red, f.unknown = true, true
+	f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2, mergeQueue: repeat(mergeReply{405, "Required status checks have not succeeded."}, 10000)})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, "ChecksTimeout", ae.Type())
 }

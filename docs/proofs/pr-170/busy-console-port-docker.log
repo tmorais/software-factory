@@ -1,0 +1,7 @@
+--- last 300 lines ---
+go: downloading github.com/stretchr/testify v1.12.1
+go: downloading go.yaml.in/yaml/v3 v3.0.6
+=== RUN   TestStartRefusesBusyConsolePort
+--- PASS: TestStartRefusesBusyConsolePort (0.01s)
+PASS
+ok  	github.com/tmorais/software-factory/scripts	0.009s

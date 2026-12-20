@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"go.temporal.io/api/serviceerror"
 	"io"
 	"log/slog"
 	"net/http"
@@ -40,7 +43,7 @@ func (f *fakeRunner) State(context.Context, string) (playbook.State, error) {
 func newServer() (*Server, *fakeRunner, *workorder.MemoryStore) {
 	fr := &fakeRunner{}
 	st := workorder.NewMemoryStore()
-	return &Server{Store: st, Runner: fr, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	return &Server{Store: st, Runner: fr, SelfModel: func(context.Context) error { return nil }, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: func() time.Time { return time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC) }}, fr, st
 }
 
@@ -109,7 +112,7 @@ func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
 }
 
 func TestCreateAdapterAdmission(t *testing.T) {
-	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
 	self := "tmorais/software-factory"
 	defaults := AdapterModes{Agent: "hybrid", CI: "fake", Risk: "fake", Lander: "fake", Policy: "legacy", Store: "memory", Audit: "fake"}
 	for _, tc := range []struct {
@@ -128,6 +131,12 @@ func TestCreateAdapterAdmission(t *testing.T) {
 		{"store", self, real, func(m *AdapterModes) { m.Store = "memory" }, "store=postgres"},
 		{"audit", self, real, func(m *AdapterModes) { m.Audit = "fake" }, "audit=postgres"},
 		{"unset", self, AdapterModes{}, nil, "agent=http, ci=container, risk=rules, lander=github, policy=cedar, store=postgres, audit=postgres"},
+		// spec: S109-4
+		// spec: S159-1
+		{"token only", self, real, func(m *AdapterModes) { m.GitHubAuth = "github-token" }, "github=github-app"},
+		{"no github auth", self, real, func(m *AdapterModes) { m.GitHubAuth = "" }, "github=github-app"},
+		{"otlp off", self, real, func(m *AdapterModes) { m.OTLP = false }, "otlp=configured"},
+		{"model evidence", self, real, func(m *AdapterModes) { m.LocalModel = false }, "agent-model=ollama/qwen3.8:27b (local)"},
 		// spec: S64-2
 		{"real", self, real, nil, ""},
 		// spec: S64-3
@@ -157,6 +166,182 @@ func TestCreateAdapterAdmission(t *testing.T) {
 			}
 			require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
 			require.Equal(t, []string{wo.ID}, runner.started)
+		})
+	}
+}
+
+// spec: S159-1
+func TestSelfAdmissionRechecksCurrentModel(t *testing.T) {
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
+	for _, tc := range []struct {
+		name  string
+		check func(context.Context) error
+	}{
+		{"evidence changed after startup", func(context.Context) error { return errors.New("model drift") }},
+		{"no check configured", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, runner, store := newServer()
+			s.Adapters, s.SelfModel = real, tc.check // startup verdict still says LocalModel=true, pollers fresh
+			var wo workorder.WorkOrder
+			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo.Target.Repo = "tmorais/software-factory"
+			body, _ := json.Marshal(wo)
+			rr := do(s.Handler(), "POST", "/v1/workorders", body)
+			require.Equal(t, http.StatusConflict, rr.Code, rr.Body.String())
+			require.Empty(t, runner.started)
+			_, err := store.Get(context.Background(), wo.ID)
+			require.ErrorIs(t, err, workorder.ErrNotFound)
+			// ordinary work is unaffected
+			wo.Target.Repo = "tmorais/factory-sandbox"
+			wo.ID = "wo-2026-000124"
+			body, _ = json.Marshal(wo)
+			s.Adapters = AdapterModes{}
+			require.Equal(t, http.StatusAccepted, do(s.Handler(), "POST", "/v1/workorders", body).Code)
+		})
+	}
+}
+
+// scriptedRunner scripts one Start outcome and the reconciliation lookup that follows it.
+type scriptedRunner struct {
+	fakeRunner
+	startErr  error
+	duringAck func() // runs before Start returns, like a workflow advancing status mid-acknowledgement
+	lookupRun string
+	lookupOK  bool
+	lookupErr error
+	lookedUp  []string
+}
+
+func (r *scriptedRunner) Start(ctx context.Context, wo workorder.WorkOrder) (string, error) {
+	r.started = append(r.started, wo.ID)
+	if r.duringAck != nil {
+		r.duringAck()
+	}
+	if r.startErr != nil {
+		return "", r.startErr
+	}
+	return "run-1", nil
+}
+
+func (r *scriptedRunner) FindRun(_ context.Context, id string) (string, bool, error) {
+	r.lookedUp = append(r.lookedUp, id)
+	return r.lookupRun, r.lookupOK, r.lookupErr
+}
+
+// spec: S109-6
+// spec: S160-2
+func TestSelfStartOutcome(t *testing.T) {
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
+	const self, other = "TMorais/Software-Factory", "tmorais/factory-sandbox"
+	refused := fmt.Errorf("namespace unknown: %w", ErrStartRefused)
+	for _, tc := range []struct {
+		name, repo  string
+		script      func(*scriptedRunner, *workorder.MemoryStore, string)
+		wantCode    int
+		wantStatus  workorder.Status
+		wantRunID   string
+		wantLookups int
+	}{
+		{"acknowledged", self, func(*scriptedRunner, *workorder.MemoryStore, string) {}, 202, workorder.StatusAccepted, "run-1", 0},
+		{"status advances before the acknowledgement", self, func(r *scriptedRunner, st *workorder.MemoryStore, id string) {
+			r.duringAck = func() { require.NoError(t, st.SetStatus(context.Background(), id, workorder.StatusRunning, "")) }
+		}, 202, workorder.StatusRunning, "run-1", 0},
+		{"terminal before the acknowledgement", self, func(r *scriptedRunner, st *workorder.MemoryStore, id string) {
+			r.duringAck = func() { require.NoError(t, st.SetStatus(context.Background(), id, workorder.StatusLanded, "")) }
+		}, 202, workorder.StatusLanded, "run-1", 0},
+		{"definite refusal releases", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) { r.startErr = refused }, 502, workorder.StatusFailed, "", 0},
+		{"timeout but the workflow exists", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr, r.lookupRun, r.lookupOK = context.DeadlineExceeded, "run-9", true
+		}, 202, workorder.StatusAccepted, "run-9", 1},
+		{"committed first attempt then refused retry keeps the run", self, func(r *scriptedRunner, st *workorder.MemoryStore, id string) {
+			r.duringAck = func() { require.NoError(t, st.SetStatus(context.Background(), id, workorder.StatusRunning, "")) }
+			r.startErr, r.lookupRun, r.lookupOK = classifyStart(serviceerror.NewPermissionDenied("revoked", "")), "run-9", true
+		}, 202, workorder.StatusRunning, "run-9", 1},
+		{"timeout and the workflow is absent keeps the slot", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr = context.DeadlineExceeded
+		}, 502, workorder.StatusAccepted, "", 1},
+		{"timeout and lookup fails keeps the slot", self, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr, r.lookupErr = errors.New("unavailable"), errors.New("lookup down")
+		}, 502, workorder.StatusAccepted, "", 1},
+		{"ordinary target keeps failing closed", other, func(r *scriptedRunner, _ *workorder.MemoryStore, _ string) {
+			r.startErr = context.DeadlineExceeded
+		}, 502, workorder.StatusFailed, "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, store := newServer()
+			s.Adapters = real
+			runner := &scriptedRunner{}
+			s.Runner = runner
+			var wo workorder.WorkOrder
+			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo.Target.Repo = tc.repo
+			tc.script(runner, store, wo.ID)
+			body, err := json.Marshal(wo)
+			require.NoError(t, err)
+			rr := do(s.Handler(), "POST", "/v1/workorders", body)
+			require.Equal(t, tc.wantCode, rr.Code, rr.Body.String())
+			rec, err := store.Get(context.Background(), wo.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantStatus, rec.Status)
+			require.Equal(t, tc.wantRunID, rec.RunID)
+			require.Len(t, runner.lookedUp, tc.wantLookups)
+			require.Len(t, runner.started, 1, "never start twice")
+		})
+	}
+}
+
+// ctxStore fails writes like a driver would once the request context is cancelled.
+type ctxStore struct {
+	*workorder.MemoryStore
+	failWrites bool
+}
+
+func (c ctxStore) SetStatus(ctx context.Context, id string, st workorder.Status, runID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if c.failWrites {
+		return errors.New("store down")
+	}
+	return c.MemoryStore.SetStatus(ctx, id, st, runID)
+}
+
+// spec: S109-6
+// spec: S160-2
+func TestSelfRefusalRelease(t *testing.T) {
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
+	for _, tc := range []struct {
+		name       string
+		cancel     bool
+		failWrites bool
+		want       workorder.Status
+	}{
+		{"released", false, false, workorder.StatusFailed},
+		{"client cancels during the refusal", true, false, workorder.StatusFailed},
+		{"release write fails: slot stays, answer is still 502", false, true, workorder.StatusAccepted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, mem := newServer()
+			s.Adapters = real
+			s.Store = ctxStore{MemoryStore: mem, failWrites: tc.failWrites}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			s.Runner = &scriptedRunner{startErr: fmt.Errorf("denied: %w", ErrStartRefused)}
+			if tc.cancel {
+				s.Runner.(*scriptedRunner).duringAck = cancel
+			}
+			var wo workorder.WorkOrder
+			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo.Target.Repo = "TMorais/Software-Factory"
+			body, err := json.Marshal(wo)
+			require.NoError(t, err)
+			rr := httptest.NewRecorder()
+			s.Handler().ServeHTTP(rr, httptest.NewRequestWithContext(ctx, "POST", "/v1/workorders", bytes.NewReader(body)))
+			require.Equal(t, http.StatusBadGateway, rr.Code, rr.Body.String())
+			rec, err := mem.Get(context.Background(), wo.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, rec.Status)
 		})
 	}
 }

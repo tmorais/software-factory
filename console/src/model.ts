@@ -36,6 +36,7 @@ export interface RunState {
   head_sha?: string;
   risk?: string;
   approver?: string;
+  decision?: { by: string; approve: boolean; head_sha: string; proof_ref?: string };
   merge_sha?: string;
 }
 
