@@ -58,6 +58,12 @@ approval named.
 - **Then** it raises `ProofError`; nothing is rewritten
 - **Test level:** unit
 
+#### S183-1: Reject malformed manifest structure
+- **Given** a non-object JSON manifest or a missing or non-object `files` mapping
+- **When** the `verify` CLI loads the manifest
+- **Then** it exits 1 with a safe diagnostic and no traceback or manifest contents
+- **Test level:** unit
+
 ### S155-5: Duplicate retries are idempotent
 - **Given** a successful verification
 - **When** it is repeated, or a refused one is retried after the blob is completed

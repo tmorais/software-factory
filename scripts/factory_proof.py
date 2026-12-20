@@ -155,9 +155,11 @@ def write_manifest(bundle: Bundle, path: Path) -> None:
 def load_manifest(path: Path, pr: int, head: str, digest: str) -> dict[str, str]:
     try:
         m = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(m, dict) or not isinstance(m.get("files"), dict):
+            raise ProofError("manifest missing or unreadable")
         files = m["files"]
         ok = m["pr"] == pr and m["head"] == head and files.get(SUMMARY) == digest
-    except (OSError, ValueError, KeyError, AttributeError):
+    except (OSError, ValueError, KeyError):
         raise ProofError("manifest missing or unreadable") from None
     if not ok or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
         raise ProofError("manifest does not match the pr, head and digest")
