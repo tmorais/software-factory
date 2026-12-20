@@ -166,24 +166,30 @@ func main() {
 		log.Warn("cedar gate without -risk=rules: no diff facts, so forbidden-paths, tests-weakened and verification-changed cannot fire")
 	}
 
+	modes := api.AdapterModes{
+		Agent: *agentMode, CI: *ciMode, Risk: *riskMode, Lander: *landerMode,
+		Policy: *policyMode, Store: *storeMode, Audit: *auditMode,
+	}
 	if *runWorker {
-		w := worker.New(tc, playbook.TaskQueue, worker.Options{})
-		w.RegisterWorkflow(playbook.Workflow)
-		w.RegisterActivity(&playbook.Activities{P: playbook.Ports{
-			Kill:   kill,
-			Agent:  agent,
-			CI:     ci,
-			Risk:   risk,
-			Lander: land,
-			Audit:  audit,
-			Store:  store,
-			Gate:   gate,
-		}, OnStatus: telemetry.WorkOrderCounter(), OnTerminal: telemetry.WorkOrderDuration()})
-		if err := w.Start(); err != nil {
-			fatal(log, "worker start", err)
+		for _, taskQueue := range modes.WorkerQueues() {
+			w := worker.New(tc, taskQueue, worker.Options{})
+			w.RegisterWorkflow(playbook.Workflow)
+			w.RegisterActivity(&playbook.Activities{P: playbook.Ports{
+				Kill:   kill,
+				Agent:  agent,
+				CI:     ci,
+				Risk:   risk,
+				Lander: land,
+				Audit:  audit,
+				Store:  store,
+				Gate:   gate,
+			}, OnStatus: telemetry.WorkOrderCounter(), OnTerminal: telemetry.WorkOrderDuration()})
+			if err := w.Start(); err != nil {
+				fatal(log, "worker start", err)
+			}
+			defer w.Stop()
+			log.Info("worker started", "task_queue", taskQueue)
 		}
-		defer w.Stop()
-		log.Info("worker started", "task_queue", playbook.TaskQueue)
 	}
 
 	if !*runAPI {
@@ -194,11 +200,12 @@ func main() {
 		Addr:              *addr,
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: (&api.Server{
-			Metrics: telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
+			Adapters: modes,
+			Metrics:  telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
 			Store: store, Log: log, Now: time.Now,
 			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
 			// Read model and Factory Console (ADR-0015, local-profile step 14).
-			Audit: auditReader(audit), Kill: kill, Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
+			Audit: auditReader(audit), Kill: kill, SelfRepo: envOr("FACTORY_SELF_REPO", ""), Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
 			TemporalUIURL: *temporalUI, Namespace: *namespace, Queue: queue,
 			JaegerQueryURL: *jaegerQuery, JaegerUIURL: *jaegerUI,
 		}).Handler(),

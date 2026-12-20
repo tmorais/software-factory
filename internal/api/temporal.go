@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"strings"
+	"time"
+
+	enumspb "go.temporal.io/api/enums/v1"
 
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
@@ -18,10 +21,54 @@ type TemporalRunner struct {
 	Config playbook.Config
 }
 
+const selfHostingQueue = playbook.TaskQueue + "-self-hosting-v1"
+
+// WorkerQueues isolates both workflow tasks and activities (which inherit the
+// workflow queue). Real workers continue to serve ordinary targets too.
+func (m AdapterModes) WorkerQueues() []string {
+	queues := []string{playbook.TaskQueue}
+	if len(m.missingForSelfHosting()) == 0 {
+		queues = append(queues, selfHostingQueue)
+	}
+	return queues
+}
+
+func queueFor(repo string) string {
+	if isSelfTarget(repo) {
+		return selfHostingQueue
+	}
+	return playbook.TaskQueue
+}
+
+// SelfHostingReady checks both task types because the API and worker may run
+// separately. Temporal retains old pollers after shutdown. Allow 75s
+// for a 60s long poll plus renewal jitter. Queue isolation outlives this check.
+func (t TemporalRunner) SelfHostingReady(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for _, kind := range []enumspb.TaskQueueType{enumspb.TASK_QUEUE_TYPE_WORKFLOW, enumspb.TASK_QUEUE_TYPE_ACTIVITY} {
+		desc, err := t.Client.DescribeTaskQueue(ctx, selfHostingQueue, kind)
+		if err != nil {
+			return false
+		}
+		ready := false
+		for _, poller := range desc.GetPollers() {
+			if age := time.Since(poller.GetLastAccessTime().AsTime()); age >= 0 && age < 75*time.Second {
+				ready = true
+				break
+			}
+		}
+		if !ready {
+			return false
+		}
+	}
+	return true
+}
+
 func (t TemporalRunner) Start(ctx context.Context, wo workorder.WorkOrder) (string, error) {
 	run, err := t.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID:        wo.ID,
-		TaskQueue: playbook.TaskQueue,
+		TaskQueue: queueFor(wo.Target.Repo),
 		Memo:      map[string]any{"tenant": wo.Tenant, "class": wo.WorkClass},
 	}, playbook.Workflow, playbook.Input{WorkOrder: wo, Config: t.Config})
 	if err != nil {

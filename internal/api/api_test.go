@@ -23,6 +23,8 @@ type fakeRunner struct {
 	decisions []playbook.HumanDecision
 }
 
+func (f *fakeRunner) SelfHostingReady(context.Context) bool { return true }
+
 func (f *fakeRunner) Start(_ context.Context, wo workorder.WorkOrder) (string, error) {
 	f.started = append(f.started, wo.ID)
 	return "run-1", nil
@@ -104,4 +106,57 @@ func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
 	require.Len(t, fr.decisions, 1)
 
 	require.Equal(t, http.StatusNotFound, do(h, "POST", "/v1/workorders/wo-2026-999999/decision", body).Code)
+}
+
+func TestCreateAdapterAdmission(t *testing.T) {
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	self := "tmorais/software-factory"
+	defaults := AdapterModes{Agent: "hybrid", CI: "fake", Risk: "fake", Lander: "fake", Policy: "legacy", Store: "memory", Audit: "fake"}
+	for _, tc := range []struct {
+		name, repo string
+		modes      AdapterModes
+		change     func(*AdapterModes)
+		missing    string
+	}{
+		// spec: S64-1
+		{"agent", self, real, func(m *AdapterModes) { m.Agent = "fake" }, "agent=http"},
+		{"hybrid", "TMorais/Software-Factory", real, func(m *AdapterModes) { m.Agent = "hybrid" }, "agent=http"},
+		{"ci", self, real, func(m *AdapterModes) { m.CI = "fake" }, "ci=container"},
+		{"risk", self, real, func(m *AdapterModes) { m.Risk = "fake" }, "risk=rules"},
+		{"lander", self, real, func(m *AdapterModes) { m.Lander = "fake" }, "lander=github"},
+		{"policy", self, real, func(m *AdapterModes) { m.Policy = "legacy" }, "policy=cedar"},
+		{"store", self, real, func(m *AdapterModes) { m.Store = "memory" }, "store=postgres"},
+		{"audit", self, real, func(m *AdapterModes) { m.Audit = "fake" }, "audit=postgres"},
+		{"unset", self, AdapterModes{}, nil, "agent=http, ci=container, risk=rules, lander=github, policy=cedar, store=postgres, audit=postgres"},
+		// spec: S64-2
+		{"real", self, real, nil, ""},
+		// spec: S64-3
+		{"sandbox", "tmorais/factory-sandbox", defaults, nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, runner, store := newServer()
+			s.Adapters = tc.modes
+			if tc.change != nil {
+				tc.change(&s.Adapters)
+			}
+			var wo workorder.WorkOrder
+			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo.Target.Repo = tc.repo
+			body, err := json.Marshal(wo)
+			require.NoError(t, err)
+			h := s.Handler()
+			require.Equal(t, http.StatusOK, do(h, "POST", "/v1/workorders:validate", body).Code)
+			rr := do(h, "POST", "/v1/workorders", body)
+			if tc.missing != "" {
+				require.Equal(t, http.StatusConflict, rr.Code, rr.Body.String())
+				require.Contains(t, rr.Body.String(), "self-hosting requires "+tc.missing)
+				require.Empty(t, runner.started)
+				_, err := store.Get(context.Background(), wo.ID)
+				require.ErrorIs(t, err, workorder.ErrNotFound)
+				return
+			}
+			require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+			require.Equal(t, []string{wo.ID}, runner.started)
+		})
+	}
 }

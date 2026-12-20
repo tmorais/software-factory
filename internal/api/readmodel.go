@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -109,7 +110,15 @@ type System struct {
 	CheckedAt  time.Time   `json:"checked_at"`
 	TemporalUI string      `json:"temporal_ui,omitempty"`
 	KillSwitch []KillState `json:"kill_switch"`
-	Components []Component `json:"components"`
+	// SelfHostingKill is the separate self-hosting flag for the configured self repo (spec 156).
+	SelfHostingKill SelfHostingKill `json:"self_hosting_kill"`
+	Components      []Component     `json:"components"`
+}
+
+// SelfHostingKill is the effective self-hosting kill state. Missing or unreadable means killed.
+type SelfHostingKill struct {
+	Killed bool   `json:"killed"`
+	Error  string `json:"error,omitempty"`
 }
 
 var (
@@ -286,6 +295,25 @@ func redact(key, val string) string {
 	return val
 }
 
+// selfHostingKill evaluates the self-hosting flag for the configured self repo. It fails closed
+// (invariant 3): no checker, or a checker that cannot answer per repo, or an error means killed.
+// Provider error text is never exposed.
+func (s *Server) selfHostingKill(ctx context.Context) SelfHostingKill {
+	tc, ok := s.Kill.(killswitch.TargetChecker)
+	if !ok {
+		return SelfHostingKill{Killed: true}
+	}
+	repo := s.SelfRepo
+	if repo == "" {
+		repo = killswitch.DefaultSelfRepo
+	}
+	killed, _, err := tc.KilledForRepo(ctx, repo)
+	if err != nil {
+		return SelfHostingKill{Killed: true, Error: "flag unreadable"}
+	}
+	return SelfHostingKill{Killed: killed}
+}
+
 // system is the kill-switch and health read model.
 func (s *Server) system(ctx context.Context) System {
 	sys := System{KillSwitch: []KillState{}, Components: []Component{}}
@@ -294,6 +322,7 @@ func (s *Server) system(ctx context.Context) System {
 		classes = append(classes, string(c))
 	}
 	sort.Strings(classes)
+	sys.SelfHostingKill = s.selfHostingKill(ctx)
 	flagdErr := ""
 	if s.Kill != nil {
 		for _, c := range classes {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -18,21 +19,52 @@ import (
 
 // Runner starts and steers playbook runs. The Temporal adapter is TemporalRunner.
 type Runner interface {
+	SelfHostingReady(context.Context) bool
 	Start(ctx context.Context, wo workorder.WorkOrder) (runID string, err error)
 	Decide(ctx context.Context, workOrderID string, d playbook.HumanDecision) error
 	State(ctx context.Context, workOrderID string) (playbook.State, error)
 }
 
+// AdapterModes holds factoryd's selected modes. Unset modes fail closed for self-hosting.
+type AdapterModes struct {
+	Agent, CI, Risk, Lander, Policy, Store, Audit string
+}
+
+// S49-12 requires HTTP specifically, even though hybrid also uses real services.
+func (m AdapterModes) missingForSelfHosting() []string {
+	var missing []string
+	for _, mode := range []struct{ name, got, want string }{
+		{"agent", m.Agent, "http"},
+		{"ci", m.CI, "container"},
+		{"risk", m.Risk, "rules"},
+		{"lander", m.Lander, "github"},
+		{"policy", m.Policy, "cedar"},
+		{"store", m.Store, "postgres"},
+		{"audit", m.Audit, "postgres"},
+	} {
+		if mode.got != mode.want {
+			missing = append(missing, mode.name+"="+mode.want)
+		}
+	}
+	return missing
+}
+
+func isSelfTarget(repo string) bool {
+	return strings.EqualFold(repo, killswitch.DefaultSelfRepo)
+}
+
 // Server serves the Factory API.
 type Server struct {
-	Store  workorder.Store
-	Runner Runner
-	Log    *slog.Logger
-	Now    func() time.Time
+	Adapters AdapterModes
+	Store    workorder.Store
+	Runner   Runner
+	Log      *slog.Logger
+	Now      func() time.Time
 
 	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
 	Audit         AuditReader
 	Kill          killswitch.Checker
+	SelfRepo      string // repo governed by the self-hosting flag; empty = killswitch.DefaultSelfRepo (spec 156)
 	Probes        []Probe
 	TemporalUIURL string // e.g. http://localhost:8233 (links only)
 	Namespace     string // Temporal namespace for links; default "default"
@@ -120,6 +152,16 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	wo, ok := s.parse(w, r)
 	if !ok {
 		return
+	}
+	if isSelfTarget(wo.Target.Repo) {
+		if missing := s.Adapters.missingForSelfHosting(); len(missing) > 0 {
+			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + strings.Join(missing, ", ")})
+			return
+		}
+		if !s.Runner.SelfHostingReady(r.Context()) {
+			writeJSON(w, http.StatusConflict, problem{Error: "cannot confirm a self-hosting worker with " + strings.Join((AdapterModes{}).missingForSelfHosting(), ", ")})
+			return
+		}
 	}
 	if wo.CreatedAt.IsZero() {
 		wo.CreatedAt = s.Now().UTC()
