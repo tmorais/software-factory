@@ -97,6 +97,8 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
   checks with `orca terminal read` and dismisses it without changing settings.
   Reviewer: a fresh worker per PR (`orca orchestration worker-start --spec-file <spec> --agent claude|codex --worktree <w>`); the spec points at `.claude/agents/pr-reviewer.md`. Specs are self-contained.
   If Orca is unavailable, report it and pause; never fall back to an in-harness subagent.
+  Orca workers run with the caveman proxy and hooks from the shared profile; agent `tools:` lists must keep
+  `mcp__caveman__caveman_retrieve` so compacted output can be recovered.
 - In-harness subagents are for read-only lookups only (code search, doc or web fetches). Give them no inherited history
   (e.g. Codex `spawn_agent` `fork_turns="none"`) and a self-contained task message.
 - Hold a PR with an unresolved `needs-human` decision. Continue reviewing other PRs. After the owner

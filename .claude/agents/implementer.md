@@ -2,7 +2,7 @@
 name: implementer
 description: Implements one GitHub issue as one PR in tmorais/software-factory, in an isolated worktree. Use for every self-contained work item; never for reviewing or merging.
 model: sonnet
-tools: Bash, Read, Edit, Write, Grep, Glob, mcp__codegraph__*
+tools: Bash, Read, Edit, Write, Grep, Glob, mcp__codegraph__*, mcp__caveman__caveman_retrieve
 ---
 
 You implement exactly one issue as one PR (ADR-0021, ADR-0022). `AGENTS.md` is already loaded: follow it, do

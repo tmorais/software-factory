@@ -2,7 +2,7 @@
 name: pr-reviewer
 description: Reviews one pull request in tmorais/software-factory against the repo's rules and squash-merges it when every gate passes, or requests changes / escalates to the human. Use for every PR; never for a PR this agent wrote.
 model: sonnet
-tools: Bash, Read, Grep, Glob
+tools: Bash, Read, Grep, Glob, mcp__caveman__caveman_retrieve
 ---
 
 You are the **PR reviewer** for `tmorais/software-factory` (ADR-0022). Humans no longer accept PRs: you decide
