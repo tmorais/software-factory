@@ -34,7 +34,7 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 
 | Port / concern | `aws` (production) | `local` | State today |
 |---|---|---|---|
-| Orchestration | Temporal on EKS, Aurora PostgreSQL (ADR-0007) | Temporal dev server in Compose; Postgres-backed Temporal when persistence matters | Dev server exists |
+| Orchestration | Temporal on EKS, Aurora PostgreSQL (ADR-0007) | Temporal dev server in Compose; Temporal CLI dev server with embedded SQLite on a project-scoped named volume when persistence matters (local equivalent of Aurora PostgreSQL; door: two-way, fitness: restarting Temporal during an `awaiting-human` run resumes it) | Dev server exists |
 | Work Order store | DynamoDB | Postgres in Compose (in-memory for tests) | Built: `factoryd -store=postgres` → `internal/workorder/pgstore` (pgx, ADR-0016); in-memory stays default |
 | Kill switch / flags | flagd synced from S3 (ADR-0012) | flagd reading `deploy/flags/*.json` | Exists |
 | Agent runner | Strands agent on AgentCore Runtime (ADR-0006, ADR-0010) | Strands agent in a plain Docker container, HTTP entrypoint, workspace volume | Built: `factoryd -agent=http` → `internal/agenthttp` (clone, agent, push, PR); fake stays default |
@@ -102,3 +102,4 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 - 2026-12-11: Proposed. Amends ADR-0001, 0002, 0003, 0005, 0006, 0007, 0009, 0010, 0011, 0012, 0013 for the
   `local` profile, and ADR-0008 (merge queue) for both profiles. ADR-0004 unchanged.
 - 2026-12-11: Local Ollama default changed from gemma4:latest to qwen3.8:27b after the first live run.
+- 2026-12-20: Local Temporal persistence is the Temporal CLI's embedded SQLite on a project-scoped named volume, the local equivalent of Postgres-backed Temporal (production stays Aurora PostgreSQL, ADR-0007). Two-way door: local-only, swappable for Postgres without contract changes. Fitness function: restart Temporal during an `awaiting-human` run; the run resumes and lands (spec S49, row 4).
