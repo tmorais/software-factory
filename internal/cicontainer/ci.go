@@ -68,6 +68,18 @@ type runnerResult struct {
 
 // Checks verifies headSHA for wo.
 func (c *CI) Checks(ctx context.Context, wo workorder.WorkOrder, headSHA string) (playbook.ChecksResult, error) {
+	return c.checks(ctx, wo, headSHA, 0)
+}
+
+// ChecksForUpdate limits remote repair evidence to failures required by this PR.
+func (c *CI) ChecksForUpdate(ctx context.Context, req playbook.LandRequest, headSHA string) (playbook.ChecksResult, error) {
+	if req.PRNumber <= 0 {
+		return playbook.ChecksResult{}, forge.NonRetryable("BadPR", fmt.Errorf("invalid update PR number %d", req.PRNumber))
+	}
+	return c.checks(ctx, req.WorkOrder, headSHA, req.PRNumber)
+}
+
+func (c *CI) checks(ctx context.Context, wo workorder.WorkOrder, headSHA string, updatePR int) (playbook.ChecksResult, error) {
 	res := playbook.ChecksResult{HeadSHA: headSHA}
 	if !safeID.MatchString(wo.ID) {
 		return res, forge.NonRetryable("BadWorkOrderID", fmt.Errorf("work order id %q is not path-safe", wo.ID))
@@ -96,7 +108,13 @@ func (c *CI) Checks(ctx context.Context, wo workorder.WorkOrder, headSHA string)
 		details = append(details, fmt.Sprintf("$ %s\n%s", wo.Plan.VerificationCommand, rr.OutputTail))
 	}
 
-	ghFailed, err := c.githubChecks(ctx, wo.Target.Repo, headSHA, !rr.Passed)
+	// A local failure already authorizes repair. Do not mix optional or
+	// pending remote checks into the instructions for that repair.
+	if updatePR > 0 && !rr.Passed {
+		res.Details = truncate(details[0], 4000)
+		return res, nil
+	}
+	ghFailed, err := c.githubChecks(ctx, wo.Target.Repo, headSHA, !rr.Passed, updatePR)
 	if err != nil {
 		return res, err
 	}
@@ -180,7 +198,7 @@ func (c *CI) run(ctx context.Context, wo workorder.WorkOrder, sha, tree string) 
 // workflows. Fail closed: if workflows exist but no run appears within the grace period, the SHA
 // is unverified (Actions outage, backlog, disabled triggers) and the check errors instead of passing.
 // When local verify already failed (quick), it reads the runs once instead of waiting.
-func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool) ([]string, error) {
+func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, updatePR int) ([]string, error) {
 	gh := c.gh()
 	has, err := gh.HasActiveWorkflows(ctx, repo)
 	if err != nil || !has {
@@ -213,8 +231,18 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool) ([]
 					"repo %s has active Actions workflows but no check run appeared on %s within %s", repo, sha, grace))
 			}
 		} else if done, failed := forge.Summarize(runs); done {
+			if updatePR > 0 && len(failed) > 0 {
+				required, err := gh.RequiredFailures(ctx, updatePR, sha, runs)
+				if err != nil {
+					return nil, forge.NonRetryable("RequiredChecksUnknown", fmt.Errorf("confirm required checks on %s: %w", sha, err))
+				}
+				return required, nil
+			}
 			return failed, nil
 		} else if waited >= timeout {
+			if updatePR > 0 {
+				return nil, forge.NonRetryable("ChecksTimeout", fmt.Errorf("GitHub checks on updated head %s still pending after %s", sha, timeout))
+			}
 			return []string{"gh:timeout"}, nil
 		}
 		select {

@@ -6,7 +6,9 @@ services:
   temporal:
     image: temporalio/temporal:latest
     networks: [default, control]   # default: host port publish; control (internal): factoryd only
-    command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-port", "8233"]
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-port", "8233", "--db-filename", "/home/temporal/history.db"]
+    volumes:
+      - temporaldata:/home/temporal
     ports:
       - "127.0.0.1:7233:7233"   # gRPC frontend
       - "127.0.0.1:8233:8233"   # Web UI
@@ -361,3 +363,4 @@ volumes:
   citree:
   gitdata:
   pgdata:
+  temporaldata:

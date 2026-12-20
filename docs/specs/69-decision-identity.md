@@ -51,7 +51,7 @@ implementers or in Work Orders. Restart factoryd to rotate. This authenticates p
 ### S69-4: Keep sensitive decision text out of durable records
 - Given a decision with a planted credential in its reason
 - When the API sends it or a workflow consumes a legacy signal
-- Then discard approval text, replace credential-bearing rejection text with details redacted,
+- Then discard approval text, replace credential-bearing rejection text with the whole reason `details redacted` (no "rejected by" prefix),
   and retain only evidence in run.decision. GET and audit must omit the credential.
   Screen standalone HTTP Basic credentials even with nonbreaking whitespace before signaling
   and during legacy signal consumption. Preserve ordinary prose such as “missing basic tests”.

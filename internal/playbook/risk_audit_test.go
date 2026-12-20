@@ -62,7 +62,7 @@ func TestDecisionEvidence(t *testing.T) {
 		{true, githubToken, githubToken, ""},
 		{false, githubToken, githubToken, "details redacted"},
 		{false, "Basic\u00a0" + basicToken, basicToken, "details redacted"},
-		{false, "missing basic tests", "", "missing basic tests"},
+		{false, "missing basic tests", "", "rejected by owner: missing basic tests"},
 	} {
 		approve := tc.approve
 		w := wo(workorder.A2)
@@ -80,7 +80,7 @@ func TestDecisionEvidence(t *testing.T) {
 			require.NotContains(t, string(audit), tc.planted)
 		}
 		if !approve {
-			require.Contains(t, string(audit), "rejected by owner: "+tc.want)
+			require.Contains(t, string(audit), tc.want)
 		}
 		store := workorder.NewMemoryStore()
 		_, err = store.Create(context.Background(), w)
@@ -94,7 +94,7 @@ func TestDecisionEvidence(t *testing.T) {
 			require.NotContains(t, rr.Body.String(), tc.planted)
 		}
 		if !approve {
-			require.Contains(t, rr.Body.String(), "rejected by owner: "+tc.want)
+			require.Contains(t, rr.Body.String(), tc.want)
 		}
 		var response struct {
 			Run struct{ Decision map[string]any }

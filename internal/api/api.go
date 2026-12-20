@@ -169,7 +169,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		wo.CreatedAt = s.Now().UTC()
 	}
 	if _, err := s.Store.Create(r.Context(), wo); err != nil {
-		if errors.Is(err, workorder.ErrConflict) {
+		if errors.Is(err, workorder.ErrConflict) || errors.Is(err, workorder.ErrSlotBusy) {
 			writeJSON(w, http.StatusConflict, problem{Error: err.Error()})
 			return
 		}
@@ -179,8 +179,24 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	}
 	runID, err := s.Runner.Start(r.Context(), wo)
 	if err != nil {
-		_ = s.Store.SetStatus(r.Context(), wo.ID, workorder.StatusFailed, "")
 		s.Log.ErrorContext(r.Context(), "start run", "work_order", wo.ID, "err", err)
+		if isSelfTarget(wo.Target.Repo) && !errors.Is(err, ErrStartRefused) {
+			// The run may exist: only a found run or a lookup answer releases or confirms the slot.
+			finder, ok := s.Runner.(RunFinder)
+			if !ok {
+				s.holdSlot(w, r, wo.ID, nil)
+				return
+			}
+			id, found, ferr := finder.FindRun(r.Context(), wo.ID)
+			if ferr != nil || !found {
+				s.holdSlot(w, r, wo.ID, ferr)
+				return
+			}
+			runID, err = id, nil
+		}
+	}
+	if err != nil {
+		s.release(r.Context(), wo)
 		writeJSON(w, http.StatusBadGateway, problem{Error: "could not start playbook"})
 		return
 	}
@@ -191,6 +207,23 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	rec, _ := s.Store.Get(r.Context(), wo.ID)
 	w.Header().Set("Location", "/v1/workorders/"+wo.ID)
 	writeJSON(w, http.StatusAccepted, rec)
+}
+
+// release marks a Work Order failed after a start that provably created no run. The write must outlive
+// a cancelled client request, or the reservation would strand the self slot; a failed write is logged
+// loudly because the slot then stays held until an operator clears it.
+func (s *Server) release(ctx context.Context, wo workorder.WorkOrder) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.Store.SetStatus(ctx, wo.ID, workorder.StatusFailed, ""); err != nil {
+		s.Log.ErrorContext(ctx, "release after refused start failed, slot held", "work_order", wo.ID, "err", err)
+	}
+}
+
+// holdSlot answers an uncertain self start. The reservation stays so no second run is admitted.
+func (s *Server) holdSlot(w http.ResponseWriter, r *http.Request, id string, lookupErr error) {
+	s.Log.ErrorContext(r.Context(), "self start outcome unknown, slot held", "work_order", id, "lookup_err", lookupErr)
+	writeJSON(w, http.StatusBadGateway, problem{Error: "start outcome unknown; self-hosting slot held until the run is confirmed or reconciled"})
 }
 
 // Only expose the local browser endpoints, never internal query URLs or credentials.

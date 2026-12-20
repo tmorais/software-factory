@@ -33,6 +33,10 @@ func containsBasicCredential(reason string) bool {
 	return false
 }
 
+// redactedReason replaces credential-bearing rejection text. It is the whole
+// public reason, with no "rejected by" prefix (#152 contract).
+const redactedReason = "details redacted"
+
 // ForSignal removes unused or unsafe text before Temporal persists the signal.
 // Apply it again in the workflow for signals from older clients.
 func (d HumanDecision) ForSignal() HumanDecision {
@@ -41,7 +45,7 @@ func (d HumanDecision) ForSignal() HumanDecision {
 	} else {
 		d.Reason = strings.Join(strings.Fields(d.Reason), " ")
 		if decisionCredential.MatchString(d.Reason) || containsBasicCredential(d.Reason) {
-			d.Reason = "details redacted"
+			d.Reason = redactedReason
 		} else if r := []rune(d.Reason); len(r) > 500 {
 			d.Reason = string(r[:499]) + "…"
 		}
