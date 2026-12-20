@@ -71,6 +71,10 @@ func newFixture(t *testing.T) *fixture {
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "cost_usd": 0.0, "model": "ollama/test", "summary": "bumped requests"})
 	}
 	agentSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ping" { // self-hosting runs re-verify the model first (spec 159); ordinary targets never ask
+			_, _ = w.Write([]byte(`{"status":"Healthy","model":{"provider":"ollama","model_id":"qwen3.8:27b","ollama_host":"http://localhost:11434"}}`))
+			return
+		}
 		require.Equal(t, "/invocations", r.URL.Path)
 		var p map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&p))
@@ -203,6 +207,34 @@ func TestShadowPushesShadowBranchWithoutPR(t *testing.T) {
 	require.Equal(t, res.HeadSHA, remoteHead(t, f, "shadow/wo-test-1"))
 }
 
+// spec: S68-1
+func TestAutoFixRejectsMovedHead(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	first, err := f.runner.Run(ctx, playbook.AgentRequest{WorkOrder: wo()})
+	require.NoError(t, err)
+	_, err = f.runner.AutoFix(ctx, playbook.AutoFixRequest{WorkOrder: wo(), Agent: first, Checks: playbook.ChecksResult{HeadSHA: "stale"}})
+	require.ErrorContains(t, err, "branch moved")
+}
+
+// spec: S68-1
+func TestAutoFixDoesNotOverwriteConcurrentPush(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	first, err := f.runner.Run(ctx, playbook.AgentRequest{WorkOrder: wo()})
+	require.NoError(t, err)
+	ref := "refs/heads/" + first.Branch
+	other := sh(t, ".", "git", "--git-dir="+f.remote, "rev-parse", "refs/heads/main")
+	f.agent = func(w http.ResponseWriter, p map[string]any) {
+		sh(t, ".", "git", "--git-dir="+f.remote, "update-ref", ref, other)
+		require.NoError(t, os.WriteFile(filepath.Join(p["workspace"].(string), "requirements.txt"), []byte("requests==2.32.4\n"), 0o644))
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "summary": "fixed"})
+	}
+	_, err = f.runner.AutoFix(ctx, playbook.AutoFixRequest{WorkOrder: wo(), Agent: first, Checks: playbook.ChecksResult{HeadSHA: first.HeadSHA}})
+	require.Error(t, err)
+	require.Equal(t, other, sh(t, ".", "git", "--git-dir="+f.remote, "rev-parse", ref))
+}
+
 func TestAutoFixContinuesOnBranch(t *testing.T) {
 	f := newFixture(t)
 	first, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo()})
@@ -217,7 +249,7 @@ func TestAutoFixContinuesOnBranch(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "cost_usd": 0.5})
 	}
 	fixed, err := f.runner.AutoFix(context.Background(), playbook.AutoFixRequest{
-		WorkOrder: wo(), Agent: first, Checks: playbook.ChecksResult{Failures: []string{"unit-tests"}}, Attempt: 1,
+		WorkOrder: wo(), Agent: first, Checks: playbook.ChecksResult{HeadSHA: first.HeadSHA, Failures: []string{"unit-tests"}}, Attempt: 1,
 	})
 	require.NoError(t, err)
 	require.Equal(t, first.Branch, fixed.Branch)

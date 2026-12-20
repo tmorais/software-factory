@@ -169,6 +169,7 @@ func (g GitHub) Compare(ctx context.Context, repo, base, head string) (CompareRe
 
 // CheckRun is one GitHub check run on a commit.
 type CheckRun struct {
+	NodeID     string `json:"node_id"`
 	Name       string `json:"name"`
 	Status     string `json:"status"`     // queued | in_progress | completed | ...
 	Conclusion string `json:"conclusion"` // success | failure | neutral | skipped | cancelled | timed_out | action_required | ...
@@ -199,4 +200,56 @@ func Summarize(runs []CheckRun) (bool, []string) {
 		}
 	}
 	return done, failed
+}
+
+// RequiredFailures confirms which failed runs from the SHA-scoped REST
+// response actually block this PR. A merge 405 alone identifies no check.
+func (g GitHub) RequiredFailures(ctx context.Context, pr int, sha string, runs []CheckRun) ([]string, error) {
+	var ids []string
+	for _, run := range runs {
+		if run.Status == "completed" && run.Conclusion != "success" && run.Conclusion != "skipped" && run.Conclusion != "neutral" {
+			if run.NodeID == "" || run.Conclusion != "failure" {
+				return nil, fmt.Errorf("inconclusive check %q on %s", run.Name, sha)
+			}
+			ids = append(ids, run.NodeID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `query($ids:[ID!]!, $pr:Int!) {
+ nodes(ids:$ids) {
+   ... on CheckRun {
+     id name status conclusion isRequired(pullRequestNumber:$pr)
+     checkSuite { commit { oid } }
+   }
+ }
+}`
+	var result struct {
+		Errors []json.RawMessage
+		Data   struct {
+			Nodes []struct {
+				ID, Name, Status, Conclusion string
+				IsRequired                   *bool
+				CheckSuite                   struct{ Commit struct{ OID string } }
+			}
+		}
+	}
+	body := map[string]any{"query": query, "variables": map[string]any{"ids": ids, "pr": pr}}
+	if err := g.do(ctx, http.MethodPost, "/graphql", body, &result); err != nil {
+		return nil, err
+	}
+	if len(result.Errors) > 0 || len(result.Data.Nodes) != len(ids) {
+		return nil, fmt.Errorf("could not confirm required checks for PR #%d", pr)
+	}
+	var failed []string
+	for i, node := range result.Data.Nodes {
+		if node.ID != ids[i] || node.CheckSuite.Commit.OID != sha || node.IsRequired == nil || node.Status != "COMPLETED" || node.Conclusion != "FAILURE" || node.Name == "" {
+			return nil, fmt.Errorf("inconclusive required check for PR #%d on %s", pr, sha)
+		}
+		if *node.IsRequired {
+			failed = append(failed, "gh:"+node.Name)
+		}
+	}
+	return failed, nil
 }

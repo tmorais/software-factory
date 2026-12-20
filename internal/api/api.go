@@ -15,6 +15,7 @@ import (
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/queueview"
+	"github.com/tmorais/software-factory/internal/selfruntime"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -29,6 +30,11 @@ type Runner interface {
 // AdapterModes holds factoryd's selected modes. Unset modes fail closed for self-hosting.
 type AdapterModes struct {
 	Agent, CI, Risk, Lander, Policy, Store, Audit string
+	// Runtime evidence for self-hosting (spec 159): the GitHub credential kind githubTokens selected,
+	// whether OTLP export is configured, and whether the agent itself reported local Ollama with the pinned model.
+	GitHubAuth string
+	OTLP       bool
+	LocalModel bool
 }
 
 // S49-12 requires HTTP specifically, even though hybrid also uses real services.
@@ -47,6 +53,15 @@ func (m AdapterModes) missingForSelfHosting() []string {
 			missing = append(missing, mode.name+"="+mode.want)
 		}
 	}
+	if m.GitHubAuth != "github-app" {
+		missing = append(missing, "github=github-app")
+	}
+	if !m.OTLP {
+		missing = append(missing, "otlp=configured")
+	}
+	if !m.LocalModel {
+		missing = append(missing, "agent-model="+selfruntime.Provider+"/"+selfruntime.ModelID+" (local)")
+	}
 	return missing
 }
 
@@ -56,11 +71,16 @@ func isSelfTarget(repo string) bool {
 
 // Server serves the Factory API.
 type Server struct {
-	Adapters AdapterModes
-	Store    workorder.Store
-	Runner   Runner
-	Log      *slog.Logger
-	Now      func() time.Time
+	Decisions     DecisionAuth
+	DecisionAudit playbook.AuditSink
+	Adapters      AdapterModes
+	// SelfModel re-checks the agent's current model evidence at each self-hosting admission (spec 159).
+	// The startup verdict in Adapters.LocalModel only selects worker queues; nil here fails closed.
+	SelfModel func(context.Context) error
+	Store     workorder.Store
+	Runner    Runner
+	Log       *slog.Logger
+	Now       func() time.Time
 
 	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
 	Audit         AuditReader
@@ -170,6 +190,15 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + strings.Join(missing, ", ")})
 			return
 		}
+		if s.SelfModel == nil {
+			writeJSON(w, http.StatusConflict, problem{Error: "cannot confirm current agent model: no model check configured"})
+			return
+		}
+		if err := s.SelfModel(r.Context()); err != nil {
+			s.Log.WarnContext(r.Context(), "self-hosting model check failed", "err", err)
+			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + "agent-model=" + selfruntime.Provider + "/" + selfruntime.ModelID + " (local): current agent evidence failed"})
+			return
+		}
 		if !s.Runner.SelfHostingReady(r.Context()) {
 			writeJSON(w, http.StatusConflict, problem{Error: "cannot confirm a self-hosting worker with " + strings.Join((AdapterModes{}).missingForSelfHosting(), ", ")})
 			return
@@ -179,7 +208,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		wo.CreatedAt = s.Now().UTC()
 	}
 	if _, err := s.Store.Create(r.Context(), wo); err != nil {
-		if errors.Is(err, workorder.ErrConflict) {
+		if errors.Is(err, workorder.ErrConflict) || errors.Is(err, workorder.ErrSlotBusy) {
 			writeJSON(w, http.StatusConflict, problem{Error: err.Error()})
 			return
 		}
@@ -189,8 +218,24 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	}
 	runID, err := s.Runner.Start(r.Context(), wo)
 	if err != nil {
-		_ = s.Store.SetStatus(r.Context(), wo.ID, workorder.StatusFailed, "")
 		s.Log.ErrorContext(r.Context(), "start run", "work_order", wo.ID, "err", err)
+		if isSelfTarget(wo.Target.Repo) && !errors.Is(err, ErrStartRefused) {
+			// The run may exist: only a found run or a lookup answer releases or confirms the slot.
+			finder, ok := s.Runner.(RunFinder)
+			if !ok {
+				s.holdSlot(w, r, wo.ID, nil)
+				return
+			}
+			id, found, ferr := finder.FindRun(r.Context(), wo.ID)
+			if ferr != nil || !found {
+				s.holdSlot(w, r, wo.ID, ferr)
+				return
+			}
+			runID, err = id, nil
+		}
+	}
+	if err != nil {
+		s.release(r.Context(), wo)
 		writeJSON(w, http.StatusBadGateway, problem{Error: "could not start playbook"})
 		return
 	}
@@ -201,6 +246,23 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	rec, _ := s.Store.Get(r.Context(), wo.ID)
 	w.Header().Set("Location", "/v1/workorders/"+wo.ID)
 	writeJSON(w, http.StatusAccepted, rec)
+}
+
+// release marks a Work Order failed after a start that provably created no run. The write must outlive
+// a cancelled client request, or the reservation would strand the self slot; a failed write is logged
+// loudly because the slot then stays held until an operator clears it.
+func (s *Server) release(ctx context.Context, wo workorder.WorkOrder) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.Store.SetStatus(ctx, wo.ID, workorder.StatusFailed, ""); err != nil {
+		s.Log.ErrorContext(ctx, "release after refused start failed, slot held", "work_order", wo.ID, "err", err)
+	}
+}
+
+// holdSlot answers an uncertain self start. The reservation stays so no second run is admitted.
+func (s *Server) holdSlot(w http.ResponseWriter, r *http.Request, id string, lookupErr error) {
+	s.Log.ErrorContext(r.Context(), "self start outcome unknown, slot held", "work_order", id, "lookup_err", lookupErr)
+	writeJSON(w, http.StatusBadGateway, problem{Error: "start outcome unknown; self-hosting slot held until the run is confirmed or reconciled"})
 }
 
 // Only expose the local browser endpoints, never internal query URLs or credentials.
@@ -248,18 +310,17 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var d playbook.HumanDecision
-	if err := decode(r, &d); err != nil || d.By == "" {
-		writeJSON(w, http.StatusBadRequest, problem{Error: "decision needs approve and by"})
-		return
-	}
 	rec, err := s.Store.Get(r.Context(), id)
 	if errors.Is(err, workorder.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, problem{Error: err.Error()})
 		return
 	}
-	if rec.Status != workorder.StatusAwaitingHuman {
-		writeJSON(w, http.StatusConflict, problem{Error: "work order is " + string(rec.Status) + ", not awaiting-human"})
+	if err != nil {
+		writeJSON(w, 500, problem{Error: "store unavailable"})
+		return
+	}
+	d, ok := s.readDecision(w, r, rec)
+	if !ok {
 		return
 	}
 	if err := s.Runner.Decide(r.Context(), id, d); err != nil {

@@ -8,8 +8,10 @@ Every agent, including coordinators, builders, reviewers, subagents and schedule
 must complete this check before planning, investigating, editing or running tests. Repeat
 it for each task, including follow-ups. A parent agent's check does not cover a delegate.
 
-1. Read `.proofs/memory/patterns.md` and check its source commit against the task's base.
-   If the brief is missing, unreadable or outdated, read `docs/diary/lessons.md` instead.
+1. Read `.proofs/memory/patterns.md`. Its source commit is the `Reviewed main <sha>` line. The brief is
+   current when `git diff --quiet <source commit> <task base> -- docs/proofs docs/diary` succeeds (no change to
+   its inputs). If the brief is missing, unreadable or outdated (that command fails), read
+   `docs/diary/lessons.md` instead.
    If the checkout lacks that file, use `git show origin/main:docs/diary/lessons.md`.
 2. Identify relevant lessons. Before applying one, verify its cited evidence and check
    that it still applies. Follow only relevant references in `.proofs/memory/lessons.md`,
@@ -86,6 +88,21 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 - An independent reviewer agent reviews each PR it did not write. Once every gate in
   `.claude/agents/pr-reviewer.md` passes, the reviewer automatically squash-merges the PR pinned to the
   verified head SHA without asking for routine confirmation. Green CI alone is insufficient.
+- **Orca workers (ADR-0022).** Every agent that implements, changes, reviews or merges a PR starts as an Orca worker, so it is
+  visible and tracked.
+  Claude implementer (one worktree per issue; spec names the issue and points at `.claude/agents/implementer.md`): create the
+  Orca worktree, then run in it `orca terminal create --worktree <selector> --title <name> --command "claude --agent implementer --model claude-sonnet-5-5" --json`,
+  then `orca orchestration worker-start --terminal <handle> --spec-file <spec> --task-title <title>`. This runs the trimmed
+  `implementer` agent (6 tools, 18.3K starting context vs 50.9K median for `general-purpose`, #174).
+  Codex implementer: `orca orchestration worker-start --spec-file <spec> --agent codex --worktree new-child`.
+  A Claude first-run prompt (e.g. a settings notice) can block the new terminal before it takes the task: the coordinator
+  checks with `orca terminal read` and dismisses it without changing settings.
+  Reviewer: a fresh worker per PR (`orca orchestration worker-start --spec-file <spec> --agent claude|codex --worktree <w>`); the spec points at `.claude/agents/pr-reviewer.md`. Specs are self-contained.
+  If Orca is unavailable, report it and pause; never fall back to an in-harness subagent.
+  Orca workers run with the caveman proxy and hooks from the shared profile; agent `tools:` lists must keep
+  `mcp__caveman__caveman_retrieve` so compacted output can be recovered.
+- In-harness subagents are for read-only lookups only (code search, doc or web fetches). Give them no inherited history
+  (e.g. Codex `spawn_agent` `fork_turns="none"`) and a self-contained task message.
 - Hold a PR with an unresolved `needs-human` decision. Continue reviewing other PRs. After the owner
   answers, verify the decision covers the current diff and recheck the gates before merging.
 - Merge one PR at a time. Verify CI on the resulting `main` commit is green before the next merge.

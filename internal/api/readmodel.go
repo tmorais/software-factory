@@ -36,6 +36,17 @@ type RunLister interface {
 	ListRuns(ctx context.Context, limit int) ([]RunInfo, error)
 }
 
+// ErrStartRefused wraps a Start error that proves the backend created no run (invalid request,
+// unknown namespace, denied). Any other Start error is uncertain: the run may exist.
+var ErrStartRefused = errors.New("start refused")
+
+// RunFinder is implemented by Runners that can say whether a run exists for a Work Order ID. The
+// self-hosting slot is only released after a refusal or a terminal status, so an uncertain Start
+// is settled through it.
+type RunFinder interface {
+	FindRun(ctx context.Context, id string) (runID string, found bool, err error)
+}
+
 // HealthChecker is implemented by Runners that can report their backend health.
 type HealthChecker interface {
 	Health(ctx context.Context) error

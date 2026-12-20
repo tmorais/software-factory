@@ -19,7 +19,7 @@ def main() -> None:
     cfg = ModelConfig.from_env()  # raises before binding the port: no provider, no server
     telemetry.setup()  # opt-in via OTEL_EXPORTER_OTLP_ENDPOINT; no-op otherwise (ADR-0019)
     port = int(os.environ.get("PORT", "8080"))
-    srv = make_server(handle, port=port)
+    srv = make_server(handle, port=port, evidence=cfg)
     logging.getLogger(__name__).info("dependency-upgrader listening on :%d (model %s/%s)", port, cfg.provider, cfg.model_id)
     try:
         srv.serve_forever()

@@ -36,7 +36,7 @@ func selfFixture(class workorder.WorkClass, level workorder.AutonomyLevel) worko
 	}
 }
 
-var realAdapters = AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+var realAdapters = AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
 
 // postSelf sends wo to both endpoints and requires the same status from each; a rejected order
 // must leave no row and start nothing. It returns the create response body.

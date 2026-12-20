@@ -121,6 +121,34 @@ func Run(t *testing.T, newStore Factory) {
 		require.ErrorIs(t, err, workorder.ErrNotFound, "SetStatus must not create a record")
 	})
 
+	t.Run("SetStatusNeverRegresses", func(t *testing.T) {
+		// spec: S160-2
+		for _, tc := range []struct {
+			name      string
+			steps     []step
+			wantState workorder.Status
+			wantRunID string
+		}{
+			{"accepted keeps running", []step{{workorder.StatusRunning, ""}, {workorder.StatusAccepted, "run-1"}}, workorder.StatusRunning, "run-1"},
+			{"accepted keeps awaiting-human", []step{{workorder.StatusAwaitingHuman, ""}, {workorder.StatusAccepted, ""}}, workorder.StatusAwaitingHuman, ""},
+			{"terminal is final", []step{{workorder.StatusLanded, ""}, {workorder.StatusRunning, ""}, {workorder.StatusAccepted, ""}, {workorder.StatusFailed, ""}}, workorder.StatusLanded, ""},
+			{"accepted to running", []step{{workorder.StatusAccepted, ""}, {workorder.StatusRunning, ""}}, workorder.StatusRunning, ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s := newStore(t)
+				_, err := s.Create(ctx, Fixture("wo-r"))
+				require.NoError(t, err)
+				for _, st := range tc.steps {
+					require.NoError(t, s.SetStatus(ctx, "wo-r", st.status, st.runID))
+				}
+				got, err := s.Get(ctx, "wo-r")
+				require.NoError(t, err)
+				require.Equal(t, tc.wantState, got.Status)
+				require.Equal(t, tc.wantRunID, got.RunID)
+			})
+		}
+	})
+
 	t.Run("SetStatus", func(t *testing.T) {
 		tests := []struct {
 			name      string

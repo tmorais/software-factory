@@ -66,3 +66,15 @@ test("partial metadata preserves zero and redaction without leaking arguments or
   assert.match(textOf(view), /Partial telemetry.*Results truncated.*Input tokens 0 Output tokens unknown.*Tools \[redacted\]/);
   assert.doesNotMatch(JSON.stringify(view), /secret|Jaeger/);
 });
+
+// spec: S69-3
+test("decision identity and revision survive rejection and merge", () => {
+  for (const approve of [true, false]) {
+    const decision = { approve, by: "owner", head_sha: "reviewed", proof_ref: "digest" };
+    const view = workOrderView("wo-1", ok(record({ run: { ...record().run, decision, merge_sha: "squashed" } })), timeline, ok(body));
+    const text = textOf(view);
+    assert.ok(text.includes(approve ? "Decision Approved" : "Decision Rejected"));
+    assert.match(text, /Decided by owner Decision SHA reviewed Proof SHA256 digest/);
+    assert.match(text, /Merge SHA squashed/);
+  }
+});

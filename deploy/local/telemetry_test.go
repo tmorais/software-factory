@@ -22,6 +22,8 @@ func TestTelemetryTopology(t *testing.T) {
 	data, err := os.ReadFile("docker-compose.yml")
 	require.NoError(t, err)
 	require.NoError(t, yaml.Unmarshal(data, &cfg))
+	// spec: S69-5
+	require.ElementsMatch(t, []string{"127.0.0.1:7233:7233", "127.0.0.1:8233:8233"}, cfg.Services["temporal"].Ports)
 	// spec: S73-1
 	for _, name := range []string{"otel-collector", "jaeger"} {
 		svc := cfg.Services[name]
@@ -59,4 +61,25 @@ func TestTelemetryTopology(t *testing.T) {
 	}
 	require.ElementsMatch(t, ports, relay.Ports)
 	require.ElementsMatch(t, targets, relay.Command[1:])
+}
+
+// spec: S63-2
+func TestTemporalStorageIsolation(t *testing.T) {
+	var cfg struct {
+		Services map[string]struct{ Networks, Volumes []string }
+		Networks map[string]struct{ Internal bool }
+	}
+	data, err := os.ReadFile("docker-compose.yml")
+	require.NoError(t, err)
+	require.NoError(t, yaml.Unmarshal(data, &cfg))
+	require.ElementsMatch(t, []string{"default", "control"}, cfg.Services["temporal"].Networks)
+	require.True(t, cfg.Networks["control"].Internal)
+	require.Equal(t, []string{"temporaldata:/home/temporal"}, cfg.Services["temporal"].Volumes)
+	for name, svc := range cfg.Services {
+		if name != "temporal" {
+			for _, mount := range svc.Volumes {
+				require.NotRegexp(t, "^temporaldata(:|$)", mount, name)
+			}
+		}
+	}
 }
