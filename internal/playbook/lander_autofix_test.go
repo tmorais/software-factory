@@ -27,7 +27,7 @@ func (l *updateLander) Land(ctx context.Context, req playbook.LandRequest) (play
 		return playbook.LandResult{}, temporal.NewNonRetryableApplicationError("legacy", playbook.ChecksRedAfterUpdate, nil)
 	}
 	if n := len(l.requests); n <= l.red {
-		return playbook.LandResult{}, temporal.NewNonRetryableApplicationError("red", playbook.ChecksRedAfterUpdate, nil, playbook.ChecksResult{HeadSHA: fmt.Sprintf("updated-%d", n), Failures: []string{"verify"}, Details: "tail"})
+		return playbook.LandResult{}, temporal.NewNonRetryableApplicationError("red", playbook.ChecksRedAfterUpdate, nil, playbook.ChecksResult{HeadSHA: fmt.Sprintf("%040x", n), Failures: []string{"verify"}, Details: "tail"})
 	}
 	return (fakes.Lander{}).Land(ctx, req)
 }
@@ -43,8 +43,10 @@ func (a *recordingFixer) AutoFix(ctx context.Context, req playbook.AutoFixReques
 }
 
 // spec: S68-1
+// spec: S111-5
+// spec: S164-3
 func TestUpdatedHeadRepeatsReview(t *testing.T) {
-	w := wo(workorder.A2)
+	w := selfWO(workorder.A2)
 	l := &updateLander{red: 1}
 	a := &recordingFixer{Agent: fakes.Agent{CostUSD: 5}}
 	h := newHarness(t, w, playbook.Ports{Lander: l, Agent: a})
@@ -55,16 +57,24 @@ func TestUpdatedHeadRepeatsReview(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, v.Get(&mid))
 			require.Equal(t, workorder.StatusAwaitingHuman, mid.Status)
-			if i == 1 {
-				h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: "stale", HeadSHA: l.requests[0].HeadSHA})
+			require.Nil(t, mid.Decision)
+			require.Empty(t, mid.Approver)
+			signal := func(head string) {
+				h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: by, HeadSHA: head, ProofRef: fmt.Sprintf("%064x", i+1)})
 			}
-			h.env.SignalWorkflow(playbook.SignalHumanDecision, playbook.HumanDecision{Approve: true, By: by, HeadSHA: mid.HeadSHA})
+			if i == 1 {
+				signal(a.fix.Agent.HeadSHA)
+			}
+			signal(mid.HeadSHA)
+			if i == 0 {
+				signal(mid.HeadSHA)
+			}
 		}, time.Hour*time.Duration(i+1))
 	}
 	st := h.run(t, w)
 	require.Equal(t, workorder.StatusLanded, st.Status, st.Reason)
 	require.Len(t, l.requests, 2)
-	require.Equal(t, "updated-1", a.fix.Agent.HeadSHA)
+	require.Equal(t, fmt.Sprintf("%040x", 1), a.fix.Agent.HeadSHA)
 	require.Equal(t, a.fix.Agent.HeadSHA, a.fix.Checks.HeadSHA)
 	require.Equal(t, "tail", a.fix.Checks.Details)
 	require.Equal(t, 5.0, a.fix.SpentUSD)
@@ -73,12 +83,33 @@ func TestUpdatedHeadRepeatsReview(t *testing.T) {
 	require.Equal(t, "second", l.requests[1].Approver)
 	require.Equal(t, st.HeadSHA, l.requests[1].HeadSHA)
 	require.NotEqual(t, l.requests[0].HeadSHA, st.HeadSHA)
+	for i, req := range l.requests {
+		require.True(t, req.Decision.Approves(req.HeadSHA, req.Approver))
+		require.Equal(t, fmt.Sprintf("%064x", i+1), req.Decision.ProofRef)
+	}
+	var decisions, heads []string
 	var events []string
 	for _, ev := range h.audit.Events {
+		if ev.Type == "checks.passed" || ev.Type == "checks.failed" {
+			heads = append(heads, ev.SHA)
+		}
+		if ev.Type == "land.completed" {
+			require.Equal(t, st.HeadSHA, ev.Attrs["landed_sha"])
+			require.Equal(t, st.MergeSHA, ev.Attrs["merge_sha"])
+			require.NotEqual(t, st.MergeSHA, st.HeadSHA)
+		}
+		if ev.Type == "gate.human-decided" {
+			decisions = append(decisions, ev.SHA)
+		}
+		if ev.Type == "checks.failed" {
+			require.Equal(t, a.fix.Agent.HeadSHA, ev.SHA)
+		}
 		if ev.SHA == st.HeadSHA {
 			events = append(events, ev.Type)
 		}
 	}
+	require.Equal(t, []string{l.requests[0].HeadSHA, st.HeadSHA}, decisions)
+	require.Equal(t, []string{l.requests[0].HeadSHA, a.fix.Agent.HeadSHA, st.HeadSHA}, heads)
 	for _, name := range []string{"checks.passed", "risk.scored", "gate.decided", "gate.human-decided", "land.completed"} {
 		require.Contains(t, events, name)
 	}

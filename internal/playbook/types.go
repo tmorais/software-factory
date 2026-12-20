@@ -119,6 +119,7 @@ type GateDecision struct {
 
 // LandRequest enqueues the PR in the merge queue at a pinned SHA.
 type LandRequest struct {
+	Decision  *DecisionEvidence   `json:"decision,omitempty"`
 	WorkOrder workorder.WorkOrder `json:"work_order"`
 	PRNumber  int                 `json:"pr_number"`
 	HeadSHA   string              `json:"head_sha"`

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -41,9 +40,6 @@ func (a DecisionAuth) principal(r *http.Request, wo workorder.WorkOrder) string 
 	}
 	return ""
 }
-
-var decisionHead = regexp.MustCompile("^[0-9a-f]{40}$")
-var decisionProof = regexp.MustCompile("^[0-9a-f]{64}$")
 
 func (s *Server) readDecision(w http.ResponseWriter, r *http.Request, rec workorder.Record) (playbook.HumanDecision, bool) {
 	wo := rec.WorkOrder
@@ -80,7 +76,7 @@ func (s *Server) readDecision(w http.ResponseWriter, r *http.Request, rec workor
 	}
 	d.Approve = *input.Approve
 	if self || d.HeadSHA != "" || d.ProofRef != "" {
-		if !decisionHead.MatchString(d.HeadSHA) || ((self && d.Approve || d.ProofRef != "") && !decisionProof.MatchString(d.ProofRef)) {
+		if !d.ValidBinding(self && d.Approve) {
 			return deny(400, "invalid decision evidence")
 		}
 		st, err := s.Runner.State(r.Context(), wo.ID)

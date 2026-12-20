@@ -30,6 +30,12 @@ POST /v1/workorders validates before checking runtime eligibility, then reserves
 - **Then** never regress status or admit a second run on uncertainty. Reconcile by workflow ID before release. Prove definite start refusal and each Status.Terminal outcome permit a fresh ID exactly once and stale updates cannot reopen the old order.
 - **Test level:** unit and Postgres integration, TestSelfStartOutcome in internal/api/api_test.go and TestSelfRelease in internal/workorder/pgstore/self_admission_test.go
 
+### S180-1: InvalidArgument after a committed start (S160-2)
+- **Given** Temporal committed the first start but its response was lost
+- **When** the SDK retry returns InvalidArgument
+- **Then** look up the workflow by Work Order ID, retain the slot and record the existing run without starting again. Keep the reservation if lookup is inconclusive.
+- **Test level:** unit, TestSelfStartOutcome and TestTemporalStartErrors in internal/api
+
 ## Implementation map
 Add internal/workorder/pgstore/migrations/0003_self_active.sql partial unique index on case-folded self repo for nonterminal rows. Fail migration on existing collisions without deleting data. Map conflicts in internal/workorder/pgstore/pgstore.go Store.Create, guard Store.SetStatus and handle start outcomes in internal/api/api.go Server.create with internal/api/temporal.go TemporalRunner.Start and new Describe-based reconciliation. Preserve the reservation on unknown outcomes including lookup failure.
 
