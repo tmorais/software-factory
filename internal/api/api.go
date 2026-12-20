@@ -64,6 +64,7 @@ type Server struct {
 	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
 	Audit         AuditReader
 	Kill          killswitch.Checker
+	SelfRepo      string // repo governed by the self-hosting flag; empty = killswitch.DefaultSelfRepo (spec 156)
 	Probes        []Probe
 	TemporalUIURL string // e.g. http://localhost:8233 (links only)
 	Namespace     string // Temporal namespace for links; default "default"
