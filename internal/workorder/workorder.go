@@ -93,6 +93,16 @@ const (
 	StatusShadowCompleted Status = "shadow-completed"
 )
 
+// Advance returns the status a SetStatus from cur to next must store. A terminal status is final,
+// and accepted is the initial status: a late or stale update never reopens or regresses a Work
+// Order, so a slot released by a terminal status cannot be taken back (ADR-0025).
+func (cur Status) Advance(next Status) Status {
+	if cur.Terminal() || (next == StatusAccepted && cur != StatusAccepted) {
+		return cur
+	}
+	return next
+}
+
 // Terminal reports whether no further transition is expected from s.
 func (s Status) Terminal() bool {
 	switch s {

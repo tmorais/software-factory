@@ -113,7 +113,7 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
-	sha, err := r.commitAndPush(ctx, wo, g, branch, fmt.Sprintf("%s: %s (%s)", wo.WorkClass, firstLine(task), wo.ID), ar)
+	sha, err := r.commitAndPush(ctx, wo, g, branch, "", fmt.Sprintf("%s: %s (%s)", wo.WorkClass, firstLine(task), wo.ID), ar)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
@@ -148,11 +148,20 @@ func (r *Runner) AutoFix(ctx context.Context, req playbook.AutoFixRequest) (play
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, agentResponse{}, false)
 	}
+	if expected := req.Checks.HeadSHA; expected != "" {
+		actual, err := g.Run(ctx, "rev-parse", "HEAD")
+		if err != nil {
+			return playbook.AgentResult{}, charged(err, agentResponse{}, false)
+		}
+		if actual != expected {
+			return playbook.AgentResult{}, charged(forge.NonRetryable("HeadMoved", errors.New("branch moved since failing checks")), agentResponse{}, false)
+		}
+	}
 	ar, err := r.execute(ctx, g, wo, fixTask, tree, req.Agent.Branch, req.SpentUSD)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
-	sha, err := r.commitAndPush(ctx, wo, g, req.Agent.Branch, fmt.Sprintf("auto-fix %d: %s (%s)", req.Attempt, strings.Join(req.Checks.Failures, ", "), wo.ID), ar)
+	sha, err := r.commitAndPush(ctx, wo, g, req.Agent.Branch, req.Checks.HeadSHA, fmt.Sprintf("auto-fix %d: %s (%s)", req.Attempt, strings.Join(req.Checks.Failures, ", "), wo.ID), ar)
 	if err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
@@ -275,7 +284,7 @@ func (r *Runner) screen(ctx context.Context, wo workorder.WorkOrder, g forge.Git
 
 // commitAndPush stages everything, refuses an empty change or one the pre-push check denies, commits and force-pushes the
 // fixed branch (each attempt rebuilds the branch, so force is what makes retries idempotent).
-func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g forge.Git, branch, msg string, ar agentResponse) (string, error) {
+func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g forge.Git, branch, expected, msg string, ar agentResponse) (string, error) {
 	if r.Hybrid == nil {
 		if _, err := g.Run(ctx, "add", "--all"); err != nil {
 			return "", err
@@ -309,7 +318,11 @@ func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g fo
 			return "", forge.NonRetryable("ReviewMismatch", errors.New("commit differs from reviewed tree"))
 		}
 	}
-	if _, err := g.Run(ctx, "push", "--quiet", "--force", g.Remote, sha+":refs/heads/"+branch); err != nil {
+	force := "--force"
+	if expected != "" {
+		force = "--force-with-lease=refs/heads/" + branch + ":" + expected
+	}
+	if _, err := g.Run(ctx, "push", "--quiet", force, g.Remote, sha+":refs/heads/"+branch); err != nil {
 		return "", err
 	}
 	return sha, nil

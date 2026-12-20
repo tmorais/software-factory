@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tmorais/software-factory/internal/workorder"
@@ -25,6 +26,10 @@ var migrations embed.FS
 // migrationLock is the pg_advisory_xact_lock key that serializes migrations
 // across processes (API and worker may start at the same time).
 const migrationLock int64 = 0x5f_666163_746f7279 // "_factory"
+
+// selfSlotIndex is the partial unique index in 0003_self_active.sql that admits one active Work
+// Order for the factory's own repo across every API instance.
+const selfSlotIndex = "work_orders_self_active"
 
 // Store is a workorder.Store backed by Postgres.
 type Store struct {
@@ -118,6 +123,10 @@ func (s *Store) Create(ctx context.Context, wo workorder.WorkOrder) (workorder.R
 	tag, err := s.pool.Exec(ctx, `INSERT INTO work_orders (id, work_order, status, run_id, updated_at)
 		VALUES ($1, $2, $3, '', $4) ON CONFLICT (id) DO NOTHING`,
 		wo.ID, doc, string(r.Status), r.UpdatedAt)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == selfSlotIndex {
+		return workorder.Record{}, workorder.ErrSlotBusy
+	}
 	if err != nil {
 		return workorder.Record{}, fmt.Errorf("pgstore: create %s: %w", wo.ID, err)
 	}
@@ -150,11 +159,14 @@ func (s *Store) Get(ctx context.Context, id string) (workorder.Record, error) {
 	return r, nil
 }
 
-// SetStatus updates status and, when runID is non-empty, the run ID. Returns
-// workorder.ErrNotFound if id does not exist.
+// SetStatus updates status (through workorder.Status.Advance: terminal is final and accepted never
+// regresses) and, when runID is non-empty, the run ID. Returns workorder.ErrNotFound if id does not
+// exist. The terminal list below mirrors Status.Terminal; TestSelfRelease guards the pair.
 func (s *Store) SetStatus(ctx context.Context, id string, st workorder.Status, runID string) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE work_orders
-		SET status = $2, run_id = CASE WHEN $3::text = '' THEN run_id ELSE $3::text END, updated_at = $4
+		SET status = CASE WHEN status IN ('landed','halted','failed','rejected','shadow-completed')
+				OR ($2 = 'accepted' AND status <> 'accepted') THEN status ELSE $2 END,
+			run_id = CASE WHEN $3::text = '' THEN run_id ELSE $3::text END, updated_at = $4
 		WHERE id = $1`, id, string(st), runID, s.stamp())
 	if err != nil {
 		return fmt.Errorf("pgstore: set status %s: %w", id, err)
