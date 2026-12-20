@@ -1,0 +1,32 @@
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.493s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	0.558s
+ok  	github.com/tmorais/software-factory/deploy/local	0.686s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	15.576s
+ok  	github.com/tmorais/software-factory/internal/api	1.676s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.554s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.550s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	5.262s
+ok  	github.com/tmorais/software-factory/internal/forge	0.744s
+ok  	github.com/tmorais/software-factory/internal/killswitch	0.444s
+ok  	github.com/tmorais/software-factory/internal/lander	1.509s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.448s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.305s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.440s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.552s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.236s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.554s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.455s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.198s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.285s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	2.432s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv-190/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 37%]
+........................................................................ [ 74%]
+..................................................                       [100%]
+194 passed in 17.04s
+make test  22.79s user 16.77s system 114% cpu 34.552 total
