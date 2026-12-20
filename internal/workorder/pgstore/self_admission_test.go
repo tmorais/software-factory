@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/tmorais/software-factory/internal/api"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
+	"github.com/tmorais/software-factory/internal/wocompile"
 	"github.com/tmorais/software-factory/internal/workorder"
 	"github.com/tmorais/software-factory/internal/workorder/pgstore"
 	"github.com/tmorais/software-factory/internal/workorder/storetest"
@@ -54,13 +56,27 @@ func instance(t *testing.T, cfgStore *pgstore.Store) (http.Handler, *spyRunner) 
 	return s.Handler(), spy
 }
 
+// body builds an in-profile self order (bugfix at A2 with the compiler safeguards), so admission
+// validation accepts it and only the slot logic decides the outcome.
 func body(t *testing.T, id, repo string) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../examples/workorders/dependency-upgrade.json")
-	require.NoError(t, err)
-	var wo workorder.WorkOrder
-	require.NoError(t, json.Unmarshal(raw, &wo))
-	wo.ID, wo.Target.Repo = id, repo
+	cfg := wocompile.DefaultConfig()
+	wo := workorder.WorkOrder{
+		SchemaVersion: workorder.SchemaVersion,
+		ID:            id,
+		Tenant:        cfg.Tenant,
+		Target:        workorder.Target{Repo: repo, BaseBranch: cfg.BaseBranch},
+		WorkClass:     workorder.ClassBugfix,
+		AutonomyLevel: workorder.A2,
+		IntentRef:     "aidlc/spaces/self/intent.md",
+		Plan:          workorder.Plan{Units: []string{"unit-1"}, VerificationCommand: "make verify"},
+		Policy: workorder.Policy{
+			RiskCeiling:    workorder.RiskLow,
+			ForbiddenPaths: slices.Concat(cfg.ForbiddenAlways, cfg.ForbiddenFirst),
+			Budget:         workorder.Budget{Tier: cfg.BudgetTier, MaxUSD: cfg.BudgetUSD[workorder.ClassBugfix]},
+		},
+		Provenance: workorder.Provenance{RequestedBy: workorder.SourceHuman, Principal: cfg.Principal},
+	}
 	b, err := json.Marshal(wo)
 	require.NoError(t, err)
 	return b

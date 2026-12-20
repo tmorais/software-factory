@@ -1,0 +1,340 @@
+=== RUN   TestCreateAdapterAdmission
+=== RUN   TestCreateAdapterAdmission/agent
+=== RUN   TestCreateAdapterAdmission/hybrid
+=== RUN   TestCreateAdapterAdmission/ci
+=== RUN   TestCreateAdapterAdmission/risk
+=== RUN   TestCreateAdapterAdmission/lander
+=== RUN   TestCreateAdapterAdmission/policy
+=== RUN   TestCreateAdapterAdmission/store
+=== RUN   TestCreateAdapterAdmission/audit
+=== RUN   TestCreateAdapterAdmission/unset
+=== RUN   TestCreateAdapterAdmission/token_only
+=== RUN   TestCreateAdapterAdmission/no_github_auth
+=== RUN   TestCreateAdapterAdmission/otlp_off
+=== RUN   TestCreateAdapterAdmission/model_evidence
+=== RUN   TestCreateAdapterAdmission/real
+=== RUN   TestCreateAdapterAdmission/sandbox
+--- PASS: TestCreateAdapterAdmission (0.00s)
+    --- PASS: TestCreateAdapterAdmission/agent (0.00s)
+    --- PASS: TestCreateAdapterAdmission/hybrid (0.00s)
+    --- PASS: TestCreateAdapterAdmission/ci (0.00s)
+    --- PASS: TestCreateAdapterAdmission/risk (0.00s)
+    --- PASS: TestCreateAdapterAdmission/lander (0.00s)
+    --- PASS: TestCreateAdapterAdmission/policy (0.00s)
+    --- PASS: TestCreateAdapterAdmission/store (0.00s)
+    --- PASS: TestCreateAdapterAdmission/audit (0.00s)
+    --- PASS: TestCreateAdapterAdmission/unset (0.00s)
+    --- PASS: TestCreateAdapterAdmission/token_only (0.00s)
+    --- PASS: TestCreateAdapterAdmission/no_github_auth (0.00s)
+    --- PASS: TestCreateAdapterAdmission/otlp_off (0.00s)
+    --- PASS: TestCreateAdapterAdmission/model_evidence (0.00s)
+    --- PASS: TestCreateAdapterAdmission/real (0.00s)
+    --- PASS: TestCreateAdapterAdmission/sandbox (0.00s)
+=== RUN   TestSelfAdmissionClass
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/migration/A0
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/migration/A1
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/migration/A2
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/migration/A3
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/migration/A4
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/bugfix/A0
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/bugfix/A1
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/bugfix/A2
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/bugfix/A3
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/bugfix/A4
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/feature/A0
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/feature/A1
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/feature/A2
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/feature/A3
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/feature/A4
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/refactor/A0
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/refactor/A1
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/refactor/A2
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/refactor/A3
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/refactor/A4
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A0
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A1
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A2
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A3
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A4
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A0
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A1
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A2
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A3
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A4
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A0
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A1
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A2
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A3
+=== RUN   TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A4
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A0
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A1
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A2
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A3
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A4
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A0
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A1
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A2
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A3
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A4
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A0
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A1
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A2
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A3
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A4
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/migration/A0
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/migration/A1
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/migration/A2
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/migration/A3
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/migration/A4
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A0
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A1
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A2
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A3
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A4
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/feature/A0
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/feature/A1
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/feature/A2
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/feature/A3
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/feature/A4
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A0
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A1
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A2
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A3
+=== RUN   TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A4
+--- PASS: TestSelfAdmissionClass (0.01s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/migration/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/migration/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/migration/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/migration/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/migration/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/bugfix/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/bugfix/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/bugfix/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/bugfix/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/bugfix/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/feature/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/feature/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/feature/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/feature/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/feature/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/refactor/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/refactor/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/refactor/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/refactor/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/refactor/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/dependency-upgrade/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/cve-patch/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/tmorais/software-factory/flaky-test/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/dependency-upgrade/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/cve-patch/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/flaky-test/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/migration/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/migration/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/migration/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/migration/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/migration/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/bugfix/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/feature/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/feature/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/feature/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/feature/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/feature/A4 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A0 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A1 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A2 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A3 (0.00s)
+    --- PASS: TestSelfAdmissionClass/TMorais/Software-Factory/refactor/A4 (0.00s)
+=== RUN   TestSelfAdmissionPolicy
+=== RUN   TestSelfAdmissionPolicy/omit_.claude/**
+=== RUN   TestSelfAdmissionPolicy/narrow_.claude/**
+=== RUN   TestSelfAdmissionPolicy/omit_.github/**
+=== RUN   TestSelfAdmissionPolicy/narrow_.github/**
+=== RUN   TestSelfAdmissionPolicy/omit_docs/proofs/**
+=== RUN   TestSelfAdmissionPolicy/narrow_docs/proofs/**
+=== RUN   TestSelfAdmissionPolicy/omit_internal/workorder/charter.go
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/workorder/charter.go
+=== RUN   TestSelfAdmissionPolicy/omit_policies/**
+=== RUN   TestSelfAdmissionPolicy/narrow_policies/**
+=== RUN   TestSelfAdmissionPolicy/omit_docs/blueprint/decisions/**
+=== RUN   TestSelfAdmissionPolicy/narrow_docs/blueprint/decisions/**
+=== RUN   TestSelfAdmissionPolicy/omit_AGENTS.md
+=== RUN   TestSelfAdmissionPolicy/narrow_AGENTS.md
+=== RUN   TestSelfAdmissionPolicy/omit_CLAUDE.md
+=== RUN   TestSelfAdmissionPolicy/narrow_CLAUDE.md
+=== RUN   TestSelfAdmissionPolicy/omit_deploy/flags/**
+=== RUN   TestSelfAdmissionPolicy/narrow_deploy/flags/**
+=== RUN   TestSelfAdmissionPolicy/omit_internal/playbook/workflow.go
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/playbook/workflow.go
+=== RUN   TestSelfAdmissionPolicy/omit_internal/killswitch/**
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/killswitch/**
+=== RUN   TestSelfAdmissionPolicy/omit_internal/lander/**
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/lander/**
+=== RUN   TestSelfAdmissionPolicy/omit_internal/policy/**
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/policy/**
+=== RUN   TestSelfAdmissionPolicy/omit_internal/risk/**
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/risk/**
+=== RUN   TestSelfAdmissionPolicy/omit_internal/audit/**
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/audit/**
+=== RUN   TestSelfAdmissionPolicy/omit_internal/forge/**
+=== RUN   TestSelfAdmissionPolicy/narrow_internal/forge/**
+=== RUN   TestSelfAdmissionPolicy/omit_contracts/workorder/**
+=== RUN   TestSelfAdmissionPolicy/narrow_contracts/workorder/**
+=== RUN   TestSelfAdmissionPolicy/omit_Makefile
+=== RUN   TestSelfAdmissionPolicy/narrow_Makefile
+=== RUN   TestSelfAdmissionPolicy/omit_deploy/**
+=== RUN   TestSelfAdmissionPolicy/narrow_deploy/**
+=== RUN   TestSelfAdmissionPolicy/omit_scripts/**
+=== RUN   TestSelfAdmissionPolicy/narrow_scripts/**
+=== RUN   TestSelfAdmissionPolicy/omit_.gitignore
+=== RUN   TestSelfAdmissionPolicy/narrow_.gitignore
+=== RUN   TestSelfAdmissionPolicy/reordered_with_extras
+=== RUN   TestSelfAdmissionPolicy/empty_set
+=== RUN   TestSelfAdmissionPolicy/command_make_verify;_rm_-rf_/
+=== RUN   TestSelfAdmissionPolicy/command_make_verify_
+=== RUN   TestSelfAdmissionPolicy/command__make_verify
+=== RUN   TestSelfAdmissionPolicy/command_make__verify
+=== RUN   TestSelfAdmissionPolicy/command_make_test
+=== RUN   TestSelfAdmissionPolicy/command_MAKE_verify
+=== RUN   TestSelfAdmissionPolicy/command_make_verify_&&_true
+=== RUN   TestSelfAdmissionPolicy/feature_$14.99
+=== RUN   TestSelfAdmissionPolicy/feature_$15.00
+=== RUN   TestSelfAdmissionPolicy/feature_$15.01
+=== RUN   TestSelfAdmissionPolicy/feature_$0.01
+=== RUN   TestSelfAdmissionPolicy/feature_$0.00
+=== RUN   TestSelfAdmissionPolicy/feature_$-1.00
+=== RUN   TestSelfAdmissionPolicy/refactor_$14.99
+=== RUN   TestSelfAdmissionPolicy/refactor_$15.00
+=== RUN   TestSelfAdmissionPolicy/refactor_$15.01
+=== RUN   TestSelfAdmissionPolicy/refactor_$0.01
+=== RUN   TestSelfAdmissionPolicy/refactor_$0.00
+=== RUN   TestSelfAdmissionPolicy/refactor_$-1.00
+=== RUN   TestSelfAdmissionPolicy/bugfix_$7.99
+=== RUN   TestSelfAdmissionPolicy/bugfix_$8.00
+=== RUN   TestSelfAdmissionPolicy/bugfix_$8.01
+=== RUN   TestSelfAdmissionPolicy/bugfix_$0.01
+=== RUN   TestSelfAdmissionPolicy/bugfix_$0.00
+=== RUN   TestSelfAdmissionPolicy/bugfix_$-1.00
+--- PASS: TestSelfAdmissionPolicy (0.01s)
+    --- PASS: TestSelfAdmissionPolicy/omit_.claude/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_.claude/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_.github/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_.github/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_docs/proofs/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_docs/proofs/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/workorder/charter.go (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/workorder/charter.go (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_policies/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_policies/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_docs/blueprint/decisions/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_docs/blueprint/decisions/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_AGENTS.md (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_AGENTS.md (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_CLAUDE.md (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_CLAUDE.md (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_deploy/flags/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_deploy/flags/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/playbook/workflow.go (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/playbook/workflow.go (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/killswitch/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/killswitch/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/lander/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/lander/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/policy/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/policy/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/risk/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/risk/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/audit/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/audit/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_internal/forge/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_internal/forge/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_contracts/workorder/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_contracts/workorder/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_Makefile (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_Makefile (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_deploy/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_deploy/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_scripts/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_scripts/** (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/omit_.gitignore (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/narrow_.gitignore (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/reordered_with_extras (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/empty_set (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/command_make_verify;_rm_-rf_/ (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/command_make_verify_ (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/command__make_verify (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/command_make__verify (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/command_make_test (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/command_MAKE_verify (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/command_make_verify_&&_true (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/feature_$14.99 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/feature_$15.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/feature_$15.01 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/feature_$0.01 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/feature_$0.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/feature_$-1.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/refactor_$14.99 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/refactor_$15.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/refactor_$15.01 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/refactor_$0.01 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/refactor_$0.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/refactor_$-1.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/bugfix_$7.99 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/bugfix_$8.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/bugfix_$8.01 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/bugfix_$0.01 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/bugfix_$0.00 (0.00s)
+    --- PASS: TestSelfAdmissionPolicy/bugfix_$-1.00 (0.00s)
+=== RUN   TestWorkerAdmission
+=== RUN   TestWorkerAdmission/API_only
+=== RUN   TestWorkerAdmission/split_fake_only
+=== RUN   TestWorkerAdmission/missing_workflow
+=== RUN   TestWorkerAdmission/missing_activity
+=== RUN   TestWorkerAdmission/old_pollers
+=== RUN   TestWorkerAdmission/describe_error
+=== RUN   TestWorkerAdmission/combined
+=== RUN   TestWorkerAdmission/split_real
+=== RUN   TestWorkerAdmission/mixed
+=== RUN   TestWorkerAdmission/combined_with_fake_peer
+=== RUN   TestWorkerAdmission/split_sandbox
+--- PASS: TestWorkerAdmission (0.00s)
+    --- PASS: TestWorkerAdmission/API_only (0.00s)
+    --- PASS: TestWorkerAdmission/split_fake_only (0.00s)
+    --- PASS: TestWorkerAdmission/missing_workflow (0.00s)
+    --- PASS: TestWorkerAdmission/missing_activity (0.00s)
+    --- PASS: TestWorkerAdmission/old_pollers (0.00s)
+    --- PASS: TestWorkerAdmission/describe_error (0.00s)
+    --- PASS: TestWorkerAdmission/combined (0.00s)
+    --- PASS: TestWorkerAdmission/split_real (0.00s)
+    --- PASS: TestWorkerAdmission/mixed (0.00s)
+    --- PASS: TestWorkerAdmission/combined_with_fake_peer (0.00s)
+    --- PASS: TestWorkerAdmission/split_sandbox (0.00s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/api	0.230s

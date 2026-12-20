@@ -22,13 +22,13 @@ POST /v1/workorders validates before checking runtime eligibility, then reserves
 - **Given** otherwise valid compiler-shaped requests for each work class and autonomy level
 - **When** both endpoints receive them with mixed-case self targets
 - **Then** only feature, refactor and bugfix at exactly A2 qualify. Return 400 naming ceiling A2 for feature/refactor above ceiling (S49-4), 422 for other semantic violations including A3 bugfix. Preserve ordinary 422 responses.
-- **Test level:** unit, TestSelfAdmissionClass in internal/api/api_test.go
+- **Test level:** unit, TestSelfAdmissionClass in internal/api/self_profile_test.go
 
 ### S157-2: Direct requests preserve compiler safeguards
 - **Given** the complete union of ForbiddenAlways and ForbiddenFirst from wocompile.DefaultConfig and exact command `make verify`
 - **When** callers omit each entry individually, substitute a narrower pattern, append shell text or whitespace to the command, or submit zero, negative or over-cap USD
 - **Then** reject each with 422 identifying the field. Accept reordered sets with extra prohibitions and positive amounts up to $15 feature/refactor or $8 bugfix. Test one cent below, at and above each cap.
-- **Test level:** unit, TestSelfAdmissionPolicy in internal/api/api_test.go
+- **Test level:** unit, TestSelfAdmissionPolicy in internal/api/self_profile_test.go
 
 ### S157-3: Preserve the adapter gate
 - **Given** a valid direct request and spies for storage and Temporal
