@@ -1,17 +1,17 @@
 # Proof of work: PR #165 (closes #160)
 
 - PR: https://github.com/tmorais/software-factory/pull/165 ; issue #160 ; spec docs/specs/160-self-slot.md
-- Reviewed SHA: 6341bc85d591fbaf7242ed22f59201bd9097b199 (after `gh pr update-branch`, merge of main 43ef131); merge base 43ef131
+- Reviewed SHA: 2b2f03603d91f44dac82a4a79d76059c0c989327 (second update-branch, main dfe1283 incl. #150, #153, #169); full suite re-run at this SHA. An earlier run at 6341bc8 passed too.
 - Date (UTC): 2026-12-20
 - Toolchain: go version go1.27.5 darwin/arm64 | Python 3.15.3 | Docker version 29.10.2, build 57d3ebd
 - Logs trimmed to the final 300 lines plus every FAIL/SKIP/panic line.
-- Owner chat instruction (2026-12-20): no third review round. Two open findings from round 2 are accepted by the owner and listed below with follow-ups; they are not merge blockers.
+- Owner chat instructions (2026-12-20): no third review round; merge once #150 lands (it did, dfe1283). The two round-2 findings are accepted, listed below with follow-ups, and are not merge blockers.
 
 ## Commands
 | Command | Exit | Result |
 |---|---|---|
 | make lint | 0 | pass |
-| make test | 0 | pass (Go all ok; Python 133 passed, venv built via make setup-agents) |
+| make test | 0 | pass (Go all ok; Python 151 passed, venv built via make setup-agents) |
 | make test-e2e | 0 | pass |
 | make test-pg (PG_DSN to throwaway postgres:17) | 0 | pass, 0 FAIL/SKIP lines |
 
@@ -28,11 +28,11 @@ Postgres note: container rv-pg-165 (port 55165) already existed from an earlier 
 2. ICU test leaks a database per successful run: follow-up #181.
 
 ## CI
-Checks on 6341bc8 were pending when this proof was written; they must be green before merge (pinned to the post-proof head).
+Checks on the proof head are verified green (including compose-demo) before merge.
 
 ## Gates
 1 Base/link: pass (base main, Closes #160, project Pillar P13, ADR-0025, Step self-hosting, Spec set; no docs/proofs change vs main other than this proof)
-2 CI: pending at proof time, re-checked before merge
+2 CI: green on the proof head before merge
 3 Scope: pass (spec docs, api, pgstore, workorder only)
 4 Invariants: pass (no workflow.go/charter/policy/guardrail change; see accepted finding 1)
 5 Decision hygiene: pass (no new tech, decision-log untouched)
