@@ -9,6 +9,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -231,6 +232,8 @@ func (r *run) execute() (State, error) {
 	// Histories already in the PR loop retain terminal Land errors. New runs
 	// reuse the same attempt counter and spend across every landing cycle.
 	recoverRed := workflow.GetVersion(r.ctx, "lander-autofix", workflow.DefaultVersion, 1) == 1
+	approvedHead := workflow.GetVersion(r.ctx, "approved-head-v1", workflow.DefaultVersion, 1) == 1
+	strict := approvedHead && r.wo.AutonomyLevel == workorder.A2 && strings.EqualFold(r.wo.Target.Repo, killswitch.DefaultSelfRepo)
 	var updated *ChecksResult
 	requireDecisionHead := false
 	for {
@@ -244,7 +247,7 @@ func (r *run) execute() (State, error) {
 			} else if err := workflow.ExecuteActivity(r.long(), r.a.RunChecks, r.wo, r.st.HeadSHA).Get(r.ctx, &ch); err != nil {
 				return r.finish(workorder.StatusFailed, "checks failed to run: "+err.Error())
 			}
-			if recoverRed && ch.HeadSHA != r.st.HeadSHA {
+			if (recoverRed && ch.HeadSHA != r.st.HeadSHA) || (strict && !decisionHead.MatchString(ch.HeadSHA)) {
 				return r.finish(workorder.StatusFailed, "checks returned a different head")
 			}
 			if ch.Passed {
@@ -324,6 +327,9 @@ func (r *run) execute() (State, error) {
 			case GateDeny:
 				return r.finish(workorder.StatusRejected, fmt.Sprintf("denied by policy %s: %s", strings.Join(gd.PolicyIDs, ","), gd.Reason))
 			case GateAllowLand:
+				if strict {
+					break
+				}
 				green = true
 				r.audit("gate.green-lane", nil)
 			}
@@ -331,7 +337,7 @@ func (r *run) execute() (State, error) {
 		if green {
 			r.st.Approver = "policy"
 		} else {
-			d, ok := r.awaitHuman(requireDecisionHead)
+			d, ok := r.awaitHuman(requireDecisionHead, strict)
 			if !ok {
 				return r.finish(workorder.StatusRejected, fmt.Sprintf("no human decision within %s", r.cfg.HumanGateTimeout))
 			}
@@ -351,17 +357,39 @@ func (r *run) execute() (State, error) {
 		}
 		var landed LandResult
 		lr := LandRequest{WorkOrder: r.wo, PRNumber: r.st.PRNumber, HeadSHA: r.st.HeadSHA, Approver: r.st.Approver}
+		if strict {
+			lr.Decision = r.st.Decision
+		}
 		if err := workflow.ExecuteActivity(r.landCtx(), r.a.Land, lr).Get(r.ctx, &landed); err != nil {
 			var failure *temporal.ApplicationError
+			errors.As(err, &failure)
+			if approvedHead && failure != nil && failure.Type() == "KillSwitch" {
+				flag := "unknown"
+				for _, key := range []string{killswitch.GlobalFlag, killswitch.SelfHostingFlag, killswitch.ClassFlag(string(r.wo.WorkClass))} {
+					if strings.Contains(failure.Message(), key) {
+						flag = key
+						break
+					}
+				}
+				r.audit("land.halted", map[string]string{"step": "land", "flag": flag})
+				return r.finish(workorder.StatusHalted, "halted during land: "+flag)
+			}
 			var red ChecksResult
-			if recoverRed && errors.As(err, &failure) && failure.Type() == ChecksRedAfterUpdate &&
-				failure.Details(&red) == nil && !red.Passed && red.HeadSHA != "" && red.HeadSHA != lr.HeadSHA {
+			if recoverRed && failure != nil && failure.Type() == ChecksRedAfterUpdate &&
+				failure.Details(&red) == nil && !red.Passed && red.HeadSHA != "" && red.HeadSHA != lr.HeadSHA &&
+				(!strict || decisionHead.MatchString(red.HeadSHA)) {
+				if strict {
+					r.st.Decision = nil
+				}
 				r.st.HeadSHA, r.st.Approver, r.st.Risk = red.HeadSHA, "", ""
 				requireDecisionHead = workflow.GetVersion(r.ctx, "lander-repair-decision-head", workflow.DefaultVersion, 1) == 1
 				updated = &red
 				continue
 			}
 			return r.finish(workorder.StatusFailed, "landing failed: "+err.Error())
+		}
+		if strict && (landed.LandedSHA != lr.HeadSHA || !decisionHead.MatchString(landed.MergeSHA) || landed.MergeSHA == lr.HeadSHA) {
+			return r.finish(workorder.StatusFailed, "inconsistent landing result")
 		}
 		r.st.MergeSHA = landed.MergeSHA
 		if workflow.GetVersion(r.ctx, "land-metrics", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
@@ -376,7 +404,7 @@ func (r *run) execute() (State, error) {
 	}
 }
 
-func (r *run) awaitHuman(requireHead bool) (HumanDecision, bool) {
+func (r *run) awaitHuman(requireHead, strict bool) (HumanDecision, bool) {
 	r.setStatus(workorder.StatusAwaitingHuman, "risk "+string(r.st.Risk)+" or autonomy "+string(r.wo.AutonomyLevel)+" needs a human")
 	r.audit("gate.human-requested", nil)
 	ch := workflow.GetSignalChannel(r.ctx, SignalHumanDecision)
@@ -388,7 +416,12 @@ func (r *run) awaitHuman(requireHead bool) (HumanDecision, bool) {
 	// Keep one deadline across buffered and delayed stale decisions.
 	for {
 		sel.Select(r.ctx)
-		if !got || !requireHead || d.HeadSHA == r.st.HeadSHA {
+		matches := d.HeadSHA == r.st.HeadSHA
+		valid := !requireHead || matches
+		if strict {
+			valid = matches && strings.TrimSpace(d.By) != "" && d.ValidBinding(d.Approve)
+		}
+		if !got || valid {
 			break
 		}
 		got = false

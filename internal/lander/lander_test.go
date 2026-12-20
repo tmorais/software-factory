@@ -583,7 +583,12 @@ func (k *flagKill) Killed(context.Context, string) (bool, string, error) {
 	return k.on.Load(), "flag factory-kill-global is on", nil
 }
 
-func selfReq(n int, sha string) playbook.LandRequest { return req(killswitch.DefaultSelfRepo, n, sha) }
+func selfReq(n int, sha string) playbook.LandRequest {
+	r := req(killswitch.DefaultSelfRepo, n, sha)
+	r.Approver = "reviewer"
+	r.Decision = &playbook.DecisionEvidence{Approve: true, By: r.Approver, HeadSHA: sha, ProofRef: strings.Repeat("d", 64)}
+	return r
+}
 
 func mergeShas(p *ghPR) (out []any) {
 	for _, r := range p.putsSnap() {
@@ -844,4 +849,97 @@ func TestUnknownRequiredStatusTimesOut(t *testing.T) {
 	var ae *temporal.ApplicationError
 	require.ErrorAs(t, err, &ae)
 	require.Equal(t, "ChecksTimeout", ae.Type())
+}
+
+// spec: S111-3
+// spec: S164-1
+func TestLandingEvidence(t *testing.T) {
+	f := newFake(t)
+	p := f.add(killswitch.DefaultSelfRepo, 1, ghPR{head: sha1})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	l.Kill = killswitch.Static{}
+	for _, merged := range []bool{false, true} {
+		if merged {
+			res, err := l.Land(t.Context(), selfReq(1, sha1))
+			require.NoError(t, err)
+			require.Equal(t, sha1, res.LandedSHA)
+			require.NotEqual(t, sha1, res.MergeSHA)
+		}
+		for _, change := range []func(*playbook.LandRequest){
+			func(r *playbook.LandRequest) { r.Decision = nil },
+			func(r *playbook.LandRequest) { r.Decision.Approve = false },
+			func(r *playbook.LandRequest) { r.Decision.HeadSHA = sha2 },
+			func(r *playbook.LandRequest) { r.Decision.By = "other" },
+			func(r *playbook.LandRequest) { r.Decision.ProofRef = "bad" },
+		} {
+			r := selfReq(1, sha1)
+			change(&r)
+			_, err := l.Land(t.Context(), r)
+			typ, nr := errTypeOf(t, err)
+			require.True(t, nr)
+			require.Equal(t, "InvalidDecision", typ)
+		}
+		if !merged {
+			require.Empty(t, p.putsSnap())
+		}
+	}
+	require.Equal(t, []any{sha1}, mergeShas(p))
+}
+
+// spec: S111-4
+// spec: S164-2
+func TestUpdatedHeadNeedsApproval(t *testing.T) {
+	t.Run("concurrent push", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add(killswitch.DefaultSelfRepo, 1, ghPR{head: sha2})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Kill = killswitch.Static{}
+		_, err := l.Land(t.Context(), selfReq(1, sha1))
+		typ, nr := errTypeOf(t, err)
+		require.True(t, nr)
+		require.Equal(t, "HeadMoved", typ)
+		require.Empty(t, p.putsSnap())
+	})
+	t.Run("other repo", func(t *testing.T) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		_, err := l.Land(t.Context(), req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, []any{sha2}, mergeShas(p))
+	})
+	for _, late := range []bool{false, true} {
+		t.Run(fmt.Sprintf("late=%t", late), func(t *testing.T) {
+			f := newFake(t)
+			pr := ghPR{head: sha1, behind: 1, updateTo: sha2}
+			if late {
+				pr.behind = 0
+				pr.mergeQueue = []mergeReply{{409, "Base branch was modified. Review and try the merge again."}}
+				pr.onQueued = func(p *ghPR) { p.behind = 1 }
+			}
+			p := f.add(killswitch.DefaultSelfRepo, 1, pr)
+			ci := &fakeCI{passed: true}
+			l, _ := newLander(f, ci)
+			l.Kill = killswitch.Static{}
+			l.SlotTimeout = time.Second
+			for range 2 {
+				_, err := l.Land(t.Context(), selfReq(1, sha1))
+				typ, nr := errTypeOf(t, err)
+				require.True(t, nr)
+				require.Equal(t, "HeadMoved", typ)
+			}
+			require.Equal(t, []string{sha2}, ci.calls)
+			puts := p.putsSnap()
+			require.Equal(t, sha1, puts[len(puts)-1].body["expected_head_sha"])
+			require.Equal(t, 1, p.updates())
+			if late {
+				require.Equal(t, []any{sha1}, mergeShas(p))
+			} else {
+				require.Empty(t, mergeShas(p))
+			}
+			res, err := l.Land(t.Context(), selfReq(1, sha2))
+			require.NoError(t, err)
+			require.Equal(t, sha2, res.LandedSHA)
+		})
+	}
 }
