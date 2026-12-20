@@ -1,7 +1,7 @@
 # Proof of work: PR #153 (issue #68, P06/P07, ADR-0025)
 
-- Reviewed SHA: e4be25e545080f58e2cf30b10a44357c5a450d5b (head d959bea merged with main 43ef131 via update-branch)
-- Merge base: 43ef131ba0f1bf6a8bed31c81f0803077d0dab0b
+- Reviewed SHA: 6903144e31a3e38d957043e6c0e0628e20f4a8e0 (head d959bea merged with main f9eb961 via update-branch; earlier pass at e4be25e)
+- Merge base: f9eb9616 (main, includes #169)
 - Date (UTC): 2026-12-20
 - Toolchain: go1.27.5 darwin/arm64, Python 3.15.3 (agents venv), Docker 29.10.2
 - Round: third review, owner instructed no further review round. Earlier findings are listed below and were re-checked at this SHA.
@@ -12,9 +12,9 @@
 | Command | Exit | Result | Seconds |
 |---|---:|---|---:|
 | make lint | 0 | pass | 1 |
-| make test | 0 | all Go packages ok, 133 Python passed | 36 |
+| make test | 0 | all Go packages ok, 151 Python passed | 36 |
 | go test -json ./... | 0 | 0 fail, 32 skip (Postgres-gated tests, no PG_DSN) | n/a |
-| pytest -q --junitxml | 0 | 133 passed | 11 |
+| pytest -q --junitxml | 0 | 151 passed (agents suite, from make test) | 11 |
 | make test-e2e | 0 | ok (in-process Temporal) | 6 |
 | make test-pg (rv-pg-153, port 55153) | 0 | pgstore, pgaudit, lander ok, 0 skip | 2 |
 
@@ -38,7 +38,7 @@
 | Round 2: runner_test.go conflict after #154 | Resolved, merge clean |
 | Residual, not blocking | Live GitHub isRequired enforcement is only tested with a fake server (PR body discloses; broader proof is #111) |
 
-## CI on e4be25e (run https://github.com/tmorais/software-factory/actions/runs/50640878955)
+## CI on a7a6745 (proof commit before the final update-branch; final head rechecked below) (run https://github.com/tmorais/software-factory/actions/runs/50640878955)
 
 agents pass, compose-demo pass, egress pass, go pass, images pass, work-item pass.
 
@@ -54,3 +54,7 @@ agents pass, compose-demo pass, egress pass, go pass, images pass, work-item pas
 | 6 Full local suite | pass | lint, test, test-e2e, test-pg all exit 0 |
 | 7 Spec match | pass | S68-1 to S68-5 each have passing tests |
 | 8 Hygiene | pass | no secrets or binaries; commits cite P07 and ADR-0025 |
+
+## Re-verification after second update-branch
+
+Main advanced to f9eb961 (#169, scripts/factory_proof.py, agents/tests). Lint, make test (151 Python), test-e2e and test-pg were rerun at 6903144 and all exited 0. Main CI on f9eb961 was green before the update.
