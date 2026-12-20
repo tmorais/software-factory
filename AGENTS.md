@@ -85,6 +85,14 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 - One issue per PR. A follow-up found mid-work gets its own issue.
 
 ## Review and merge (ADR-0022)
+
+**Route first (ADR-0025).** Before dispatch or mutation follow the CLAUDE.md
+checklist and repeat it as reviewer. Hold uncertain linkage. For verified
+awaiting-human factory PRs use a fresh independent Sonnet Orca pr-reviewer.
+The reviewer never pushes to, updates, enqueues or merges the factory PR.
+Only the Lander merges it. The ordinary merge and on-branch proof rules
+below apply to ordinary PRs, including the separate publication PR.
+
 - An independent reviewer agent reviews each PR it did not write. Once every gate in
   `.claude/agents/pr-reviewer.md` passes, the reviewer automatically squash-merges the PR pinned to the
   verified head SHA without asking for routine confirmation. Green CI alone is insufficient.
@@ -118,7 +126,11 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
   dependency bumps are exempt; the issue says which.
 - The PR body has `Spec: <path>` (or `exempt: <reason>`) after `Closes #`, and the project's Spec field holds the same.
 - The reviewer runs lint, unit, e2e and Postgres tests itself and keeps `main` green; CI is not enough.
-- The reviewer commits the sanitized proof to the PR (`docs/proofs/pr-<N>/`). Implementers never touch `docs/proofs/`.
+- Factory exception only: the factory reviewer freezes sanitized evidence
+  outside the candidate and publishes it unchanged through a separate tracked
+  docs-only PR per .claude/agents/pr-reviewer.md. Its independent reviewer
+  verifies provenance and commits its own proof under the publication number.
+- Otherwise the reviewer commits the sanitized proof to the PR (`docs/proofs/pr-<N>/`). Implementers never touch `docs/proofs/`.
 
 ## Style
 - Go: stdlib first, `log/slog`, table tests, `require` from testify. Errors wrap with context.

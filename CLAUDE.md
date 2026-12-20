@@ -9,3 +9,25 @@
   Agent tool. The main session plans, keeps the project item current (Work tracking in AGENTS.md), relays reviewer
   findings to the implementer, never merges itself, and asks the owner only about the escalations listed in
   `.claude/agents/pr-reviewer.md` (ADR-0022, ADR-0024).
+
+## Route before dispatch (ADR-0025, #161)
+
+Before any mutation, compare trusted factory records with live forge repo,
+PR number and full head H. Check Work Order ID, branch and issue linkage
+in both directions. A title, branch prefix or PR claim alone proves nothing.
+Use the first matching row. Repeat before reviewer action.
+
+| Evidence | Action |
+|---|---|
+| Failed read, missing expected link, conflicting or multiple matches, stale head or out of scope | Hold |
+| Unique matching local tmorais/software-factory feature/refactor/bugfix at A2, order and run both awaiting-human with no decision | Fresh Sonnet Orca pr-reviewer |
+| Other linked state | Hold |
+| Confirmed ordinary | Ordinary Orca review |
+
+Hold means stop without writes and escalate. Never default to ordinary on
+uncertainty. For the factory row start a fresh independent Claude Orca worker
+in a clean worktree with the Sonnet model explicitly pinned and verified.
+Pass trusted .claude/agents/pr-reviewer.md, Work Order ID, repo, PR, H and
+decision-only scope in its spec. No implementer reuse or fallback model.
+Never update, push to, enqueue or merge the factory PR. Only the Lander
+merges it. Track proof publication separately through reconciliation.
