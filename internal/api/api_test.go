@@ -187,8 +187,7 @@ func TestSelfAdmissionRechecksCurrentModel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, runner, store := newServer()
 			s.Adapters, s.SelfModel = real, tc.check // startup verdict still says LocalModel=true, pollers fresh
-			var wo workorder.WorkOrder
-			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo := selfFixture(workorder.ClassBugfix, workorder.A2)
 			wo.Target.Repo = "tmorais/software-factory"
 			body, _ := json.Marshal(wo)
 			rr := do(s.Handler(), "POST", "/v1/workorders", body)
@@ -277,8 +276,10 @@ func TestSelfStartOutcome(t *testing.T) {
 			s.Adapters = real
 			runner := &scriptedRunner{}
 			s.Runner = runner
-			var wo workorder.WorkOrder
-			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo := selfFixture(workorder.ClassBugfix, workorder.A2)
+			if tc.repo != self {
+				require.NoError(t, json.Unmarshal(example(t), &wo))
+			}
 			wo.Target.Repo = tc.repo
 			tc.script(runner, store, wo.ID)
 			body, err := json.Marshal(wo)
@@ -335,8 +336,7 @@ func TestSelfRefusalRelease(t *testing.T) {
 			if tc.cancel {
 				s.Runner.(*scriptedRunner).duringAck = cancel
 			}
-			var wo workorder.WorkOrder
-			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo := selfFixture(workorder.ClassBugfix, workorder.A2)
 			wo.Target.Repo = "TMorais/Software-Factory"
 			body, err := json.Marshal(wo)
 			require.NoError(t, err)
