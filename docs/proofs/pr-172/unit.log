@@ -1,0 +1,41 @@
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	0.326s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	0.515s
+ok  	github.com/tmorais/software-factory/deploy/local	0.206s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	14.021s
+ok  	github.com/tmorais/software-factory/internal/api	1.438s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.454s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.793s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	4.324s
+ok  	github.com/tmorais/software-factory/internal/forge	0.585s
+ok  	github.com/tmorais/software-factory/internal/killswitch	0.201s
+ok  	github.com/tmorais/software-factory/internal/lander	1.387s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.394s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.290s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.443s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.307s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.314s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.221s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.463s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.598s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	2.057s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/review-pr172/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 54%]
+.............................................................            [100%]
+133 passed in 11.71s
+=== RUN   TestStartRefusesBusyConsolePort
+--- PASS: TestStartRefusesBusyConsolePort (0.01s)
+PASS
+ok  	github.com/tmorais/software-factory/scripts	0.007s
+Host skip: TestStartRefusesBusyConsolePort SKIP
+Prerequisite retry --- SKIP: TestStartRefusesBusyConsolePort (0.00s)
+Prerequisite retry --- FAIL: TestStartRefusesBusyConsolePort (0.01s)
+Final isolated run with prerequisites
+=== RUN   TestStartRefusesBusyConsolePort
+--- PASS: TestStartRefusesBusyConsolePort (0.01s)
+PASS
+ok  	github.com/tmorais/software-factory/scripts	0.007s
