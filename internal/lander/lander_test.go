@@ -52,10 +52,13 @@ type mergeReply struct {
 }
 
 type ghFake struct {
-	t   *testing.T
-	srv *httptest.Server
-	mu  sync.Mutex
-	prs map[string]*ghPR // "owner/repo#n"
+	unknown  bool
+	optional bool
+	red      bool
+	t        *testing.T
+	srv      *httptest.Server
+	mu       sync.Mutex
+	prs      map[string]*ghPR // "owner/repo#n"
 
 	mergeDelay time.Duration
 	inMerge    map[string]int
@@ -97,6 +100,29 @@ func (f *ghFake) reply(w http.ResponseWriter, code int, body any) {
 }
 
 func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/graphql" {
+		var req struct {
+			Variables struct {
+				IDs []string
+				PR  int
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Variables.PR != 1 || len(req.Variables.IDs) != 1 {
+			f.reply(w, 400, "invalid lookup")
+			return
+		}
+		if f.unknown {
+			f.reply(w, 200, map[string]any{"errors": []any{"unavailable"}})
+			return
+		}
+		name := "verify"
+		if f.optional {
+			name = "docs"
+		}
+		node := map[string]any{"id": name + "-id", "name": name, "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": !f.optional, "checkSuite": map[string]any{"commit": map[string]any{"oid": sha2}}}
+		f.reply(w, 200, map[string]any{"data": map[string]any{"nodes": []any{node}}})
+		return
+	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/") // repos/o/r/...
 	if len(parts) < 5 || parts[0] != "repos" {
 		f.reply(w, 404, "not found")
@@ -116,6 +142,14 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.reply(w, 200, map[string]any{"behind_by": behind})
 	case parts[3] == "commits" && parts[5] == "check-runs":
+		if f.optional {
+			f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "status": "in_progress"}, map[string]any{"name": "docs", "node_id": "docs-id", "status": "completed", "conclusion": "failure"}}})
+			return
+		}
+		if f.red {
+			f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "node_id": "verify-id", "status": "completed", "conclusion": "failure"}}})
+			return
+		}
 		f.reply(w, 200, map[string]any{"check_runs": []any{map[string]any{"name": "verify", "status": "in_progress"}}})
 	case parts[3] == "pulls":
 		var n int
@@ -202,13 +236,21 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 type fakeCI struct {
-	calls  []string
-	passed bool
-	err    error
+	wrongHead bool
+	calls     []string
+	passed    bool
+	err       error
+}
+
+func (c *fakeCI) ChecksForUpdate(ctx context.Context, req playbook.LandRequest, sha string) (playbook.ChecksResult, error) {
+	return c.Checks(ctx, req.WorkOrder, sha)
 }
 
 func (c *fakeCI) Checks(_ context.Context, _ workorder.WorkOrder, sha string) (playbook.ChecksResult, error) {
 	c.calls = append(c.calls, sha)
+	if c.wrongHead {
+		sha = sha1
+	}
 	if c.err != nil {
 		return playbook.ChecksResult{}, c.err
 	}
@@ -278,6 +320,7 @@ func TestLandUpdateBranchNewSHAIsReverifiedThenMerged(t *testing.T) {
 	require.Equal(t, []string{sha2}, p.mergeCalls)
 }
 
+// spec: S68-1
 func TestLandRedChecksAfterUpdateNeverMerge(t *testing.T) {
 	f := newFake(t)
 	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
@@ -468,4 +511,56 @@ func TestMemLockerContextCancel(t *testing.T) {
 	rel2, err := lk.Acquire(context.Background(), "k")
 	require.NoError(t, err)
 	rel2()
+}
+
+// spec: S68-1
+func TestUpdatedRequiredChecks(t *testing.T) {
+	f := newFake(t)
+	f.red = true
+	f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2, mergeQueue: []mergeReply{{405, "Required status checks have not succeeded."}}})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, playbook.ChecksRedAfterUpdate, ae.Type())
+	var ch playbook.ChecksResult
+	require.NoError(t, ae.Details(&ch))
+	require.Equal(t, sha2, ch.HeadSHA)
+	require.Equal(t, []string{"gh:verify"}, ch.Failures)
+}
+
+// spec: S68-3
+func TestUpdatedCheckMismatchIsNotFixable(t *testing.T) {
+	f := newFake(t)
+	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2})
+	l, _ := newLander(f, &fakeCI{wrongHead: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, "HeadMismatch", ae.Type())
+	require.Empty(t, p.mergeCalls)
+}
+
+// spec: S68-3
+// spec: S68-5
+func TestUpdatedPendingRequiredWithOptionalFailure(t *testing.T) {
+	f := newFake(t)
+	f.optional = true
+	p := f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2, mergeQueue: []mergeReply{{405, "Required status check \"verify\" is expected."}}})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	require.NoError(t, err)
+	require.Equal(t, []string{sha2, sha2}, p.mergeCalls)
+}
+
+// spec: S68-3
+func TestUnknownRequiredStatusTimesOut(t *testing.T) {
+	f := newFake(t)
+	f.red, f.unknown = true, true
+	f.add("o/r", 1, ghPR{head: sha1, behind: 1, updateTo: sha2, mergeQueue: repeat(mergeReply{405, "Required status checks have not succeeded."}, 10000)})
+	l, _ := newLander(f, &fakeCI{passed: true})
+	_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+	var ae *temporal.ApplicationError
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, "ChecksTimeout", ae.Type())
 }

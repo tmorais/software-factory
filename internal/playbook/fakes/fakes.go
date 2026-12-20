@@ -78,6 +78,10 @@ type CI struct {
 	calls     int
 }
 
+func (c *CI) ChecksForUpdate(ctx context.Context, req playbook.LandRequest, sha string) (playbook.ChecksResult, error) {
+	return c.Checks(ctx, req.WorkOrder, sha)
+}
+
 func (c *CI) Checks(_ context.Context, _ workorder.WorkOrder, headSHA string) (playbook.ChecksResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
