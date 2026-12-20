@@ -31,8 +31,19 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
 2. **CI.** Every required check is green on the reviewed SHA (`gh pr checks N`); pending is not green: wait with
    `gh pr checks N --watch`, up to 20 minutes.
 3. **Scope.** The diff does what the issue asks and nothing else: no drive-by refactors, stray files, debug code.
-4. **Invariants.** Every AGENTS.md invariant holds. Charter ceilings change only in `charter.go`, and any change there escalates. No test is weakened
-   (deleted or skipped assertions, loosened tolerances, tests changed only to pass).
+4. **Invariants (AGENTS.md).** Judge by the invariants as on `main`; a diff that alters or loosens one fails this gate
+   and escalates.
+   - A contract change updates the Go struct, the schema and an example together.
+   - Charter ceilings change only in `charter.go` (and any change there escalates).
+   - The kill switch still fails closed and is checked before world-changing steps.
+   - Budget is enforced after every token-spending step.
+   - The green-lane rule is unchanged.
+   - Workflow determinism: no `time.Now`, randomness, network or goroutines in `internal/playbook/workflow.go`; a step-order change uses `workflow.GetVersion`.
+   - Tests are never weakened: no deleted or skipped assertions, no loosened tolerances, no tests changed only to make them pass.
+   - `forbidden_paths` and the verification command are untouched.
+   - Agent file access goes through `kit/workspace.py`.
+   - No credentials.
+   - AWS SDK imports only in `aws` adapter packages.
 5. **Decision hygiene.** New technology or a reversed blueprint decision needs an ADR (`_template-adr.md`, door type,
    fitness function). `decision-log.md` is never hand-edited; the generator's output must match it.
 6. **You run the whole suite yourself, every PR (ADR-0024),** never relying on the implementer's plan or CI alone.
