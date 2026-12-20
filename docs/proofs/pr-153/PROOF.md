@@ -1,45 +1,56 @@
-# PR #153 · Issue #68 · Second review
+# Proof of work: PR #153 (issue #68, P06/P07, ADR-0025)
 
-**Hold for S68-5.** On 2026-12-19 UTC I reviewed `fcea888e092eabdff99bc5452c3820d1af0cb043` against merge base `62e867a30897c1c010c7bd6bfb256caccfd27bff`. Go 1.27.5 darwin/arm64, Python 3.9.6 (tests 3.14.8), Docker 29.10.2.
+- Reviewed SHA: e4be25e545080f58e2cf30b10a44357c5a450d5b (head d959bea merged with main 43ef131 via update-branch)
+- Merge base: 43ef131ba0f1bf6a8bed31c81f0803077d0dab0b
+- Date (UTC): 2026-12-20
+- Toolchain: go1.27.5 darwin/arm64, Python 3.15.3 (agents venv), Docker 29.10.2
+- Round: third review, owner instructed no further review round. Earlier findings are listed below and were re-checked at this SHA.
+- Logs are trimmed to the final 300 lines plus every FAIL, SKIP and panic line.
 
-## Evidence
+## Commands
 
-| Command | Exit | Passed | Failed | Skipped | Seconds |
-|---|---:|---|---:|---:|---:|
-| make lint | 0 | vet | 0 | 0 | 1 |
-| make test | 0 | 20 Go packages, 133 Python | 0 | see rerun | 35 |
-| go test -json ./... | 0 | 220 top-level | 0 | 10 Postgres | 22 |
-| pytest -q with JUnit | 0 | 133 | 0 | 0 | 15 |
-| make test-e2e | 0 | 1 package | 0 | 0 | 18 |
-| make test-pg | 0 | 35 top-level | 0 | 0 | 2 |
-| Focused Go rerun | 0 | 7 | 0 | 0 | 1.24 + 1.39 package times |
-| Container CI overlay | 1 | 0 | 1 | 0 | 1.40 |
+| Command | Exit | Result | Seconds |
+|---|---:|---|---:|
+| make lint | 0 | pass | 1 |
+| make test | 0 | all Go packages ok, 133 Python passed | 36 |
+| go test -json ./... | 0 | 0 fail, 32 skip (Postgres-gated tests, no PG_DSN) | n/a |
+| pytest -q --junitxml | 0 | 133 passed | 11 |
+| make test-e2e | 0 | ok (in-process Temporal) | 6 |
+| make test-pg (rv-pg-153, port 55153) | 0 | pgstore, pgaudit, lander ok, 0 skip | 2 |
 
-Claude Code used local Ollama qwen3.8:27b to launch fixed commands. Two extra script reads were denied. All commands ran with independent exit logs. Tests used fakes, isolated Postgres 17 and no inference. No live cutover or production history replay. Logs contain the last 300 lines plus failures, skips and panics. Full logs and temporary overlay retained locally.
+## Spec trace (docs/specs/68-lander-autofix.md)
 
-## Spec trace
-
-| Scenario | Given, action and expected outcome | Test and source under internal/ | Result |
+| Scenario | Summary | Tests | Result |
 |---|---|---|---|
-| S68-1 | Red updated head, repair, recheck and require fresh approval | TestUpdatedHeadRepeatsReview playbook/lander_autofix_test.go:46, TestLandRedChecksAfterUpdateNeverMerge and TestUpdatedRequiredChecks lander/lander_test.go:320,513 | Pass |
-| S68-2 | Limit, budget or kill stops repair | TestUpdatedHeadStops playbook/lander_autofix_test.go:89 | Pass |
-| S68-3 | Legacy version or missing evidence stops, concurrent push survives | TestUpdatedHeadStops playbook/lander_autofix_test.go:89, TestUpdatedCheckMismatchIsNotFixable lander/lander_test.go:529, TestAutoFixRejectsMovedHead and TestAutoFixDoesNotOverwriteConcurrentPush agenthttp/runner_test.go:377,387 | Pass for tested paths |
-| S68-4 | Buffered or delayed duplicates rejected, repaired SHA accepted | TestUpdatedHeadRejectsDuplicateApproval and TestUpdatedHeadRepeatsReview playbook/lander_autofix_test.go:135,46 | Pass |
-| S68-5 | Optional failure with pending verification cannot trigger repair | TestUpdatedPendingRequiredWithOptionalFailure and TestUnknownRequiredStatusTimesOut lander/lander_test.go:542,553 pass with fake CI. TestReview153Container temporary overlay calls lander/lander.go:228 with cicontainer/ci.go:99–107 | Fail |
+| S68-1 | Red updated head, repair, recheck, fresh approval | TestUpdatedHeadRepeatsReview (playbook/lander_autofix_test.go:46), TestLandRedChecksAfterUpdateNeverMerge (lander/lander_test.go:324), TestUpdatedRequiredChecks (:517), runner_test.go:206 | pass |
+| S68-2 | Limit, budget or kill stops repair | TestUpdatedHeadStops (playbook/lander_autofix_test.go:89) | pass |
+| S68-3 | Legacy version or missing evidence fails closed, concurrent push survives | TestUpdatedHeadStops, TestUpdatedCheckMismatchIsNotFixable (lander/lander_test.go:533), TestAutoFixRejectsMovedHead, TestAutoFixDoesNotOverwriteConcurrentPush (agenthttp/runner_test.go) | pass |
+| S68-4 | Buffered or delayed duplicate approvals rejected, repaired SHA accepted | TestUpdatedHeadRejectsDuplicateApproval (playbook/lander_autofix_test.go:135), TestUpdatedHeadRepeatsReview | pass |
+| S68-5 | Pending required check with optional failure never triggers repair; adapter-level | TestUpdatedPendingRequiredWithOptionalFailure (lander/lander_test.go:546), TestUnknownRequiredStatusTimesOut (:557), TestContainerLandingChecks (cicontainer/landing_test.go:21: required pending -> ChecksTimeout, required failed -> ChecksRedAfterUpdate with only gh:verify, unknown evidence -> RequiredChecksUnknown, optional-only failure lands) | pass |
 
-The overlay uses the container CI fixture with successful local verification, optional docs red and required verify pending. If verify then passes, reverify returns ChecksRedAfterUpdate for gh:docs. If it stays pending, reverify returns the same error for gh:timeout. Both paths precede the merge 405 filter.
+## Earlier review findings, status at this SHA
+
+| Finding | Status |
+|---|---|
+| Round 1 #1: duplicate first approval could land repaired head | Fixed: head-bound decisions, S68-4 tests pass |
+| Round 1 #2: optional failure could authorize a fix | Fixed: CheckRun.isRequired confirmation, S68-5 lander tests pass |
+| Round 2: container CI aggregate promoted optional or timeout failures to ChecksRedAfterUpdate (S68-5) | Fixed in d959bea: CI.ChecksForUpdate and adapter-level TestContainerLandingChecks pass |
+| Round 2: runner_test.go conflict after #154 | Resolved, merge clean |
+| Residual, not blocking | Live GitHub isRequired enforcement is only tested with a fake server (PR body discloses; broader proof is #111) |
+
+## CI on e4be25e (run https://github.com/tmorais/software-factory/actions/runs/50640878955)
+
+agents pass, compose-demo pass, egress pass, go pass, images pass, work-item pass.
 
 ## Gates
 
 | Gate | Result | Evidence |
 |---|---|---|
-| 1 | Pass | main, closes #68, project 2 P07 ADR-0025 self-hosting, spec recorded |
-| 2 | Pass | All six checks including compose-demo passed on reviewed SHA |
-| 3 | Pass | Changes scoped to updated-head recovery |
-| 4 | Pass | No contract, charter or kill-switch relaxation. A third review needs an owner decision |
-| 5 | Pass | Decision log regenerated cleanly |
-| 6 | Pass | Four required suites green, additional probe failed |
-| 7 | Fail | S68-5 fails through the wired adapter |
-| 8 | Pass | Diff and secret checks clean, implementation references P07 |
-
-PR #154 has priority. Its 72b238d head conflicts in internal/agenthttp/runner_test.go. Recheck after integration.
+| 1 Base and link | pass | base main, Closes #68, project item has P07, ADR-0025, step self-hosting, Spec field set |
+| 2 CI | pass | six checks green on reviewed SHA including compose-demo |
+| 3 Scope | pass | changes limited to updated-head recovery (lander, forge, cicontainer, agenthttp, playbook) |
+| 4 Invariants | pass | no contract or charter change; kill and budget checks kept in the repair loop; versioned via workflow.GetVersion; no time.Now, randomness or goroutines in workflow.go |
+| 5 Decision hygiene | pass | no new technology; decision log script produces no diff |
+| 6 Full local suite | pass | lint, test, test-e2e, test-pg all exit 0 |
+| 7 Spec match | pass | S68-1 to S68-5 each have passing tests |
+| 8 Hygiene | pass | no secrets or binaries; commits cite P07 and ADR-0025 |
