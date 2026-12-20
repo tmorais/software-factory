@@ -92,6 +92,10 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 	if !fullSHA.MatchString(req.HeadSHA) {
 		return res, forge.NonRetryable("BadSHA", fmt.Errorf("head sha %q is not a full commit id", req.HeadSHA))
 	}
+	self := strings.EqualFold(repo, killswitch.DefaultSelfRepo)
+	if self && !req.Decision.Approves(req.HeadSHA, req.Approver) {
+		return res, forge.NonRetryable("InvalidDecision", errors.New("self-hosted landing requires approval and proof for the verified head"))
+	}
 	stop := forge.Beat(ctx, l.Heartbeat, l.HeartbeatEvery)
 	defer stop()
 
@@ -151,6 +155,9 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 			m.Updated = true
 			if err := l.reverify(ctx, req, newSHA); err != nil {
 				return res, err
+			}
+			if self {
+				return res, forge.NonRetryable("HeadMoved", fmt.Errorf("updated head %s requires fresh approval", newSHA))
 			}
 			verified = newSHA
 		}

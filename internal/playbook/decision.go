@@ -15,6 +15,20 @@ type DecisionEvidence struct {
 	By       string `json:"by"`
 }
 
+var decisionHead = regexp.MustCompile("^[0-9a-f]{40}$")
+var decisionProof = regexp.MustCompile("^[0-9a-f]{64}$")
+
+// ValidBinding checks the wire format shared by HTTP, signals and landing.
+func (d HumanDecision) ValidBinding(requireProof bool) bool {
+	return decisionHead.MatchString(d.HeadSHA) && ((!requireProof && d.ProofRef == "") || decisionProof.MatchString(d.ProofRef))
+}
+
+// Approves binds the recorded reviewer and proof to exactly one commit.
+func (d *DecisionEvidence) Approves(head, by string) bool {
+	return d != nil && d.Approve && strings.TrimSpace(by) != "" && d.By == by && d.HeadSHA == head &&
+		decisionHead.MatchString(head) && decisionProof.MatchString(d.ProofRef)
+}
+
 // Match the credential families screened before push and terminal reporting.
 // Also screen unlabeled hex bearer credentials used by local decision clients.
 var decisionCredential = regexp.MustCompile(`(?i)gh[pousr]_|github_pat_|(AKIA|ASIA)[A-Z0-9]{16}|bearer\s|://|private key|password|secret|token\s*[:=]|api[_ -]?key|authorization|sk-ant-|sk-[a-z0-9_-]{12}|[a-f0-9]{64}`)
