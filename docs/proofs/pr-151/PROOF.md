@@ -1,59 +1,47 @@
-# Proof of work: PR #151 (issue #69)
+# Proof of work: PR #151 (closes #69)
 
-- PR: #151 P09: Authenticate self-hosted gate decisions and display the reviewed head
-- Issue: #69 (spec: docs/specs/69-decision-identity.md)
-- Reviewed SHA: 2f5990fc9c18ee9776326bd44d6ec59df260e15e (PR head 21df01a merged with main 43ef131 via `gh pr update-branch`; merge base 43ef131)
+- PR: #151 (P09: Authenticate self-hosted gate decisions and display the reviewed head)
+- Issue: #69. Spec: docs/specs/69-decision-identity.md
+- Reviewed SHA: 653d31b2f857f3f90c7156d39a566367d90c5561. Merge base: c7e0be04fea52763140abf4351cce8c353bae283 (current main, not behind)
 - Date (UTC): 2026-12-20
-- Toolchain: go1.27.5 darwin/arm64, Python 3.15.3 (agents venv), Docker 29.10.2
-- Verdict: **NOT MERGEABLE: go tests fail on the reviewed SHA (new defect from the merge with #152)**
-- Logs trimmed: each `.log` here holds FAIL/SKIP/panic lines plus the last 300 lines of the full local log.
+- Toolchain: go1.27.5 darwin/arm64, Python 3.15.3 (agents venv via make setup-agents), Docker 29.10.2, node v26.10.0
+- Logs are trimmed to the last 300 lines plus any FAIL/SKIP/panic lines. Raw logs stay local.
+- Supersedes the earlier proof at 2f5990f (merge of #152 changed the redaction contract).
 
-## Commands
+## Commands (clean detached worktree at the reviewed SHA)
+| Command | Exit | Result | Duration |
+|---|---|---|---|
+| make lint | 0 | pass (go vet, no findings) | 1s |
+| make test | 0 | pass: 20 Go packages ok, Python 151 passed, 0 skipped | 28s |
+| make test-e2e | 0 | pass (real in-process Temporal) | 7s |
+| make test-pg (rv-pg-151, port 55151, started and stopped by reviewer) | 0 | pass, 41 PASS lines, 0 FAIL/SKIP | 2s |
+| make test-console | 0 | 73 tests, 73 pass, 0 fail, 0 skipped | 1s |
 
-| Command | Exit | Result |
-|---|---|---|
-| make lint | 0 | pass |
-| make test | 2 | FAIL: Go package internal/playbook, 6 failing test entries (3 subtests plus 2 parents plus TestTerminalReport/rejected); Python 133 passed (run separately, exit 0) |
-| make test-e2e | 0 | pass |
-| make test-pg (rv-pg-151, isolated PostgreSQL) | 0 | pass |
-| make test-console | 0 | pass |
+## Spec trace
+| Scenario | Summary | Tests | Result |
+|---|---|---|---|
+| S69-1 | Authorized owner/reviewer decision returns 202, reviewer limited to A2 | internal/api/decision_test.go (spec: S69-1) | pass |
+| S69-2 | Missing/ambiguous/mismatched/out-of-scope credentials return 403 and audit; 400/409/503 cases do not signal | internal/api/decision_test.go (spec: S69-2) | pass |
+| S69-3 | gate.human-decided and run.decision record by, approve, head_sha, proof_ref; Console shows them | internal/playbook/risk_audit_test.go TestDecisionEvidence; console/test/details.test.mjs | pass |
+| S69-4 | Credential-bearing reason is redacted; approvals drop text; GET and audit omit the secret | internal/playbook/risk_audit_test.go TestDecisionEvidence, TestDecisionSignalReason; internal/api/decision_test.go; reason_test.go (#152, exact terminal reason) | pass |
+| S69-5 | Temporal gRPC and UI ports bind to IPv4 loopback | deploy/local/telemetry_test.go | pass |
 
-Failing tests: TestTerminalReport/rejected (report_test.go:62), TestTerminalReasonAcrossOutputs/{unicode_bearer,database_URI,authorization} (report_test.go:129). Expected `details redacted`, got `rejected by reviewer: details redacted`. Cause: PR's `HumanDecision.ForSignal()` redacts a credential-bearing rejection reason before the workflow builds `"rejected by "+By+": "+Reason`, so main's terminal `publicReason` filter (#152) no longer collapses the whole string. These tests pass on main (CI run 50639558249) and fail on this SHA. Not fixed by changing tests: either the PR must preserve #152's terminal output contract, or the owner must decide to change that contract.
-
-## Spec trace (docs/specs/69-decision-identity.md)
-
-| Scenario | Summary | Test | Location | Result |
-|---|---|---|---|---|
-| S69-1 | Authorized owner or reviewer decision returns 202 | TestSelfDecision | internal/api/decision_test.go:33 | pass |
-| S69-2 | Denied (403/400/409/503), audited, zero signals | TestSelfDecision | internal/api/decision_test.go:33 | pass |
-| S69-3 | gate.human-decided and run.decision carry by, approve, head_sha, proof_ref; Console shows them | TestDecisionEvidence; console details test | internal/playbook/risk_audit_test.go:53; console/test/details.test.mjs:70 | pass |
-| S69-4 | Credential text kept out of GET, audit and signal | TestDecisionEvidence, TestDecisionSignalReason, TestSelfDecision | risk_audit_test.go:53,121; decision_test.go:33 | pass (but interacts with failing #152 tests above) |
-| S69-5 | Temporal ports bind to IPv4 loopback | TestTelemetryTopology | deploy/local/telemetry_test.go:25 | pass |
+### Redaction conflict resolution (scrutiny)
+- workflow.go returns the constant `redactedReason` ("details redacted") as the whole terminal reason; no prefix, matching #152's contract (verified by #152's reason_test.go, which passes).
+- Only the two redacted rows of TestDecisionEvidence changed from "rejected by owner: details redacted" to the bare "details redacted". The safe-prose row now asserts the full "rejected by owner: missing basic tests" (kept). All `NotContains(planted secret)` assertions on audit and GET are unchanged, as are the evidence, status, event-count and attribute assertions. No assertion removed or skipped; the secret-absence guarantees S69-3/S69-4 prove are intact. The substring check on the redacted rows is slightly looser than exact equality; exactness is covered by #152's reason_test.go.
+- workflow.go change is a constant comparison and string return: no time, randomness, network or goroutines.
 
 ## CI on the reviewed SHA
-
-| Check | Result | Run |
-|---|---|---|
-| go | FAIL | https://github.com/tmorais/software-factory/actions/runs/50640879224/job/156260581422 |
-| agents | pass | https://github.com/tmorais/software-factory/actions/runs/50640879224/job/156260581456 |
-| compose-demo | pass | https://github.com/tmorais/software-factory/actions/runs/50640879224/job/156260581574 |
-| egress | pass | https://github.com/tmorais/software-factory/actions/runs/50640879224/job/156260581607 |
-| images | pass | https://github.com/tmorais/software-factory/actions/runs/50640879224/job/156260581477 |
-| work-item | pass | https://github.com/tmorais/software-factory/actions/runs/50640879221/job/156260581044 |
+agents pass (https://github.com/tmorais/software-factory/actions/runs/50645870229/job/156276209412), compose-demo pass (https://github.com/tmorais/software-factory/actions/runs/50645870229/job/156276209401), egress pass (https://github.com/tmorais/software-factory/actions/runs/50645870229/job/156276209430), go pass (https://github.com/tmorais/software-factory/actions/runs/50645870229/job/156276209141), images pass (https://github.com/tmorais/software-factory/actions/runs/50645870229/job/156276209437), work-item pass (https://github.com/tmorais/software-factory/actions/runs/50645870234/job/156276209398).
 
 ## Gates
-
-| # | Gate | Result | Evidence |
-|---|---|---|---|
-| 1 | Base and link | pass | base main, Closes #69, Spec line present |
-| 2 | CI | FAIL | go check failed on the reviewed SHA |
-| 3 | Scope | pass | 15 files, all within issue #69 |
-| 4 | Invariants | pass | workflow.go change deterministic (regexp/base64 only); no ceilings, kill switch or budget touched; no credentials in diff |
-| 5 | Decision hygiene | pass | no new technology; decision-log untouched |
-| 6 | Full local suite | FAIL | make test exit 2 (internal/playbook) |
-| 7 | Spec match | pass for coverage | every S69-1..5 has a referencing, passing test |
-| 8 | Hygiene | pass | no secrets or binaries |
-
-## Review history and owner status
-
-Earlier findings (round 1: evidence-only retention, unaudited store conflict; round 2: standalone Basic credentials) were fixed in 8cba06a..21df01a and none remain open, so no follow-up issues were needed. The owner waived a third round per the coordinator. The only blocker is the new failure above.
+| Gate | Result | Evidence |
+|---|---|---|
+| 1 Base and link | pass | base main, Closes #69, Spec line and project Spec field match, Pillar P09/ADR-0022/Step self-hosting set |
+| 2 CI | pass | all six checks green on the SHA, mergeStateStatus CLEAN |
+| 3 Scope | pass | diff limited to decision auth, evidence, console display, compose loopback, spec, tests |
+| 4 Invariants | pass | no charter/policy change, workflow deterministic, tests not weakened (see scrutiny), no credentials (digests only) |
+| 5 Decision hygiene | pass | no new technology; decision-log untouched |
+| 6 Full suite | pass | lint, test, test-e2e, test-pg, test-console all exit 0 |
+| 7 Spec match | pass | S69-1..S69-5 each have a passing test |
+| 8 Hygiene | pass | no secrets in diff; commits cite P09/ADR |
