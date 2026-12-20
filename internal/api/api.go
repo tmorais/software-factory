@@ -73,10 +73,13 @@ type Server struct {
 	Decisions     DecisionAuth
 	DecisionAudit playbook.AuditSink
 	Adapters      AdapterModes
-	Store         workorder.Store
-	Runner        Runner
-	Log           *slog.Logger
-	Now           func() time.Time
+	// SelfModel re-checks the agent's current model evidence at each self-hosting admission (spec 159).
+	// The startup verdict in Adapters.LocalModel only selects worker queues; nil here fails closed.
+	SelfModel func(context.Context) error
+	Store     workorder.Store
+	Runner    Runner
+	Log       *slog.Logger
+	Now       func() time.Time
 
 	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
 	Audit         AuditReader
@@ -173,6 +176,15 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	if isSelfTarget(wo.Target.Repo) {
 		if missing := s.Adapters.missingForSelfHosting(); len(missing) > 0 {
 			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + strings.Join(missing, ", ")})
+			return
+		}
+		if s.SelfModel == nil {
+			writeJSON(w, http.StatusConflict, problem{Error: "cannot confirm current agent model: no model check configured"})
+			return
+		}
+		if err := s.SelfModel(r.Context()); err != nil {
+			s.Log.WarnContext(r.Context(), "self-hosting model check failed", "err", err)
+			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + "agent-model=" + selfruntime.Provider + "/" + selfruntime.ModelID + " (local): current agent evidence failed"})
 			return
 		}
 		if !s.Runner.SelfHostingReady(r.Context()) {

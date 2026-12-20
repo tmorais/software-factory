@@ -43,6 +43,22 @@ def test_ping_never_exposes_secrets():
 
 
 # spec: S159-1
+@pytest.mark.parametrize("path", ["/secret-path-token", "/api/v1/abc123", "/a?k=v", "/#frag"])
+def test_ping_never_exposes_url_paths(path):
+    env = {"FACTORY_MODEL_PROVIDER": "ollama", "OLLAMA_HOST": "http://localhost:11434" + path}
+    body = _ping(ModelConfig.from_env(env))
+    raw = json.dumps(body)
+    assert "secret" not in raw and "abc123" not in raw and "frag" not in raw and "k=v" not in raw
+    assert body["model"]["ollama_host"] == ""  # unsupported: published empty so the factory fails closed
+
+
+# spec: S159-1
+def test_ping_keeps_origin_for_bare_slash():
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "ollama", "OLLAMA_HOST": "http://localhost:11434/"})
+    assert _ping(cfg)["model"]["ollama_host"] == "http://localhost:11434"
+
+
+# spec: S159-1
 def test_ping_without_evidence_has_no_model_section():
     assert "model" not in _ping(None)
 

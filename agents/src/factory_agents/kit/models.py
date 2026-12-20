@@ -64,17 +64,15 @@ class ModelConfig:
 
     def evidence(self) -> dict[str, str]:
         """What /ping tells the factory about the model this process will really call (spec 159).
-        Never carries credentials: userinfo is stripped from the Ollama host."""
+        Publishes the origin only: userinfo, path, query and fragment are never echoed. A host with a
+        path is unsupported and is reported as empty so the factory fails closed without seeing it."""
         parts = urlsplit(self.ollama_host)
         host = parts.hostname or ""
         netloc = f"[{host}]" if ":" in host else host
         if parts.port:
             netloc += f":{parts.port}"
-        return {
-            "provider": self.provider,
-            "model_id": self.model_id,
-            "ollama_host": urlunsplit((parts.scheme, netloc, parts.path, "", "")),
-        }
+        origin = urlunsplit((parts.scheme, netloc, "", "", "")) if parts.path in ("", "/") and not parts.query and not parts.fragment else ""
+        return {"provider": self.provider, "model_id": self.model_id, "ollama_host": origin}
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "ModelConfig":

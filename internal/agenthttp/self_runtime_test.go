@@ -21,13 +21,16 @@ import (
 func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 	for _, tc := range []struct {
 		name, model string
+		host        string
 		self        bool
 		wantCalls   int32
 		wantErr     bool
 	}{
-		{"pinned local", "qwen3.8:27b", true, 1, false},
-		{"drifted model", "llama3.1:8b", true, 0, true},
-		{"drift ignored for ordinary targets", "llama3.1:8b", false, 1, false},
+		{"pinned local", "qwen3.8:27b", "http://host.docker.internal:11434", true, 1, false},
+		{"drifted model", "llama3.1:8b", "http://host.docker.internal:11434", true, 0, true},
+		{"omitted port", "qwen3.8:27b", "http://host.docker.internal", true, 0, true},
+		{"wrong port", "qwen3.8:27b", "http://host.docker.internal:9999", true, 0, true},
+		{"drift ignored for ordinary targets", "llama3.1:8b", "http://host.docker.internal:11434", false, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -36,7 +39,7 @@ func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 				switch r.URL.Path {
 				case "/ping":
 					_ = json.NewEncoder(w).Encode(map[string]any{"status": "Healthy", "model": map[string]string{
-						"provider": "ollama", "model_id": tc.model, "ollama_host": "http://host.docker.internal:11434"}})
+						"provider": "ollama", "model_id": tc.model, "ollama_host": tc.host}})
 				case "/invocations":
 					invocations.Add(1)
 					var p map[string]any

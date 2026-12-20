@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -88,4 +89,23 @@ func TestSelfProfile(t *testing.T) {
 		m := selfModes(context.Background(), api.AdapterModes{Agent: "hybrid"}, env(copyEnv(nil)), "", good())
 		require.False(t, m.LocalModel)
 	})
+}
+
+// A valid startup verdict must not outlive the agent it described: each admission asks again.
+// spec: S159-1
+func TestSelfModelCheckUsesCurrentEvidence(t *testing.T) {
+	var current atomic.Value
+	current.Store("qwen3.8:27b")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "Healthy", "model": map[string]string{
+			"provider": "ollama", "model_id": current.Load().(string), "ollama_host": "http://localhost:11434"}})
+	}))
+	t.Cleanup(srv.Close)
+	check := selfModelCheck("http", srv.URL)
+	require.NoError(t, check(context.Background()))
+	current.Store("llama3.1:8b") // agent restarted on another model after startup
+	require.Error(t, check(context.Background()))
+	srv.Close() // agent gone
+	require.Error(t, check(context.Background()))
+	require.Error(t, selfModelCheck("hybrid", srv.URL)(context.Background()))
 }

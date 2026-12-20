@@ -47,9 +47,9 @@ func instance(t *testing.T, cfgStore *pgstore.Store) (http.Handler, *spyRunner) 
 	t.Helper()
 	spy := &spyRunner{}
 	s := &api.Server{
-		Store: cfgStore, Runner: spy, Now: time.Now,
+		Store: cfgStore, Runner: spy, Now: time.Now, SelfModel: func(context.Context) error { return nil },
 		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Adapters: api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"},
+		Adapters: api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true},
 	}
 	return s.Handler(), spy
 }
@@ -272,9 +272,9 @@ func (r *scriptRunner) FindRun(context.Context, string) (string, bool, error) {
 func scripted(t *testing.T, st *pgstore.Store, r api.Runner) http.Handler {
 	t.Helper()
 	return (&api.Server{
-		Store: st, Runner: r, Now: time.Now,
+		Store: st, Runner: r, Now: time.Now, SelfModel: func(context.Context) error { return nil },
 		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Adapters: api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"},
+		Adapters: api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true},
 	}).Handler()
 }
 

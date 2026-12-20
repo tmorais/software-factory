@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/tmorais/software-factory/internal/api"
@@ -34,4 +35,16 @@ func selfModes(ctx context.Context, m api.AdapterModes, getenv func(string) stri
 		}
 	}
 	return m
+}
+
+// selfModelCheck asks the agent for fresh model evidence at every self-hosting admission, so a
+// restart onto another model after a valid startup is refused (spec 159). Without an HTTP agent
+// there is nothing to verify and the admission fails closed.
+func selfModelCheck(agentMode, agentURL string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if agentMode != "http" {
+			return errors.New("agent is not http")
+		}
+		return selfruntime.Verify(ctx, nil, agentURL)
+	}
 }

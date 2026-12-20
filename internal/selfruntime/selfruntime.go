@@ -38,7 +38,7 @@ func (e Evidence) Check() error {
 		return fmt.Errorf("agent model %q is not %s", e.ModelID, ModelID)
 	}
 	u, err := url.Parse(e.OllamaHost)
-	if err != nil || u.Scheme != "http" || !localHosts[strings.ToLower(u.Hostname())] || (u.Port() != "" && u.Port() != "11434") {
+	if err != nil || u.Scheme != "http" || !localHosts[strings.ToLower(u.Hostname())] || u.Port() != "11434" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 		return errors.New("agent Ollama endpoint is not the local http host on port 11434")
 	}
 	return nil
