@@ -24,11 +24,12 @@ import (
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
-// spec: S63-1
-func TestTemporalRestart(t *testing.T) {
+func restartProject(t *testing.T) func(*testing.T, ...string) string {
 	project := "sf63-" + strings.ToLower(rand.Text())
 	override := filepath.Join(t.TempDir(), "ports.yml")
 	require.NoError(t, os.WriteFile(override, []byte(`services:
+  postgres:
+    ports: !override ["127.0.0.1::5432"]
   temporal:
     ports: !override ["127.0.0.1::7233", "127.0.0.1::8233"]
 `), 0600))
@@ -45,6 +46,12 @@ func TestTemporalRestart(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	t.Cleanup(func() { compose(t, "down", "-v") })
+	return compose
+}
+
+// spec: S63-1
+func TestTemporalRestart(t *testing.T) {
+	compose := restartProject(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	body, err := os.ReadFile("../../examples/workorders/dependency-upgrade.json")
