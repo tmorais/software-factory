@@ -155,6 +155,7 @@ type StatusUpdate struct {
 
 // HumanDecision is sent on SignalHumanDecision.
 type HumanDecision struct {
+	HeadSHA string `json:"head_sha,omitempty"`
 	Approve bool   `json:"approve"`
 	By      string `json:"by"`
 	Reason  string `json:"reason,omitempty"`
