@@ -71,6 +71,10 @@ func newFixture(t *testing.T) *fixture {
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "cost_usd": 0.0, "model": "ollama/test", "summary": "bumped requests"})
 	}
 	agentSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ping" { // self-hosting runs re-verify the model first (spec 159); ordinary targets never ask
+			_, _ = w.Write([]byte(`{"status":"Healthy","model":{"provider":"ollama","model_id":"qwen3.8:27b","ollama_host":"http://localhost:11434"}}`))
+			return
+		}
 		require.Equal(t, "/invocations", r.URL.Path)
 		var p map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&p))

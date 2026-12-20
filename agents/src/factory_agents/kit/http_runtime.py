@@ -17,7 +17,10 @@ import logging
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
-from typing import Callable, Iterator, Mapping
+from typing import TYPE_CHECKING, Callable, Iterator, Mapping
+
+if TYPE_CHECKING:
+    from factory_agents.kit.models import ModelConfig
 
 try:  # optional: the ci-runner image has no OpenTelemetry
     from opentelemetry import context as _otel_context
@@ -60,7 +63,7 @@ class ChargedFailure(RuntimeError):
         self.cost_usd = cost_usd
 
 
-def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
+def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080, evidence: ModelConfig | None = None) -> ThreadingHTTPServer:
     started = int(time.time())
 
     class _Req(BaseHTTPRequestHandler):
@@ -76,7 +79,10 @@ def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080) -> Th
 
         def do_GET(self) -> None:  # noqa: N802 (http.server API)
             if self.path == "/ping":
-                self._send(200, {"status": "Healthy", "time_of_last_update": started})
+                body = {"status": "Healthy", "time_of_last_update": started}
+                if evidence is not None:
+                    body["model"] = evidence.evidence()  # effective model, no secrets (spec 159)
+                self._send(200, body)
             else:
                 self._send(404, {"error": "not found"})
 

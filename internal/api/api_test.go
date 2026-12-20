@@ -43,7 +43,7 @@ func (f *fakeRunner) State(context.Context, string) (playbook.State, error) {
 func newServer() (*Server, *fakeRunner, *workorder.MemoryStore) {
 	fr := &fakeRunner{}
 	st := workorder.NewMemoryStore()
-	return &Server{Store: st, Runner: fr, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	return &Server{Store: st, Runner: fr, SelfModel: func(context.Context) error { return nil }, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: func() time.Time { return time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC) }}, fr, st
 }
 
@@ -112,7 +112,7 @@ func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
 }
 
 func TestCreateAdapterAdmission(t *testing.T) {
-	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
 	self := "tmorais/software-factory"
 	defaults := AdapterModes{Agent: "hybrid", CI: "fake", Risk: "fake", Lander: "fake", Policy: "legacy", Store: "memory", Audit: "fake"}
 	for _, tc := range []struct {
@@ -131,6 +131,12 @@ func TestCreateAdapterAdmission(t *testing.T) {
 		{"store", self, real, func(m *AdapterModes) { m.Store = "memory" }, "store=postgres"},
 		{"audit", self, real, func(m *AdapterModes) { m.Audit = "fake" }, "audit=postgres"},
 		{"unset", self, AdapterModes{}, nil, "agent=http, ci=container, risk=rules, lander=github, policy=cedar, store=postgres, audit=postgres"},
+		// spec: S109-4
+		// spec: S159-1
+		{"token only", self, real, func(m *AdapterModes) { m.GitHubAuth = "github-token" }, "github=github-app"},
+		{"no github auth", self, real, func(m *AdapterModes) { m.GitHubAuth = "" }, "github=github-app"},
+		{"otlp off", self, real, func(m *AdapterModes) { m.OTLP = false }, "otlp=configured"},
+		{"model evidence", self, real, func(m *AdapterModes) { m.LocalModel = false }, "agent-model=ollama/qwen3.8:27b (local)"},
 		// spec: S64-2
 		{"real", self, real, nil, ""},
 		// spec: S64-3
@@ -160,6 +166,38 @@ func TestCreateAdapterAdmission(t *testing.T) {
 			}
 			require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
 			require.Equal(t, []string{wo.ID}, runner.started)
+		})
+	}
+}
+
+// spec: S159-1
+func TestSelfAdmissionRechecksCurrentModel(t *testing.T) {
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
+	for _, tc := range []struct {
+		name  string
+		check func(context.Context) error
+	}{
+		{"evidence changed after startup", func(context.Context) error { return errors.New("model drift") }},
+		{"no check configured", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, runner, store := newServer()
+			s.Adapters, s.SelfModel = real, tc.check // startup verdict still says LocalModel=true, pollers fresh
+			var wo workorder.WorkOrder
+			require.NoError(t, json.Unmarshal(example(t), &wo))
+			wo.Target.Repo = "tmorais/software-factory"
+			body, _ := json.Marshal(wo)
+			rr := do(s.Handler(), "POST", "/v1/workorders", body)
+			require.Equal(t, http.StatusConflict, rr.Code, rr.Body.String())
+			require.Empty(t, runner.started)
+			_, err := store.Get(context.Background(), wo.ID)
+			require.ErrorIs(t, err, workorder.ErrNotFound)
+			// ordinary work is unaffected
+			wo.Target.Repo = "tmorais/factory-sandbox"
+			wo.ID = "wo-2026-000124"
+			body, _ = json.Marshal(wo)
+			s.Adapters = AdapterModes{}
+			require.Equal(t, http.StatusAccepted, do(s.Handler(), "POST", "/v1/workorders", body).Code)
 		})
 	}
 }
@@ -194,7 +232,7 @@ func (r *scriptedRunner) FindRun(_ context.Context, id string) (string, bool, er
 // spec: S109-6
 // spec: S160-2
 func TestSelfStartOutcome(t *testing.T) {
-	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
 	const self, other = "TMorais/Software-Factory", "tmorais/factory-sandbox"
 	refused := fmt.Errorf("namespace unknown: %w", ErrStartRefused)
 	for _, tc := range []struct {
@@ -272,7 +310,7 @@ func (c ctxStore) SetStatus(ctx context.Context, id string, st workorder.Status,
 // spec: S109-6
 // spec: S160-2
 func TestSelfRefusalRelease(t *testing.T) {
-	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres"}
+	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true}
 	for _, tc := range []struct {
 		name       string
 		cancel     bool

@@ -31,6 +31,7 @@ import (
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
+	"github.com/tmorais/software-factory/internal/selfruntime"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -213,6 +214,13 @@ func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, bran
 }
 
 func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree string) (agentResponse, error) {
+	// Admission evidence can go stale: before a self-hosting run spends tokens, ask the agent again
+	// which model it will call (spec 159). Drift is not retryable and nothing falls back.
+	if strings.EqualFold(wo.Target.Repo, killswitch.DefaultSelfRepo) {
+		if err := selfruntime.Verify(ctx, nil, r.AgentURL); err != nil {
+			return agentResponse{costKnown: true}, forge.NonRetryable("SelfRuntimeDrift", err)
+		}
+	}
 	return r.call(ctx, r.AgentURL, map[string]any{"work_order": wo, "task": task, "workspace": tree}, wo.ID, "")
 }
 func (r *Runner) call(ctx context.Context, url string, payload map[string]any, id, role string) (agentResponse, error) {

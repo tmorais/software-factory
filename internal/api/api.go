@@ -14,6 +14,7 @@ import (
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/queueview"
+	"github.com/tmorais/software-factory/internal/selfruntime"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -28,6 +29,11 @@ type Runner interface {
 // AdapterModes holds factoryd's selected modes. Unset modes fail closed for self-hosting.
 type AdapterModes struct {
 	Agent, CI, Risk, Lander, Policy, Store, Audit string
+	// Runtime evidence for self-hosting (spec 159): the GitHub credential kind githubTokens selected,
+	// whether OTLP export is configured, and whether the agent itself reported local Ollama with the pinned model.
+	GitHubAuth string
+	OTLP       bool
+	LocalModel bool
 }
 
 // S49-12 requires HTTP specifically, even though hybrid also uses real services.
@@ -46,6 +52,15 @@ func (m AdapterModes) missingForSelfHosting() []string {
 			missing = append(missing, mode.name+"="+mode.want)
 		}
 	}
+	if m.GitHubAuth != "github-app" {
+		missing = append(missing, "github=github-app")
+	}
+	if !m.OTLP {
+		missing = append(missing, "otlp=configured")
+	}
+	if !m.LocalModel {
+		missing = append(missing, "agent-model="+selfruntime.Provider+"/"+selfruntime.ModelID+" (local)")
+	}
 	return missing
 }
 
@@ -58,10 +73,13 @@ type Server struct {
 	Decisions     DecisionAuth
 	DecisionAudit playbook.AuditSink
 	Adapters      AdapterModes
-	Store         workorder.Store
-	Runner        Runner
-	Log           *slog.Logger
-	Now           func() time.Time
+	// SelfModel re-checks the agent's current model evidence at each self-hosting admission (spec 159).
+	// The startup verdict in Adapters.LocalModel only selects worker queues; nil here fails closed.
+	SelfModel func(context.Context) error
+	Store     workorder.Store
+	Runner    Runner
+	Log       *slog.Logger
+	Now       func() time.Time
 
 	// Read model and console (ADR-0015); every field is optional and degrades to "unavailable".
 	Audit         AuditReader
@@ -158,6 +176,15 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	if isSelfTarget(wo.Target.Repo) {
 		if missing := s.Adapters.missingForSelfHosting(); len(missing) > 0 {
 			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + strings.Join(missing, ", ")})
+			return
+		}
+		if s.SelfModel == nil {
+			writeJSON(w, http.StatusConflict, problem{Error: "cannot confirm current agent model: no model check configured"})
+			return
+		}
+		if err := s.SelfModel(r.Context()); err != nil {
+			s.Log.WarnContext(r.Context(), "self-hosting model check failed", "err", err)
+			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + "agent-model=" + selfruntime.Provider + "/" + selfruntime.ModelID + " (local): current agent evidence failed"})
 			return
 		}
 		if !s.Runner.SelfHostingReady(r.Context()) {
