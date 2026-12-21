@@ -53,6 +53,8 @@ func remoteHasBranch(f *fixture, branch string) bool {
 }
 
 // spec: S65-1
+// spec: S49-3
+// spec: S114-3
 func TestForbiddenPathFailsBeforePush(t *testing.T) {
 	f := newFixture(t)
 	a := &auditRec{}

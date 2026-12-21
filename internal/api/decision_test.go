@@ -33,6 +33,8 @@ func (f *decisionRunner) Emit(_ context.Context, e playbook.AuditEvent) error {
 // spec: S69-4
 // spec: S69-1
 // spec: S69-2
+// spec: S49-14
+// spec: S114-14
 func TestSelfDecision(t *testing.T) {
 	owner, agent := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	digest := func(v string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(v))) }

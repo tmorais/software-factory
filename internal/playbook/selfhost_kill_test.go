@@ -34,19 +34,24 @@ func selfWO(level workorder.AutonomyLevel) workorder.WorkOrder {
 }
 
 // spec: S71-1
+// spec: S49-5
+// spec: S114-5
 func TestSelfHostingFlagHaltsBeforeAgent(t *testing.T) {
 	w := selfWO(workorder.A3)
 	h := newHarness(t, w, playbook.Ports{Kill: killswitch.Static{SelfHosting: true}})
 	st := h.run(t, w)
 	require.Equal(t, workorder.StatusHalted, st.Status)
 	require.Contains(t, st.Reason, "before agent")
-	require.Contains(t, st.Reason, killswitch.SelfHostingFlag)
 	require.Zero(t, st.SpentUSD)
 	require.Contains(t, h.auditTypes(), "workorder.halted")
+	require.Contains(t, st.Reason, killswitch.SelfHostingFlag)
+	require.Equal(t, st.Reason, h.audit.Events[len(h.audit.Events)-1].Attrs["reason"])
 }
 
 // spec: S71-1
 // spec: S71-6
+// spec: S49-5
+// spec: S114-5
 func TestSelfHostingFlagToggledMidRunHaltsBeforeAutoFix(t *testing.T) {
 	w := selfWO(workorder.A3)
 	k := &selfHostingFlipKill{n: 2} // off before the agent, on before auto-fix
@@ -54,13 +59,16 @@ func TestSelfHostingFlagToggledMidRunHaltsBeforeAutoFix(t *testing.T) {
 	st := h.run(t, w)
 	require.Equal(t, workorder.StatusHalted, st.Status)
 	require.Contains(t, st.Reason, "before auto-fix")
-	require.Contains(t, st.Reason, killswitch.SelfHostingFlag)
 	require.Zero(t, st.AutoFixes)
 	require.Contains(t, h.auditTypes(), "workorder.halted")
+	require.Contains(t, st.Reason, killswitch.SelfHostingFlag)
+	require.Equal(t, st.Reason, h.audit.Events[len(h.audit.Events)-1].Attrs["reason"])
 }
 
 // spec: S71-1
 // spec: S71-6
+// spec: S49-5
+// spec: S114-5
 func TestSelfHostingFlagToggledMidRunHaltsBeforeLand(t *testing.T) {
 	w := selfWO(workorder.A3)
 	k := &selfHostingFlipKill{n: 2} // off before the agent, on before land (CI green first time)
@@ -70,6 +78,8 @@ func TestSelfHostingFlagToggledMidRunHaltsBeforeLand(t *testing.T) {
 	require.Contains(t, st.Reason, "before land")
 	require.Empty(t, st.MergeSHA)
 	require.Contains(t, h.auditTypes(), "workorder.halted")
+	require.Contains(t, st.Reason, killswitch.SelfHostingFlag)
+	require.Equal(t, st.Reason, h.audit.Events[len(h.audit.Events)-1].Attrs["reason"])
 	require.NotContains(t, h.auditTypes(), "land.completed")
 }
 
