@@ -121,6 +121,26 @@ func TestBudgetByClass(t *testing.T) { // spec: S70-5
 	require.Equal(t, 3.0, mustCompile(t, in).WorkOrder.Policy.Budget.MaxUSD)
 }
 
+func TestValidatePointer(t *testing.T) { // spec: S70-6
+	body := PointerBody(Issue{Number: 70, Title: "Check [compiler](example.md)"}, specPath)
+	require.NoError(t, ValidatePointer(body, specPath, 70))
+
+	for name, invalid := range map[string]string{
+		"wrong target":    strings.Replace(body, "/"+specPath+")", "/docs/specs/49-self-hosting.md)", 1),
+		"substring only":  strings.ReplaceAll(body, specPath, specPath+".bak"),
+		"wrong label":     strings.Replace(body, "["+specPath+"]", "[other]", 1),
+		"wrong issue":     strings.Replace(body, "- Issue: #70", "- Issue: #700", 1),
+		"prose only":      "see #70 " + specPath,
+		"duplicate issue": body + "- Issue: #70\n",
+		"duplicate spec":  body + "- Spec: [" + specPath + "](../../../../../" + specPath + ")\n",
+		"extra link":      body + "[other](other.md)\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Error(t, ValidatePointer(invalid, specPath, 70))
+		})
+	}
+}
+
 func TestIntentRefAndPointer(t *testing.T) { // spec: S70-6
 	res := mustCompile(t, input("feature"))
 	require.Equal(t, "aidlc/spaces/factory/intents/70-wo-compiler", res.WorkOrder.IntentRef)
