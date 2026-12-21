@@ -67,6 +67,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := preflight(cfg.Repo); err != nil {
+		return fmt.Errorf("preflight: %w", err)
+	}
 	// Pointer record: validate when present, create when missing. Only after a
 	// successful compile, so a refusal leaves no file behind.
 	ptr := filepath.Join(*root, res.PointerPath)

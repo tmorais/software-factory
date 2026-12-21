@@ -13,10 +13,10 @@ and makes no model call.
 
 ## Scope
 - **In:** `internal/wocompile` and `cmd/wocompile`, plus `make wo-from-spec`. Reads the spec file and the issue
-  (`gh issue view --json`, or a JSON file for offline use). Emits Work Order JSON. Creates or validates the aidlc
+  (`gh issue view --json`, or a JSON issue file). Emits Work Order JSON. Creates or validates the aidlc
   pointer record.
 - **Out:** submitting the Work Order to the API; allocating the next free `wo-<year>-<seq>` id (the caller passes `-id`);
-  checking that the issue is on the project with Pillar, ADR and Step set; the red-`main` and kill-flag check (S49-17);
+  checking that the issue is on the project with Pillar, ADR and Step set;
   any Work Order or schema change (invariant 1). Those need the API, `gh project` or a later slice.
 - **Defaults (ADR-0025, #61).** Budget per class, forbidden paths and initial autonomy default to
   the values in spec 49. The compiler accepts operator configuration via `-config` JSON. Compiling
@@ -133,8 +133,17 @@ missing, validated when present.
 - **Then** it returns an error and emits nothing
 - **Test level:** unit
 
+### S70-13: Preflight before output (#201, ADR-0025, S49-17, S114-17)
+- **Given** a valid spec and issue, including a local issue file
+- **When** the CLI or `make wo-from-spec` runs
+- **Then** require successful completed checks on factory `main` (go, agents, compose-demo, images, egress
+  from ci.yml) and a clear global kill flag, plus a clear self-hosting flag for the factory target.
+  Read GitHub with `gh` and local flagd with `curl` on port 8013. A failed, missing, pending or
+  unreadable result exits nonzero naming the check or flag on stderr before writing a pointer or JSON.
+- **Test level:** unit
+
 ## Non-functional
-- Stdlib plus the repo's own packages. No network in tests; the CLI calls `gh` only when `-issue-file` is not given.
+- Stdlib plus the repo's own packages. No network in tests; the CLI uses `gh` for main checks even with `-issue-file`.
 - The output holds spec text, the issue title and config, never environment values (S70-11).
 
 ## Open questions
