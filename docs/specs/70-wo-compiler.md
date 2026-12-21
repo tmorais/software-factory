@@ -90,7 +90,9 @@ missing, validated when present.
 - **Given** issue 70 and spec `docs/specs/70-wo-compiler.md`
 - **When** the compiler runs
 - **Then** `intent_ref` is `aidlc/spaces/factory/intents/70-wo-compiler` and matches the schema pattern; the pointer body
-  links the spec and the issue; an existing pointer that lacks either link is refused
+  links the spec and the issue; an existing pointer must have exactly one `- Issue: #70` line and one
+  `- Spec: [docs/specs/70-wo-compiler.md](../../../../../docs/specs/70-wo-compiler.md)` line.
+  Prose cannot substitute for either field. Extra inline links outside the free-form intent heading are refused (#198).
 - **Test level:** unit (the CLI creates the file when missing)
 
 ### S70-7: unapproved or questioned spec is refused
