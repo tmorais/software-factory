@@ -5,59 +5,106 @@ It follows Uber-style verification loops (agent → PR loop with Auto-Fix → ri
 AI-DLC plan contract, the **Work Order**. Production targets AWS; the whole loop also runs locally on Docker with no
 AWS account ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md)).
 
-The design lives in [`docs/blueprint/`](docs/blueprint/README.md): 15 pillars, 15 ADRs and a generated decision log.
+The design lives in [`docs/blueprint/`](docs/blueprint/README.md): 15 pillars, 26 ADRs and a generated decision log.
 Rules for anyone (human or agent) changing code are in [`AGENTS.md`](AGENTS.md).
 
-- [Status](#status-w0-walking-skeleton)
+- [Status](#status-local-profile-complete-aws-adapters-next)
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
   - [Hybrid development workflow](#hybrid-development-workflow)
+- [Self-hosting & contributing](#self-hosting--contributing)
 - [Where to start reading](#where-to-start-reading)
 - [Glossary](#glossary)
 - [Next slices](#next-slices)
 
-## Status: W0 walking skeleton
+## Status: Local profile complete; AWS adapters next
+
+All 14 steps of the local profile ([`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)) are built.
+Real adapters landed `tmorais/factory-sandbox#3` end to end with no AWS account or credentials.
 
 | Piece | State |
 |---|---|
-| Work Order v0 contract (schema + Go + charter rules) | Built, tested, drift-guarded |
-| Playbook workflow on Temporal (kill switch, Auto-Fix, budget, green lane / human gate, land) | Built, tested (unit + real Temporal e2e) |
-| Factory API v1 (`POST /v1/workorders`, `GET /v1/workorders/{id}`, `POST …/decision`, `:validate`) | Built, tested |
-| Kill switch on OpenFeature + flagd (fail-closed) | Built, tested against real flagd |
+| Work Order v0 contract (schema + Go + charter rules) | Built, tested, drift-guarded (`TestSchemaMatchesGoTypes`) |
+| Playbook workflow on Temporal (kill switch, Auto-Fix, budget, policy gate, land, versioned replay) | Built, tested (unit + real Temporal e2e + Compose restart recovery) |
+| Factory API v1 + read model + SSE (`/v1/workorders`, `/decision`, `/timeline`, `/events`, `/queue`, `/system`, `/stats`, `/runs/{id}/agent`, `/metrics`) | Built, tested |
+| Kill switch on OpenFeature + flagd (global, per-class, per-repo self-hosting; fail-closed) | Built, tested against real flagd |
 | Strands agent kit + dependency-upgrade agent (local HTTP + AgentCore entrypoints, container image) | Built, tested without model calls; smoke-tested on Ollama |
-| Model provider config (Anthropic API / Ollama / Bedrock, fail-closed) | Built, tested |
-| Real agent runner (local): clone → Strands agent → push → PR (`factoryd -agent=http`) | Built; live run opened tmorais/factory-sandbox#1 |
-| Container CI (local): exact-SHA checkout, `verification_command` in `ci-runner`, GitHub check runs (`factoryd -ci=container`) | Built; live run: an Auto-Fix round healed a failing check (tmorais/factory-sandbox#2) |
-| Postgres Work Order store (local): one contract suite with the memory store (`factoryd -store=postgres`, on in `make up-app`) | Built; records survive factoryd restarts |
-| Audit sink (local): append-only, hash-chained Postgres table (`factoryd -audit=postgres`, on in `make up-app`) | Built; `make demo-audit` shows a Work Order's chain, `make audit-verify` checks it |
-| Factory Console (dashboard for Work Orders, workflows, agent runs) | [Local Console](http://127.0.0.1:8088/), step 14 complete, [ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md) |
-| Merge queue, risk service, policy (Cedar), telemetry | **Fakes** (local-profile steps 6, 9–11) |
-| `aws` adapters: AgentCore Runtime, Buildkite, Firehose audit, DynamoDB | Not started |
+| Model provider config (`anthropic` / `ollama` / `bedrock`, explicit & fail-closed) | Built, tested |
+| Hybrid agent runner (plan → local implement → isolated verify → review → push, [ADR-0026](docs/blueprint/decisions/ADR-0026-hybrid-routing.md)) | Built, default `-agent=hybrid` |
+| Single-provider agent runner (`factoryd -agent=http`) + GitHub App auth (`GITHUB_APP_*`, `GITHUB_TOKEN` fallback) | Built; live runs on `tmorais/factory-sandbox` |
+| Container CI (`factoryd -ci=container`, exact-SHA checkout, `ci-runner`, GitHub check runs, `ci-runner-selfhost` offline `make verify`) | Built; Auto-Fix healed a failing check on `tmorais/factory-sandbox#2` |
+| Rules-only risk scorer (`factoryd -risk=rules`, GitHub compare diff rules, test-weakening & forbidden-path facts) | Built; live run on `tmorais/factory-sandbox#3` |
+| Cedar policy gate (`factoryd -policy=cedar`, embedded `policies/landing.cedar`, `cedar-go`, [ADR-0018](docs/blueprint/decisions/ADR-0018-cedar-go-in-process-policy-gate.md)) | Built; parity-tested against Go green-lane rule |
+| Serial merge queue `Lander` (`factoryd -lander=github`, per-repo PG advisory lock, update-branch re-verify, pinned squash-merge) | Built; live merge on `tmorais/factory-sandbox#3` |
+| Postgres Work Order store (`factoryd -store=postgres`, on in `make up-app`, [ADR-0016](docs/blueprint/decisions/ADR-0016-pgx-postgres-work-order-store.md)) | Built; shared contract suite with memory store |
+| Audit sink (`factoryd -audit=postgres`, append-only SHA-256 hash chain, on in `make up-app`) | Built; `make demo-audit`, `make audit-verify` (`cmd/auditverify`) |
+| OpenTelemetry + Jaeger + Prometheus metrics (`make up-otel`, opt-in, [ADR-0019](docs/blueprint/decisions/ADR-0019-opentelemetry-collector-and-jaeger-local.md)) | Built; GenAI spans redacted by default |
+| Container hardening & Squid egress allow-lists (`egress-agent`, `egress-factoryd`, `egress-frontier`, `make egress-check`, [ADR-0020](docs/blueprint/decisions/ADR-0020-egress-allow-list-proxy-local.md)) | Built; CI-checked |
+| No-AWS fitness functions (Go/Python import guards, credential & endpoint checks, `compose-demo` CI job) | Built (`internal/archtest`, `agents/tests/test_aws_imports.py`) |
+| Factory Console ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md), [ADR-0023](docs/blueprint/decisions/ADR-0023-console-v1-stack.md)) | Built (TypeScript web components, zero bundler/runtime deps, `:8088`) |
+| Self-hosting guardrails & Work Order compiler ([ADR-0025](docs/blueprint/decisions/ADR-0025-self-hosting-factory-builds-itself.md), `cmd/wocompile`, `internal/selfruntime`) | Built (A2-only, `make verify`, separate `owner`/`reviewer` credentials, per-repo kill flag) |
+| `aws` adapters: AgentCore Runtime, Buildkite, Firehose → S3 Object Lock, DynamoDB, Verified Permissions | Not started |
 | IaC / AWS accounts | Not started ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) Proposed, `aws` profile only) |
 
 ## Quick start
 
-Prereqs: Go 1.26+, Python 3.12+, Docker, `jq`; hybrid runs require Ollama, Anthropic and GitHub access.
-`make doctor` checks them (read-only); `make setup` creates `agents/.venv`, `deploy/local/.env` and pulls images.
+Prereqs: Docker (required for Compose), plus Go 1.26+, Python 3.12+, Node 22+ and `jq` for host dev and tests.
+Hybrid runs require Ollama, Anthropic and GitHub access.
+`make doctor` checks your machine (read-only); `make setup` creates `agents/.venv`, `deploy/local/.env` and pulls images.
 
 ```bash
-make doctor setup               # check the machine, one-time local setup
-make test test-e2e              # everything green before you touch anything
-make up                         # Temporal dev server (UI on :8233) + flagd + Postgres
-FACTORY_AGENT=fake make run     # Factory API on :8080 + playbook worker, fakes for external systems
-# or, all in containers: FACTORY_AGENT=fake make up-app   (factoryd :8080, agent :8090/ping, ci-runner, egress proxies; stop `make run` first; `make egress-check` proves the egress allow-list)
-# optional telemetry: FACTORY_AGENT=fake make up-otel   (adds OTel Collector + Jaeger UI on :16686; `make jaeger` opens it, ADR-0019)
+# 1. Machine check, one-time setup, and tests
+make doctor setup               # check machine, Go modules, Python venv, .env, images
+make test test-e2e              # Go + Python unit tests + real in-process Temporal e2e
+make test-console               # Console TypeScript strict build + node:test (Node 22+)
+# Optional: make test-pg (needs Postgres), make test-integration (flagd), make test-temporal-restart (Compose)
+
+# 2. Zero-credential Console walkthrough (private loopback ports, no secrets, Ctrl-C cleans up)
+make demo-console-start         # starts isolated Postgres + Temporal + flagd + simulated worker
+make demo-console               # submit N (default 2, max 4) simulated Work Orders
+make demo-console-decide ID=wo-YYYY-98NNNN VERDICT=approve
+
+# 3. Full local stack in containers (no GitHub/model keys needed with FACTORY_AGENT=fake)
+FACTORY_AGENT=fake make up-app  # factoryd :8080, agent :8090/ping, console :8088, egress proxies, PG store + audit
 make demo-create                # submit examples/workorders/dependency-upgrade.json
-make demo-get                   # Work Order + live workflow state
-make down                       # stop everything
+make demo-get                   # Work Order + live Temporal workflow state
+make demo-audit                 # inspect the SHA-256 hash-chained audit rows
+make audit-verify               # verify the entire audit chain
+make egress-check               # prove containers only reach allow-listed hosts
+make down                       # stop everything (keeps pgdata & temporaldata volumes)
 ```
 
-Real run against a sandbox repo (uses hybrid by default with `FACTORY_CI=container` and GitHub App credentials (or `GITHUB_TOKEN`) in
-`deploy/local/.env`; add `FACTORY_RISK=rules` for the rules-only risk scorer, `FACTORY_POLICY=cedar` for the Cedar policy gate, `FACTORY_LANDER=github` for the real squash-merge queue (merges the sandbox PR for real); see [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
-`make up-app && make demo-sandbox && make demo-get`.
+For host development (`make run`), start only the backing services first:
 
-Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` in
-`deploy/flags/factory-flags.flagd.json` (flagd hot-reloads), then submit a new Work Order.
+```bash
+make up                         # Temporal (:7233, UI :8233) + flagd (:8013) + Postgres (:5432)
+FACTORY_AGENT=fake make run     # Factory API + worker on :8080 (defaults to fakes/memory/legacy except -agent=hybrid)
+# Add FACTORY_STORE=postgres FACTORY_AUDIT=postgres to persist to Compose Postgres.
+```
+
+Optional telemetry stack (traces + metrics):
+
+```bash
+FACTORY_AGENT=fake make up-otel # adds OTel Collector (:4317/:4318, Prometheus :8889) + Jaeger UI (:16686)
+make jaeger                     # opens http://localhost:16686
+```
+
+Real run against a sandbox repo (uses hybrid by default; configure GitHub App credentials or `GITHUB_TOKEN`, plus
+`FACTORY_FRONTIER_API_KEY` and `FACTORY_MODEL_PROVIDER=ollama` in `deploy/local/.env`; see
+[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)):
+
+```bash
+FACTORY_CI=container FACTORY_RISK=rules FACTORY_POLICY=cedar FACTORY_LANDER=github make up-app
+make demo-sandbox && make demo-get
+```
+
+> **Note on defaults:** `cmd/factoryd` defaults `-agent` to `hybrid`, while `-ci`, `-risk`, `-lander`, `-policy`,
+> `-store` and `-audit` default to `fake` / `memory` / `legacy`. `make up-app` enables Postgres for `-store` and
+> `-audit`.
+
+Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` (or `factory-kill-<work-class>`, or
+`factory-kill-self-hosting`) in `deploy/flags/factory-flags.flagd.json` (flagd hot-reloads), then submit or advance a
+Work Order.
 
 Human gate demo: `go run ./cmd/factoryd -agent=fake -fake-risk=medium`, submit a Work Order with `risk_ceiling: medium`, then:
 
@@ -65,9 +112,9 @@ Human gate demo: `go run ./cmd/factoryd -agent=fake -fake-risk=medium`, submit a
 curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"thiago"}'
 ```
 
-The demo uses an external target. For self-hosted decisions, factoryd requires a separate
-bearer credential per principal, the current head SHA and proof digest on approval.
-Both identities default to disabled. See [decision setup and trust boundaries](docs/specs/69-decision-identity.md#contract).
+The demo uses an external target. For self-hosted decisions, `factoryd` requires a separate bearer credential per
+principal (`owner` vs `reviewer`, stored only as SHA-256 digests), the current `head_sha`, and a `proof_ref` digest on
+approval. Both identities default to disabled. See [decision setup and trust boundaries](docs/specs/69-decision-identity.md#contract).
 
 ## Architecture
 
@@ -159,27 +206,31 @@ flowchart TB
     P --> Agent["AgentRunner"]
     P --> CI["CI"]
     P --> Risk["RiskScorer"]
+    P --> Gate["PolicyGate"]
     P --> Lander["Lander"]
     P --> Audit["AuditSink"]
     P --> Store["workorder.Store"]
 
     Kill -.- k1["flagd (all profiles)"]
-    Agent -.- a1["fake | local: agenthttp → agent container | aws: AgentCore Runtime"]
+    Agent -.- a1["fake | local: agenthttp (hybrid / http) | aws: AgentCore Runtime"]
     CI -.- c1["fake | local: cicontainer → ci-runner + GitHub checks | aws: Buildkite"]
-    Risk -.- r1["fake | local: rules scorer (step 10) | aws: risk service"]
-    Lander -.- l1["fake | factory serial queue (step 6) | native GitHub queue (GHEC)"]
-    Audit -.- au1["fake (log) | local: hash-chained table (step 8) | aws: Firehose → S3 Object Lock"]
-    Store -.- s1["memory | local: Postgres (step 7) | aws: DynamoDB"]
+    Risk -.- r1["fake | local: rules scorer | aws: risk service"]
+    Gate -.- g1["legacy (Go) | local: cedar-go (policies/*.cedar) | aws: Verified Permissions"]
+    Lander -.- l1["fake | local: factory serial queue (PG lock) | aws: native GitHub queue (GHEC)"]
+    Audit -.- au1["fake (log) | local: PG hash-chained table | aws: Firehose → S3 Object Lock"]
+    Store -.- s1["memory | local: Postgres (pgx) | aws: DynamoDB"]
 ```
 
 | Concern | `local` (Docker, no AWS) | `aws` (production) |
 |---|---|---|
-| Orchestration | Temporal dev server | Temporal on EKS + Aurora ([ADR-0007](docs/blueprint/decisions/ADR-0007-temporal-durable-orchestration.md)) |
-| Agents | Strands in a plain Docker container | Strands on AgentCore Runtime microVMs ([ADR-0006](docs/blueprint/decisions/ADR-0006-hybrid-substrate-by-plane.md), [ADR-0010](docs/blueprint/decisions/ADR-0010-strands-agents-for-factory-mode.md)) |
-| Models | `FACTORY_MODEL_PROVIDER=ollama` (default `qwen3.8:27b`) or `anthropic` (default `claude-sonnet-5-5`; also `claude-opus-5-5`, `claude-haiku-5-5`) | AgentCore Gateway + Bedrock, LiteLLM for others ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)) |
-| CI | `ci-runner` container + GitHub check runs | Buildkite on EKS ([ADR-0011](docs/blueprint/decisions/ADR-0011-buildkite-on-eks-with-bazel.md)) |
-| Merge | Factory serial queue | Factory queue; native queue adapter on GHEC ([ADR-0008](docs/blueprint/decisions/ADR-0008-github-enterprise-and-merge-queue.md)) |
-| Dashboard | Factory Console: standalone web app in Compose ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md)) | Same Factory Console web app on EKS behind SSO, same read API |
+| Orchestration | Temporal dev server (`temporaldata` SQLite volume) | Temporal on EKS + Aurora ([ADR-0007](docs/blueprint/decisions/ADR-0007-temporal-durable-orchestration.md)) |
+| Agents | Strands in Docker (`hybrid` default, or `http`) | Strands on AgentCore Runtime microVMs ([ADR-0006](docs/blueprint/decisions/ADR-0006-hybrid-substrate-by-plane.md), [ADR-0010](docs/blueprint/decisions/ADR-0010-strands-agents-for-factory-mode.md)) |
+| Models | Explicit & fail-closed: `ollama` (default `qwen3.8:27b`), `anthropic`, or `bedrock` | AgentCore Gateway + Bedrock, LiteLLM for others ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)) |
+| CI | `ci-runner` (or `ci-runner-selfhost`) + GitHub check runs | Buildkite on EKS ([ADR-0011](docs/blueprint/decisions/ADR-0011-buildkite-on-eks-with-bazel.md)) |
+| Policy gate | In-process `cedar-go` over `policies/landing.cedar` ([ADR-0018](docs/blueprint/decisions/ADR-0018-cedar-go-in-process-policy-gate.md)) | Verified Permissions / AgentCore Policy (same `.cedar` files) |
+| Merge | Factory serial queue (`internal/lander`, PG advisory lock) | Factory queue; native queue adapter on GHEC ([ADR-0008](docs/blueprint/decisions/ADR-0008-github-enterprise-and-merge-queue.md)) |
+| Dashboard | Factory Console on `:8088` ([ADR-0015](docs/blueprint/decisions/ADR-0015-factory-console-and-run-read-model.md), [ADR-0023](docs/blueprint/decisions/ADR-0023-console-v1-stack.md)) | Same Factory Console web app on EKS behind SSO, same read API |
+| Telemetry | Opt-in OTel Collector + Jaeger + Prometheus (`/metrics`, [ADR-0019](docs/blueprint/decisions/ADR-0019-opentelemetry-collector-and-jaeger-local.md)) | Managed OTel pipeline |
 | Infra | `docker compose` | CDK ([ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md)) |
 
 Details: [`00-build-stack.md`](docs/blueprint/platform/00-build-stack.md) (`aws`) and
@@ -231,13 +282,16 @@ flowchart LR
 
 | Container | Image | Can see | Cannot see |
 |---|---|---|---|
-| `factoryd` | `deploy/docker/factoryd.Dockerfile` (Go, Alpine + git) | GitHub token, `workspace`, `citree`, `gitdata`, Postgres | Model keys |
-| `agent-upgrader` | `deploy/docker/agent.Dockerfile` target `agent` | Model provider settings, `workspace` | GitHub token, git metadata, CI tree, Postgres |
-| `ci-runner` | same Dockerfile, target `ci-runner` (no strands) | `citree` only | Any secret, the internet, the agent |
-| `temporal`, `flagd` | upstream images | — | — |
-| `postgres` | `postgres:17-alpine` (`pgdata` volume) | — | Reachable only from factoryd and host loopback |
-| `egress-agent`, `egress-factoryd` | `deploy/docker/egress.Dockerfile` (Squid, deny by default) | The only exit of the agent (model endpoint) and of factoryd (`github.com`, `api.github.com`); `make egress-check` proves it ([ADR-0020](docs/blueprint/decisions/ADR-0020-egress-allow-list-proxy-local.md)) | Any other host |
-| `host-edge` | same image, socat relay | Publishes `127.0.0.1:8080` and `:8090` for the containers on internal networks | — |
+| `factoryd` | `deploy/docker/factoryd.Dockerfile` (Go, Alpine + git) | GitHub App key / token, `workspace`, `citree`, `gitdata`, Postgres | Model keys |
+| `agent-upgrader` | `deploy/docker/agent.Dockerfile` target `agent` | Local/writer model settings, `workspace` | GitHub token, git metadata, CI tree, Postgres |
+| `frontier` | `software-factory/frontier:local` | Tool-free frontier model key (`FACTORY_FRONTIER_API_KEY`) for hybrid plan/review | Workspaces, git metadata, GitHub token, Postgres |
+| `ci-runner` | `agent.Dockerfile` target `ci-runner` (or `ci-runner-selfhost` with Go + offline cache for `make verify`) | `citree` only | Any secret, the internet, the agent |
+| `console` | `deploy/docker/console.Dockerfile` | `factoryd` read API over `console-net` | Secrets, Postgres, GitHub, agents |
+| `temporal`, `flagd` | upstream images | `temporaldata` SQLite volume, `deploy/flags` | — |
+| `postgres` | `postgres:17-alpine` (`pgdata` volume) | — | Reachable only from `factoryd` and host loopback (`FACTORY_PG_PORT`, default `5432`) |
+| `egress-agent`, `egress-factoryd`, `egress-frontier` | `deploy/docker/egress.Dockerfile` (Squid, deny by default) | Only allowed exit for each container (model endpoint, GitHub API, frontier endpoint); `make egress-check` proves it ([ADR-0020](docs/blueprint/decisions/ADR-0020-egress-allow-list-proxy-local.md)) | Any other host |
+| `host-edge` | same image, socat relay | Publishes `127.0.0.1:8080` (`factoryd`), `:8090` (`agent`), `:${FACTORY_CONSOLE_PORT:-8088}` (`console`) | — |
+| `otel-collector`, `jaeger`, `host-edge-otel` *(optional `otel` profile)* | upstream images + socat relay | Publishes `127.0.0.1:4317` / `:4318` (OTLP), `:8889` (Prometheus metrics), `:16686` (Jaeger UI) | — |
 
 ### 4. One Work Order, end to end
 
@@ -255,16 +309,17 @@ sequenceDiagram
     participant GH as GitHub
     participant CI as CI
     participant RK as Risk
+    participant PG as PolicyGate
     participant LD as Lander
 
     Req->>API: POST /v1/workorders (validate schema + charter)
     API->>WF: start workflow (id = Work Order id)
     API-->>Req: 202 accepted
-    WF->>KS: killed("agent")?
+    WF->>KS: killed("agent") + self-hosting flag?
     WF->>AG: RunAgent(Work Order)
     AG->>GH: fresh tree → agent edits → commit → push factory/<id> → open PR
     AG-->>WF: branch, head SHA, PR, cost
-    Note over WF: budget check (A0 stops here: shadow-completed)
+    Note over WF: budget check (failed attempts also charged; A0 stops as shadow-completed)
     loop until checks pass or max Auto-Fix attempts
         WF->>CI: RunChecks(exact head SHA)
         CI-->>WF: passed / failures + output tail
@@ -275,16 +330,20 @@ sequenceDiagram
         end
     end
     WF->>RK: ScoreRisk(head SHA)
-    alt green lane: autonomy ≥ A3 and risk low within ceiling
+    WF->>PG: EvaluateGate(Work Order, risk, diff facts)
+    alt deny (forbid rule fired)
+        WF-->>Req: status rejected (no human override)
+    else allow-land (green lane: A3+, risk low within ceilings)
         Note over WF: approver = policy
-    else otherwise
+    else require-human (default / gate error)
         WF-->>Req: status awaiting-human
         Req->>API: POST /v1/workorders/{id}/decision
         API->>WF: signal human-decision
     end
     WF->>KS: killed("land")?
-    WF->>LD: Land(PR, pinned SHA)
-    WF-->>API: status landed (every step also emits an audit event)
+    WF->>LD: Land(PR, pinned SHA; re-verifies if update-branch moved head)
+    Note over WF,LD: red head after update-branch loops back to Auto-Fix (same budget/attempts)
+    WF-->>API: status landed (every step emits an audit event; EmitAudit retries until persisted)
 ```
 
 ### 5. Work Order status
@@ -341,12 +400,21 @@ flowchart LR
     main --> ks["internal/killswitch"]
     main --> ah["internal/agenthttp"]
     main --> cc["internal/cicontainer"]
+    main --> rk["internal/risk/rules"]
+    main --> pc["internal/policy/cedar"]
+    main --> ld["internal/lander"]
+    main --> pg["pgstore / pgaudit"]
+    main --> otel["internal/telemetry"]
+    console["console/ (TS)"] -- "HTTP + SSE" --> api
     api --> pb
     api --> wo["internal/workorder"]
     pb --> wo
     pb --> fakes["internal/playbook/fakes"]
     ah --> forge["internal/forge"]
     cc --> forge
+    rk --> forge
+    ld --> forge
+    pc --> pol["policies/*.cedar"]
     wo -. "drift test" .- schema["contracts/workorder/v0"]
     ah -- "HTTP /invocations" --> agents["agents/ (Python)<br/>dependency_upgrader, ci, kit"]
     cc -- "HTTP /invocations" --> agents
@@ -355,32 +423,70 @@ flowchart LR
 | Path | What |
 |---|---|
 | `contracts/workorder/v0/` | Work Order JSON Schema; `TestSchemaMatchesGoTypes` fails on drift |
-| `internal/workorder/` | Go types, charter ceilings, validation, store |
-| `internal/playbook/` | Temporal workflow, activities and the `Ports` interfaces; `fakes/` for every port |
-| `internal/api/` | Factory API v1 and the Temporal runner |
-| `internal/killswitch/` | OpenFeature/flagd kill switch, fail-closed |
-| `internal/agenthttp/` | Real agent runner: clone, call agent, commit/push, find-or-open PR |
+| `cmd/factoryd/` | Main binary: Factory API + Temporal worker + adapter wiring (`hybrid`, GitHub App auth, self-profile checks) |
+| `cmd/wocompile/` | Compiles an approved spec (`docs/specs/`) + GitHub issue into a Work Order (`make wo-from-spec`) |
+| `cmd/auditverify/` | Walks the entire Postgres `audit_events` hash chain and exits non-zero on tamper (`make audit-verify`) |
+| `internal/workorder/` | Go types, charter ceilings (`charter.go`), validation, memory store, shared `storetest/` contract suite |
+| `internal/workorder/pgstore/` | Postgres Work Order store (`pgx` v5, embedded migrations, self-hosting slot lock) |
+| `internal/playbook/` | Temporal workflow (versioned with `workflow.GetVersion`), activities, `Ports` interfaces; `fakes/` for every port |
+| `internal/api/` | Factory API v1, read model, SSE `/v1/events`, decision auth (`DecisionAuth`), self-hosting admission, Temporal runner |
+| `internal/killswitch/` | OpenFeature/flagd kill switch (global, per-class, per-repo self-hosting; fail-closed) |
+| `internal/agenthttp/` | Real agent runner (`hybrid` tree-binding plan/implement/verify/review + `http` single-provider), pre-push checks |
 | `internal/cicontainer/` | Container CI: exact-SHA checkout, `ci-runner`, GitHub check runs |
-| `internal/forge/` | The one git safety wrapper, GitHub client and heartbeat |
-| `agents/src/factory_agents/` | `dependency_upgrader` (Strands agent), `ci` (stdlib CI runner), `kit` (workspace sandbox, budget, models, HTTP runtime) |
-| `deploy/` | `local/` Compose stack, `docker/` images, `flags/` flagd definitions |
-| `test/e2e/` | Separate Go module: real in-process Temporal server |
-| `docs/blueprint/` | Pillars, ADRs, platform docs, roadmap |
+| `internal/risk/rules/` | Deterministic GitHub compare diff risk scorer (size, sensitive/forbidden paths, test deltas) |
+| `internal/policy/cedar/` & `policies/` | Embedded `landing.cedar` (+ schema) evaluated in process via `cedar-go` |
+| `internal/lander/` | Serial per-repo merge queue (PG advisory lock or mutex), update-branch re-verify, pinned squash-merge |
+| `internal/audit/pgaudit/` | Append-only, UTC-canonicalized SHA-256 hash-chained Postgres audit sink |
+| `internal/queueview/` | Read-only landing queue tracker exposed at `GET /v1/queue` |
+| `internal/telemetry/` | Opt-in OTel tracing, metrics, and Prometheus `/metrics` handler |
+| `internal/wocompile/` | Spec + issue → Work Order compiler logic and default self-repo policy config |
+| `internal/selfruntime/` | Verifies local agent `/ping` reports pinned `ollama/qwen3.8:27b` on loopback before self-hosting admission |
+| `internal/forge/` | Shared git safety wrapper, GitHub REST client, App JWT `TokenSource`, activity heartbeat |
+| `internal/archtest/` | Architecture fitness test blocking transitive `aws-sdk-go-v2` imports outside `aws` packages |
+| `agents/src/factory_agents/` | `dependency_upgrader` (Strands agent), `ci` (stdlib CI runner), `kit/` (workspace sandbox, budget, explicit models, telemetry) |
+| `console/` | Factory Console v1: TypeScript web components, zero bundler/runtime dependencies (`make test-console`) |
+| `deploy/` | `local/` Compose stack + overlays (`github-app`, `selfhost`), `docker/` images, `flags/` flagd definitions |
+| `test/e2e/` | Separate Go module: real in-process Temporal server + Compose restart recovery (`make test-temporal-restart`) |
+| `docs/specs/` | Feature specs with scenario IDs `S<issue>-<n>` referenced by tests ([ADR-0024](docs/blueprint/decisions/ADR-0024-spec-driven-features-and-proof-of-work.md)) |
+| `docs/proofs/` & `docs/diary/` | Reviewer-written sanitized proof bundles (`pr-<N>/PROOF.md`) and verification lessons |
+| `docs/blueprint/` | 15 pillars, 26 ADRs, platform docs (`00-build-stack.md`, `01-local-profile.md`, `02-orca-hybrid-pilot.md`), roadmap |
+
+## Self-hosting & contributing
+
+- **When the factory builds itself** (`target.repo == tmorais/software-factory`, [ADR-0025](docs/blueprint/decisions/ADR-0025-self-hosting-factory-builds-itself.md)):
+  admission fails closed unless `factoryd` runs with `-agent=http` (not `hybrid`), local pinned `ollama/qwen3.8:27b`
+  (re-verified via `/ping` at admission), `-ci=container`, `-risk=rules`, `-lander=github`, `-policy=cedar`,
+  `-store=postgres`, `-audit=postgres`, GitHub App auth, and OTLP configured. Self Work Orders allow only `feature`,
+  `refactor` or `bugfix` at **exactly `A2`**, `verification_command: "make verify"`, and require separate `owner` and
+  `reviewer` bearer token digests for approval.
+- **Process rules for every PR** live in [`AGENTS.md`](AGENTS.md):
+  - Linked GitHub issue on the project board (`Closes #N` in PR body; CI `work-item` job enforces it).
+  - Feature/behaviour changes include a spec in `docs/specs/<issue>-<slug>.md` (`Spec:` in PR body; tests cite `S<issue>-<n>`).
+  - Independent reviewer verifies tests locally (including Postgres, e2e, and race checks where relevant) and records
+    sanitized evidence under `docs/proofs/pr-<N>/`.
+  - Run `make verify` (lint + Go unit + Python unit, offline), `make test-e2e`, and `make test-console` before opening a PR.
+  - Before changing architecture or adding a new technology, add an ADR in `docs/blueprint/decisions/` and run
+    `python3 docs/blueprint/scripts/build_decision_log.py`.
 
 ## Where to start reading
 
 1. This README, then [`AGENTS.md`](AGENTS.md): the invariants tests guard (contract first, kill switch fails closed,
    budget after every step, workflow determinism, agents never weaken tests, AWS optional).
 2. [`docs/blueprint/00-foundations/`](docs/blueprint/00-foundations/) for the *why*, then
-   [ADR-0001](docs/blueprint/decisions/ADR-0001-aidlc-as-plan-contract.md) (the Work Order) and
-   [ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md) (profiles).
+   [ADR-0001](docs/blueprint/decisions/ADR-0001-aidlc-as-plan-contract.md) (Work Order),
+   [ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md) (local-first profiles),
+   [ADR-0025](docs/blueprint/decisions/ADR-0025-self-hosting-factory-builds-itself.md) (self-hosting) and
+   [ADR-0026](docs/blueprint/decisions/ADR-0026-hybrid-routing.md) (hybrid routing).
 3. Code, in this order: [`workorder.go`](internal/workorder/workorder.go) →
-   [`charter.go`](internal/workorder/charter.go) → [`activities.go`](internal/playbook/activities.go) (the ports) →
-   [`workflow.go`](internal/playbook/workflow.go) → [`api.go`](internal/api/api.go) →
-   [`cmd/factoryd/main.go`](cmd/factoryd/main.go) (wiring and flags).
-4. Run it: `make doctor setup test test-e2e`, then `FACTORY_AGENT=fake make up-app demo-create demo-get`, and open the Temporal UI at
-   http://localhost:8233 to watch the workflow.
-5. Pick up the next step in [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md).
+   [`charter.go`](internal/workorder/charter.go) → [`activities.go`](internal/playbook/activities.go) (ports) →
+   [`workflow.go`](internal/playbook/workflow.go) (durable state machine) →
+   [`hybrid.go`](internal/agenthttp/hybrid.go) & [`lander.go`](internal/lander/lander.go) (sharpest operational paths) →
+   [`landing.cedar`](policies/landing.cedar) & [`gate.go`](internal/policy/cedar/gate.go) (policy enforcement) →
+   [`cmd/factoryd/main.go`](cmd/factoryd/main.go) (composition root).
+4. Run it with zero credentials: `make demo-console-start` (then `make demo-console`), or `FACTORY_AGENT=fake make up-app demo-create demo-get`,
+   and open the Console at http://127.0.0.1:8088 and Temporal UI at http://127.0.0.1:8233.
+5. Check [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md) for deep dives on each local adapter, and
+   [`00-build-stack.md`](docs/blueprint/platform/00-build-stack.md) for the target AWS architecture.
 
 ## Glossary
 
@@ -400,11 +506,9 @@ flowchart LR
 
 ## Next slices
 
-Local profile first ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md),
-[`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)); AWS follows. Steps 1–3, 5, 7, 8 and 14 are done.
-1. Step 6: factory serial merge queue `Lander` (lands the sandbox PR for real).
-2. Step 4: GitHub App for the factory instead of a personal token.
-3. Steps 7–11: Postgres store and hash-chained audit (done), in-process Cedar gate (built, ADR-0018), rules-only risk scorer, OTel Collector + Jaeger.
-4. Steps 12–13: egress allow-list and container hardening; the no-AWS CI job.
-5. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,
-   Temporal; AgentCore Runtime adapter; Firehose audit; gateway spike ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)).
+The local profile (steps 1–14 in [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md)) is complete.
+Remaining work focuses on self-hosting maturation and the production AWS profile:
+1. Self-hosting milestones and operational hardening ([ADR-0025](docs/blueprint/decisions/ADR-0025-self-hosting-factory-builds-itself.md), specs `109–162`).
+2. `aws` profile: [ADR-0013](docs/blueprint/decisions/ADR-0013-iac-tool.md) IaC → `factory-control`, EKS, Aurora,
+   Temporal; AgentCore Runtime adapter; Buildkite CI adapter; Firehose → S3 Object Lock audit; DynamoDB store;
+   Verified Permissions over the same `policies/*.cedar`; split model gateway ([ADR-0009](docs/blueprint/decisions/ADR-0009-split-model-gateway.md)).
