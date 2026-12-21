@@ -202,18 +202,40 @@ func Compile(in Input) (Result, error) {
 	return Result{WorkOrder: wo, JSON: body, PointerPath: dir + "/README.md", PointerBody: pointer}, nil
 }
 
-// PointerBody is the aidlc pointer record: it only links the spec and the issue.
-func PointerBody(is Issue, specPath string) string {
-	return fmt.Sprintf("# Intent: %s\n\nPointer record for the AI-DLC intent behind issue #%d (docs/specs/49-self-hosting.md, open question 6).\n\n- Issue: #%d\n- Spec: [%s](../../../../../%s)\n",
-		oneLine(is.Title), is.Number, is.Number, specPath, specPath)
+func pointerFields(issue int, specPath string) (string, string) {
+	return fmt.Sprintf("- Issue: #%d", issue), fmt.Sprintf("- Spec: [%s](../../../../../%s)", specPath, specPath)
 }
 
-// ValidatePointer checks an existing pointer record links the spec and the issue.
+// PointerBody is the aidlc pointer record: it only links the spec and the issue.
+func PointerBody(is Issue, specPath string) string {
+	issue, spec := pointerFields(is.Number, specPath)
+	return fmt.Sprintf("# Intent: %s\n\nPointer record for the AI-DLC intent behind issue #%d (docs/specs/49-self-hosting.md, open question 6).\n\n%s\n%s\n",
+		oneLine(is.Title), is.Number, issue, spec)
+}
+
+// ValidatePointer checks the two canonical fields independently of the surrounding prose.
 func ValidatePointer(body, specPath string, issue int) error {
-	if !strings.Contains(body, specPath) {
+	wantIssue, wantSpec := pointerFields(issue, specPath)
+	var foundIssue, foundSpec bool
+	// The generated heading contains the free-form issue title.
+	if strings.HasPrefix(body, "# Intent: ") {
+		_, body, _ = strings.Cut(body, "\n")
+	}
+	for raw := range strings.Lines(body) {
+		line := strings.TrimSpace(raw)
+		switch {
+		case line == wantIssue && !foundIssue:
+			foundIssue = true
+		case line == wantSpec && !foundSpec:
+			foundSpec = true
+		case strings.HasPrefix(line, "- Issue:"), strings.HasPrefix(line, "- Spec:"), strings.Contains(line, "]("):
+			return fmt.Errorf("pointer record contains an unexpected field or link")
+		}
+	}
+	if !foundSpec {
 		return fmt.Errorf("pointer record does not link the spec %s", specPath)
 	}
-	if !regexp.MustCompile(fmt.Sprintf("#%d\\b", issue)).MatchString(body) {
+	if !foundIssue {
 		return fmt.Errorf("pointer record does not mention issue #%d", issue)
 	}
 	return nil
