@@ -55,6 +55,8 @@ func TestHybridPartialSpend(t *testing.T) { // spec: S87-2
 	require.InDelta(t, 17, st.SpentUSD, 0.001, "plan + unknown review estimate + retry")
 }
 
+// spec: S49-6
+// spec: S114-6
 func TestFailedAttemptBudget(t *testing.T) {
 	t.Run("S66-1 success charges as today", func(t *testing.T) { // spec: S66-1
 		w := wo(workorder.A3)

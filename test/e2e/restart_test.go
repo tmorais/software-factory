@@ -50,6 +50,8 @@ func restartProject(t *testing.T) func(*testing.T, ...string) string {
 }
 
 // spec: S63-1
+// spec: S49-1
+// spec: S114-1
 func TestTemporalRestart(t *testing.T) {
 	compose := restartProject(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)

@@ -473,6 +473,8 @@ func TestLandBaseMovedRebasesAndReverifies(t *testing.T) {
 	require.Equal(t, []string{sha2}, ci.calls)
 }
 
+// spec: S49-5
+// spec: S114-5
 func TestLandKillSwitchBeforeMerge(t *testing.T) {
 	f := newFake(t)
 	p := f.add("o/r", 1, ghPR{head: sha1})
@@ -888,6 +890,8 @@ func TestLandingEvidence(t *testing.T) {
 
 // spec: S111-4
 // spec: S164-2
+// spec: S49-13
+// spec: S114-13
 func TestUpdatedHeadNeedsApproval(t *testing.T) {
 	t.Run("concurrent push", func(t *testing.T) {
 		f := newFake(t)

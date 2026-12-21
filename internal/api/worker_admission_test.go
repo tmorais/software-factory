@@ -56,6 +56,8 @@ func (c *admissionClient) ExecuteWorkflow(_ context.Context, opts client.StartWo
 	return admissionRun{}, nil
 }
 
+// spec: S49-12
+// spec: S114-12
 func TestWorkerAdmission(t *testing.T) {
 	real := realAdapters
 	fake := real

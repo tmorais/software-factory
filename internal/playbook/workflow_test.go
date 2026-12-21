@@ -86,6 +86,8 @@ func wo(level workorder.AutonomyLevel) workorder.WorkOrder {
 	}
 }
 
+// spec: S49-10
+// spec: S114-10
 func TestA3LowRiskLandsThroughGreenLane(t *testing.T) {
 	w := wo(workorder.A3)
 	h := newHarness(t, w, playbook.Ports{CI: &fakes.CI{FailFirst: 1}})
@@ -116,13 +118,10 @@ func TestA0ShadowNeverOpensPR(t *testing.T) {
 	require.Contains(t, st.Branch, "shadow/")
 }
 
+// spec: S49-5
+// spec: S114-5
 func TestGlobalKillSwitchHaltsBeforeAgent(t *testing.T) {
-	w := wo(workorder.A4)
-	h := newHarness(t, w, playbook.Ports{Kill: killswitch.Static{Global: true}})
-	st := h.run(t, w)
-	require.Equal(t, workorder.StatusHalted, st.Status)
-	require.Contains(t, st.Reason, "before agent")
-	require.Zero(t, st.SpentUSD)
+	requireFeatureHaltedBeforeAgent(t, killswitch.Static{Global: true}, killswitch.GlobalFlag+" is on")
 }
 
 func TestBudgetStopsAutoFixLoop(t *testing.T) {
@@ -143,6 +142,8 @@ func TestA1DoesNotAutoFix(t *testing.T) {
 	require.Zero(t, st.AutoFixes)
 }
 
+// spec: S49-10
+// spec: S114-10
 func TestAutoFixGivesUpAfterMaxAttempts(t *testing.T) {
 	w := wo(workorder.A3)
 	w.Policy.Budget.MaxUSD = 1000

@@ -410,6 +410,8 @@ func TestPreCallFailureSpentNothing(t *testing.T) { // spec: S66-3
 	require.Equal(t, playbook.AttemptCost{CostUSD: 0, Known: true}, c)
 }
 
+// spec: S49-1
+// spec: S114-1
 func TestFactoryLink(t *testing.T) { // spec: S110-1
 	const path = "docs/specs/110-demo.md"
 	res, err := wocompile.Compile(wocompile.Input{

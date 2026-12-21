@@ -22,8 +22,10 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/require"
+	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/history/v1"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/server/temporaltest"
@@ -34,6 +36,7 @@ import (
 	"github.com/tmorais/software-factory/internal/lander"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
+	"github.com/tmorais/software-factory/internal/wocompile"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -120,6 +123,10 @@ func TestEndToEnd(t *testing.T) {
 // spec: S164-4
 // spec: S111-5
 // spec: S164-3
+// spec: S49-1
+// spec: S114-1
+// spec: S49-13
+// spec: S114-13
 func TestApprovedHeadReplay(t *testing.T) {
 	replay := worker.NewWorkflowReplayer()
 	replay.RegisterWorkflow(playbook.Workflow)
@@ -128,12 +135,39 @@ func TestApprovedHeadReplay(t *testing.T) {
 	require.NoError(t, replay.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/pre-approved-head.json"))
 	for _, fixes := range []int{0, 1} {
 		t.Run(fmt.Sprintf("repairs=%d", fixes), func(t *testing.T) {
-			tc := temporaltest.NewServer(temporaltest.WithT(t)).GetDefaultClient()
+			server := temporaltest.NewServer(temporaltest.WithT(t))
+			tc := server.GetDefaultClient()
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			store := workorder.NewMemoryStore()
-			wo := workorder.WorkOrder{ID: "wo-2026-000164", WorkClass: "feature", AutonomyLevel: workorder.A2, Target: workorder.Target{Repo: killswitch.DefaultSelfRepo}, Policy: workorder.Policy{Budget: workorder.Budget{MaxUSD: 10}}}
-			_, err := store.Create(ctx, wo)
+			compiled, err := wocompile.Compile(wocompile.Input{
+				ID: "wo-2026-000164", Issue: wocompile.Issue{Number: 164, Title: "Feature", Labels: []string{"feature"}},
+				SpecPath: "docs/specs/164-feature.md", Config: wocompile.DefaultConfig(),
+				SpecText: `# Spec 164: Feature
+
+| Field | Value |
+|---|---|
+| Issue | #164 |
+| Status | Approved |
+
+## Scenarios
+
+### S164-1: restart
+- **Given** an approved feature
+- **When** the worker restarts
+- **Then** the same PR is reviewed
+- **Test level:** e2e
+
+## Open questions
+None.
+`,
+			})
+			require.NoError(t, err)
+			wo := compiled.WorkOrder
+			require.Equal(t, workorder.A2, wo.AutonomyLevel)
+			require.Equal(t, workorder.ClassFeature, wo.WorkClass)
+			require.Equal(t, killswitch.DefaultSelfRepo, wo.Target.Repo)
+			_, err = store.Create(ctx, wo)
 			require.NoError(t, err)
 			var head atomic.Value
 			var updates, merges atomic.Int32
@@ -163,26 +197,106 @@ func TestApprovedHeadReplay(t *testing.T) {
 			}))
 			defer gh.Close()
 			l := &lander.Lander{GitHubAPI: gh.URL, Tokens: forge.StaticToken("fake"), Kill: killswitch.Static{}, CI: &fakes.CI{FailFirst: fixes}, Locker: &lander.MemLocker{}}
-			w := worker.New(tc, playbook.TaskQueue, worker.Options{})
-			w.RegisterWorkflow(playbook.Workflow)
-			w.RegisterActivity(&playbook.Activities{P: playbook.Ports{Kill: killswitch.Static{}, Agent: &fakes.Agent{}, CI: &fakes.CI{}, Risk: fakes.Risk{Level: workorder.RiskLow}, Lander: l, Audit: &fakes.Audit{}, Store: store}})
-			require.NoError(t, w.Start())
-			defer w.Stop()
+			agent := &countedAgent{}
+			audit := &fakes.Audit{}
+			startWorker := func() worker.Worker {
+				w := worker.New(tc, playbook.TaskQueue, worker.Options{})
+				w.RegisterWorkflow(playbook.Workflow)
+				w.RegisterActivity(&playbook.Activities{P: playbook.Ports{Kill: killswitch.Static{}, Agent: agent, CI: &fakes.CI{}, Risk: fakes.Risk{Level: workorder.RiskLow}, Lander: l, Audit: audit, Store: store}})
+				require.NoError(t, w.Start())
+				return w
+			}
+			w := startWorker()
+			defer func() {
+				if w != nil {
+					w.Stop()
+				}
+			}()
+			const reviewer = "agent://reviewer/pr-reviewer@software-factory"
 			run, err := tc.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: wo.ID, TaskQueue: playbook.TaskQueue}, playbook.Workflow, playbook.Input{WorkOrder: wo, Config: playbook.DefaultConfig()})
 			require.NoError(t, err)
+			waitAtGate := func(fixes int) playbook.State {
+				t.Helper()
+				gateCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				tick := time.NewTicker(30 * time.Millisecond)
+				defer tick.Stop()
+				var last playbook.State
+				var lastErr error
+				for {
+					v, err := tc.QueryWorkflow(gateCtx, wo.ID, run.GetRunID(), playbook.QueryState)
+					if err == nil {
+						var state playbook.State
+						if err = v.Get(&state); err == nil {
+							last = state
+							if state.Status == workorder.StatusAwaitingHuman && state.AutoFixes == fixes {
+								return state
+							}
+						}
+					}
+					if err != nil {
+						lastErr = err
+					}
+					select {
+					case <-gateCtx.Done():
+						t.Fatalf("run %s waiting for gate after %d repairs: %v; last query/decode error: %v; last state: %+v", run.GetRunID(), fixes, gateCtx.Err(), lastErr, last)
+					case <-tick.C:
+					}
+				}
+			}
 			var st playbook.State
 			for i := 0; i <= fixes; i++ {
-				require.Eventually(t, func() bool {
-					v, err := tc.QueryWorkflow(ctx, wo.ID, "", playbook.QueryState)
-					return err == nil && v.Get(&st) == nil && st.Status == workorder.StatusAwaitingHuman && st.AutoFixes == i
-				}, 10*time.Second, 30*time.Millisecond)
+				st = waitAtGate(i)
+				if i == 0 {
+					before := st.HeadSHA
+					require.NotEmpty(t, before)
+					require.Equal(t, 1, st.PRNumber)
+					require.Zero(t, merges.Load())
+					// The status changes before gate audit completes. Stop only once
+					// Temporal has committed the review timer and the workflow is idle.
+					history := tc.GetWorkflowHistory(ctx, wo.ID, run.GetRunID(), true, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+					for {
+						require.True(t, history.HasNext(), "workflow closed before the review timer")
+						event, err := history.Next()
+						require.NoError(t, err)
+						if timer := event.GetTimerStartedEventAttributes(); timer != nil && timer.GetStartToFireTimeout().AsDuration() == playbook.DefaultConfig().HumanGateTimeout {
+							break
+						}
+					}
+					w.Stop()
+					w = nil
+					// Route the next query to the replacement worker for full replay.
+					_, err = tc.WorkflowService().ResetStickyTaskQueue(ctx, &workflowservice.ResetStickyTaskQueueRequest{
+						Namespace: server.GetDefaultNamespace(),
+						Execution: &commonpb.WorkflowExecution{WorkflowId: wo.ID, RunId: run.GetRunID()},
+					})
+					require.NoError(t, err)
+					w = startWorker()
+					recovered := waitAtGate(i)
+					require.Equal(t, before, recovered.HeadSHA)
+					require.Equal(t, st.PRNumber, recovered.PRNumber)
+				}
 				head.Store(st.HeadSHA)
-				d := playbook.HumanDecision{By: "reviewer", Approve: true, HeadSHA: st.HeadSHA, ProofRef: fmt.Sprintf("%064x", i+1)}
-				require.NoError(t, tc.SignalWorkflow(ctx, wo.ID, "", playbook.SignalHumanDecision, d))
+				d := playbook.HumanDecision{By: reviewer, Approve: true, HeadSHA: st.HeadSHA, ProofRef: fmt.Sprintf("%064x", i+1)}
+				require.NoError(t, tc.SignalWorkflow(ctx, wo.ID, run.GetRunID(), playbook.SignalHumanDecision, d))
 			}
 			require.NoError(t, run.Get(ctx, &st))
 			require.Equal(t, workorder.StatusLanded, st.Status, st.Reason)
 			require.Equal(t, squash, st.MergeSHA)
+			require.Equal(t, "approved by "+reviewer, st.Reason)
+			require.EqualValues(t, 1, agent.calls.Load())
+			var gates, checks int
+			for _, ev := range audit.Events {
+				if ev.Type == "checks.passed" {
+					checks++
+				}
+				if ev.Type == "gate.decided" {
+					require.Equal(t, "require-human", ev.Attrs["outcome"])
+					gates++
+				}
+			}
+			require.Positive(t, checks)
+			require.Equal(t, fixes+1, gates)
 			require.EqualValues(t, fixes, updates.Load())
 			require.EqualValues(t, 1, merges.Load())
 			it := tc.GetWorkflowHistory(ctx, wo.ID, run.GetRunID(), false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
@@ -195,4 +309,14 @@ func TestApprovedHeadReplay(t *testing.T) {
 			require.NoError(t, replay.ReplayWorkflowHistory(nil, h))
 		})
 	}
+}
+
+type countedAgent struct {
+	fakes.Agent
+	calls atomic.Int32
+}
+
+func (a *countedAgent) Run(ctx context.Context, req playbook.AgentRequest) (playbook.AgentResult, error) {
+	a.calls.Add(1)
+	return a.Agent.Run(ctx, req)
 }

@@ -31,6 +31,8 @@ func request(class workorder.WorkClass, a workorder.AutonomyLevel, risk, ceiling
 	}
 }
 
+// spec: S49-3
+// spec: S114-3
 func TestPolicies(t *testing.T) {
 	tests := []struct {
 		name    string
