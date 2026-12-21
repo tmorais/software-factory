@@ -46,7 +46,7 @@ gate on the method.
 | 6 | The reviewer can act as the A2 approver: the decision endpoint records a principal, accepts only listed principals for self-hosted Work Orders, and the Console shows who decided | S49-9, S49-14. Gated by the owner's answer to open question 1 |
 | 7 | A Work Order compiler turns an approved spec plus its issue into a valid Work Order (proposed: `make wo-from-spec SPEC=docs/specs/<n>-<slug>.md`, built on `workorder.Validate`) | S49-2 |
 | 8 | Live evidence on `factory-sandbox` with the exact self-hosting configuration: at least 5 Work Orders, at least 4 landed, and each of these seen once: Auto-Fix recovers red CI; a forbidden-path change is denied; a kill-switch halt; a budget halt; a human-gate approval and a human-gate rejection | The run list and audit chains; `make audit-verify` is OK; the owner reads the Console |
-| 9 | Baseline of the subagent flow, measured before cutover on the PRs delivered so far: cost per merged PR, wall-clock per PR, review rounds per PR, share of PRs the reviewer sent back. Cutover is not judged "better" without it | A short table in the cutover decision comment on #49 (P11, tenet 5) |
+| 9 | Baseline of the subagent flow, measured before cutover on the PRs delivered so far: cost per merged PR, wall-clock per PR, review rounds per PR, share of PRs the reviewer sent back, and reverts plus red-`main` events per 30 days. Cutover is not judged "better" without it | A short table in the cutover decision comment on #49 (P11, tenet 5) |
 | 10 | Spec-driven development is in place: ADR-0024 is merged (spec template, scenario IDs, proof of work, reviewer gates 6 and 7), and ADR-0025 (this decision) is Accepted | The files exist on `main`; ADR-0025 moves from Experimental to Accepted when the owner records the cutover decision (ADR-0023 is reserved for Console v1) |
 
 Blueprint items that gate cutover, and the ones that do not:
@@ -395,8 +395,9 @@ run on the real local stack against `tmorais/factory-sandbox` (exit row 8).
 - 100% of factory-landed PRs to this repo have a `gate.human-decided` audit event by an allow-listed principal, a
   `proof_ref`, and a squash merge pinned to the decided PR `head_sha`, with the resulting squash commit SHA recorded separately.
 - Zero factory-landed PRs touch the guardrail set.
-- Change failure rate of factory-landed changes is at or below the subagent-flow baseline (exit row 9), measured as
-  reverts and red-`main` events per 30 days. Demote to the subagent flow on any breach.
+- Count reverts plus red-`main` events per 30 days for each flow. If the subagent baseline (exit row 9) is positive,
+  factory-landed changes must have strictly fewer failures. If the measured baseline is zero, only zero failures pass.
+  Missing data for either flow makes the comparison unknown and cannot establish a pass. Demote to the subagent flow on any breach.
 
 ## Decisions
 Owner decisions of 2026-12-13 (comment "approved." on #49), recorded in ADR-0025. They replace the open questions

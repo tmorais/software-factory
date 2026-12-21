@@ -44,7 +44,9 @@ This ADR amends nothing in `charter.go`. Ceilings are unchanged: feature and ref
 The exit criteria are rows 1 to 10 of "Exit criteria for foundation done" in `docs/specs/49-self-hosting.md`; cutover starts when every row is true on `main` and the owner records `Owner decision (<date>): cutover` on #49. After cutover:
 - 100% of factory-landed PRs have a `gate.human-decided` audit event from an allow-listed principal, a `proof_ref` and a squash merge pinned to the decided PR `head_sha`, with the resulting squash commit SHA recorded separately.
 - Zero factory-landed PRs touch the guardrail set.
-- Change failure rate of factory-landed changes stays below the subagent-flow baseline (row 9), measured as reverts plus red-`main` events per 30 days.
+- Count reverts plus red-`main` events per 30 days for each flow. If the subagent baseline (exit row 9) is positive,
+  factory-landed changes must have strictly fewer failures. If the measured baseline is zero, only zero failures pass.
+  Missing data for either flow makes the comparison unknown and cannot establish a pass.
 
 ## Kill criterion (if Experimental)
 Any breach of the fitness function, a failed shadow or budget drill, or two consecutive Work Orders on `qwen3.8:27b` that fail a class the baseline lands. The subagent flow is then the default again, and this ADR moves to Retired or is superseded. The status moves to Accepted when the owner records the cutover decision.
