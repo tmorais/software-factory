@@ -64,11 +64,11 @@ class Factory:
 
 
 @pytest.fixture
-def review(tmp_path, monkeypatch):
+def review(tmp_path, monkeypatch, request):
     monkeypatch.setattr(fp.sp, "REPO_ROOT", tmp_path)
     path = tmp_path / ".proofs" / "pr-7" / HEAD
     path.mkdir(parents=True)
-    (path / "PROOF.md").write_text("verified\n")
+    (path / "PROOF.md").write_text(getattr(request, "param", "verified\n"))
     return fr.Review(
         ORDER,
         REPO,
@@ -194,6 +194,8 @@ def test_no_retry(review, status, override):
 
 # spec: S112-5
 # spec: S158-2
+# spec: S49-8
+# spec: S114-8
 @pytest.mark.parametrize("change", [None, {"result": "skip"}, {"meaningful": False}, {"assertion": ""}])
 def test_missing_coverage(review, change):
     f = Factory()
@@ -223,3 +225,22 @@ def test_escalation(review):
         f.submit(cleared)
     assert not f.posts
     assert Factory().submit(cleared) == ""
+
+
+# spec: S49-8
+# spec: S114-8
+@pytest.mark.parametrize("review", ["| S1-1 | pass |\n| S1-2 | missing coverage |\n"], indirect=True)
+def test_missing_scenario_denies_otherwise_green_review(review):
+    scenarios = review.scenarios | {"S1-2"}
+    for result in ("missing", "fail"):
+        factory = Factory()
+        trace = review.trace
+        if result == "fail":
+            trace += (replace(trace[0], scenario="S1-2", result=result),)
+        reason = factory.submit(replace(review, scenarios=scenarios, trace=trace))
+        assert reason == "missing coverage S1-2"
+        assert len(factory.posts) == 1
+        assert factory.posts[0]["approve"] is False
+        assert factory.posts[0]["reason"] == reason
+        assert factory.posts[0]["head_sha"] == HEAD
+        assert "S1-2 | missing coverage" in (review.proof.path / "PROOF.md").read_text()

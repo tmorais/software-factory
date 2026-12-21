@@ -37,24 +37,24 @@ still needs a test. Named partial checks are starting points. No S114 tags exist
 | Source | Regression | Baseline | Owner | Existing test anchors and remaining checks |
 |---|---|---|---|---|
 | S49-1 | S114-1 | Tagged | B1 | Combine TestTemporalRestart and TestSelfAdmissionRestart with the complete A2 path. |
-| S49-2 | S114-2 | Untagged | B2 | TestCompileValidWorkOrder, TestUnitsFromScenarios and TestVerificationCommand. Add offline execution. |
+| S49-2 | S114-2 | Tagged | B2 | TestCompileValidWorkOrder, TestUnitsFromScenarios and TestVerificationCommand. Add offline execution. |
 | S49-3 | S114-3 | Tagged | B1 | TestForbiddenPathFailsBeforePush and TestPolicies. Prove deny cannot be overridden. |
 | S49-4 | S114-4 | Tagged | A | internal/api/self_profile_test.go TestSelfAdmissionClass. Trace TestRefusesAutonomyAboveCeiling and TestPolicies too. |
 | S49-5 | S114-5 | Tagged | B1 | TestSelfHostingFlagToggledMidRunHaltsBeforeLand and TestLandKillSwitchBeforeMerge. Check audit details. |
 | S49-6 | S114-6 | Tagged | B1 | TestFailedAttemptBudget. B2 supplies failed Auto-Fix spend assertions for the A2 case. |
-| S49-7 | S114-7 | Missing | B2 | TestFactoryReviewReject covers rejection. Add terminal replay and supersession. |
-| S49-8 | S114-8 | Missing | B2 | Exercise a missing trace row through review denial. |
-| S49-9 | S114-9 | Untagged | B2 | TestSelfDecision and TestUpdatedHeadNeedsApproval. Connect audit, timeline and pinned land. |
+| S49-7 | S114-7 | Tagged | B2 | TestFactoryReviewReject covers rejection. Add terminal replay and supersession. |
+| S49-8 | S114-8 | Tagged | B2 | Exercise a missing trace row through review denial. |
+| S49-9 | S114-9 | Tagged | B2 | TestSelfDecision and TestUpdatedHeadNeedsApproval. Connect audit, timeline and pinned land. |
 | S49-10 | S114-10 | Tagged | B1 | TestA3LowRiskLandsThroughGreenLane and TestAutoFixGivesUpAfterMaxAttempts. Exercise both branches at A2 with B2 reason checks. |
-| S49-11 | S114-11 | Untagged | B2 | TestScoreDiff, TestPolicies and TestConfigRejectsVerificationOverride. Assert rejection through the workflow. |
+| S49-11 | S114-11 | Tagged | B2 | TestScoreDiff, TestPolicies and TestConfigRejectsVerificationOverride. Assert rejection through the workflow. |
 | S49-12 | S114-12 | Tagged | B1 | TestCreateAdapterAdmission and TestWorkerAdmission. |
 | S49-13 | S114-13 | Tagged | B1 | TestUpdatedHeadNeedsApproval and TestApprovedHeadReplay. |
 | S49-14 | S114-14 | Tagged | B1 | TestSelfDecision checks denied principals, audit and signal suppression. |
-| S49-15 | S114-15 | Missing | B2 | Assert PR and Console reason parity for all three statuses. |
+| S49-15 | S114-15 | Tagged | B2 | Assert PR and Console reason parity for all three statuses. |
 | S49-16 | S114-16 | Tagged | B1 | TestFactoryReviewTimeout. Check the open PR and exact reason. |
 | S49-17 | S114-17 | Missing | B2 | Simulate red main and global kill before submission. |
-| S49-18 | S114-18 | Missing | B2 | test_unsafe_proof and test_publish_proof cover components. Bind approval to published bytes and project metadata. |
-| — | S114-19 | Missing | B2 | TestIntentRefAndPointer covers feature generation. Assert both classes and on-disk validation. |
+| S49-18 | S114-18 | Tagged | B2 | test_unsafe_proof and test_publish_proof cover components. Bind approval to published bytes and project metadata. |
+| — | S114-19 | Tagged | B2 | TestIntentRefAndPointer covers feature generation. Assert both classes and on-disk validation. |
 
 ## Scenarios
 

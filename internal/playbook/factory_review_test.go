@@ -37,6 +37,8 @@ func waitingReview(t *testing.T, h *harness) playbook.State {
 
 // spec: S112-5
 // spec: S158-2
+// spec: S49-7
+// spec: S114-7
 func TestFactoryReviewReject(t *testing.T) {
 	w := wo(workorder.A2)
 	w.WorkClass = workorder.ClassFeature
@@ -52,6 +54,7 @@ func TestFactoryReviewReject(t *testing.T) {
 	require.Equal(t, workorder.StatusRejected, st.Status)
 	require.NotNil(t, st.Decision)
 	require.False(t, st.Decision.Approve)
+	require.Equal(t, "rejected by agent://reviewer/pr-reviewer@software-factory: missing coverage S158-2", st.Reason)
 	require.Equal(t, st.HeadSHA, st.Decision.HeadSHA)
 	require.Zero(t, land.calls)
 }

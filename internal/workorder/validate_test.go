@@ -38,6 +38,8 @@ func TestValidate_Rules(t *testing.T) {
 		{"unknown class", func(w *WorkOrder) { w.WorkClass = "yolo" }, "not supported"},
 		{"bad level", func(w *WorkOrder) { w.AutonomyLevel = "A9" }, "A0..A4"},
 		{"bugfix above ceiling", func(w *WorkOrder) { w.WorkClass = ClassBugfix; w.AutonomyLevel = A4 }, "exceeds the charter ceiling A3"},
+		// spec: S114-19
+		{"refactor without intent", func(w *WorkOrder) { w.WorkClass = ClassRefactor; w.AutonomyLevel = A2 }, "intent_ref is required"},
 		{"feature without intent", func(w *WorkOrder) { w.WorkClass = ClassFeature; w.AutonomyLevel = A1 }, "intent_ref is required"},
 		{"feature above A2", func(w *WorkOrder) {
 			w.WorkClass = ClassFeature

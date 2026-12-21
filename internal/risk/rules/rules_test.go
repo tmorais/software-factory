@@ -36,6 +36,8 @@ func goTestPatch(removed, added string) string {
 	return "@@ -1,3 +1,3 @@\n-" + removed + "\n+" + added + "\n"
 }
 
+// spec: S49-11
+// spec: S114-11
 func TestScoreDiff(t *testing.T) {
 	tests := []struct {
 		name   string
