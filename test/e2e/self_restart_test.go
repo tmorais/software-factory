@@ -23,6 +23,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/tmorais/software-factory/internal/api"
+	"github.com/tmorais/software-factory/internal/audit/pgaudit"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
@@ -69,6 +70,8 @@ func restartOrder(t *testing.T, id, repo string) []byte {
 
 // spec: S109-7
 // spec: S162-1
+// spec: S49-1
+// spec: S114-1
 func TestSelfAdmissionRestart(t *testing.T) {
 	for _, args := range [][]string{{"info"}, {"compose", "version"}} {
 		if err := exec.Command("docker", args...).Run(); err != nil {
@@ -188,6 +191,15 @@ func startAdmission(t *testing.T, ctx context.Context, compose func(*testing.T, 
 		require.NoError(c, err)
 	}, 30*time.Second, 250*time.Millisecond)
 	t.Cleanup(store.Close)
+	audit, err := pgaudit.Open(ctx, dsn)
+	require.NoError(t, err)
+	t.Cleanup(audit.Close)
+	t.Cleanup(func() {
+		report, err := audit.Verify(ctx)
+		require.NoError(t, err)
+		require.Positive(t, report.Rows)
+		require.Nil(t, report.Broken)
+	})
 	tc, err := client.DialContext(ctx, client.Options{HostPort: compose(t, "port", "temporal", "7233")})
 	require.NoError(t, err)
 	t.Cleanup(tc.Close)
@@ -202,7 +214,7 @@ func startAdmission(t *testing.T, ctx context.Context, compose func(*testing.T, 
 		w.RegisterWorkflow(playbook.Workflow)
 		w.RegisterActivity(&playbook.Activities{P: playbook.Ports{
 			Kill: killswitch.Static{}, Agent: &fakes.Agent{}, CI: &fakes.CI{}, Risk: fakes.Risk{Level: workorder.RiskLow},
-			Lander: fakes.Lander{}, Audit: &fakes.Audit{}, Store: store,
+			Lander: fakes.Lander{}, Audit: audit, Store: store,
 		}})
 		require.NoError(t, w.Start())
 		t.Cleanup(w.Stop)

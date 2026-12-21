@@ -111,6 +111,8 @@ func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, do(h, "POST", "/v1/workorders/wo-2026-999999/decision", body).Code)
 }
 
+// spec: S49-12
+// spec: S114-12
 func TestCreateAdapterAdmission(t *testing.T) {
 	real := realAdapters
 	self := "tmorais/software-factory"
