@@ -1,0 +1,47 @@
+scripts/test-verify-image.sh
+== S62-6: non-root, read-only rootfs
+go version go1.26.12 linux/arm64
+Python 3.13.18
+== S62-1, S62-2, S62-3: make verify, no network, no .git
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+NO_GIT_OK
+go vet ./...
+go test -count=1 ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.073s
+--- FAIL: TestMakeRedMain (0.07s)
+    main_test.go:47: 
+        	Error Trace:	/ci/wo-1/cmd/wocompile/main_test.go:47
+        	Error:      	"fork/exec /tmp/go-build/05/056050f2b05ab5061e521fdc617f56bb8b495f13d810db96b49e9f3f019ef62c-d/wocompile: permission denied\nmake[1]: *** [Makefile:139: wo-from-spec] Error 1\n" does not contain "main check go"
+        	Test:       	TestMakeRedMain
+FAIL
+FAIL	github.com/tmorais/software-factory/cmd/wocompile	0.489s
+ok  	github.com/tmorais/software-factory/deploy/local	0.007s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	1.574s
+ok  	github.com/tmorais/software-factory/internal/api	1.167s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.141s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.007s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	0.826s
+ok  	github.com/tmorais/software-factory/internal/forge	0.436s
+ok  	github.com/tmorais/software-factory/internal/killswitch	0.006s
+ok  	github.com/tmorais/software-factory/internal/lander	0.948s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.163s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.015s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.007s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.055s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.015s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.009s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.016s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.017s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.013s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	0.010s
+FAIL
+make: *** [Makefile:53: verify] Error 1
+FAIL: make verify exited non-zero
+make: *** [test-verify-image] Error 1
