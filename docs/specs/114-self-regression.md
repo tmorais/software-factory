@@ -27,14 +27,16 @@ and `// spec: S114-1` (Python uses `#`). The pointer case needs only S114-19.
 Report test names, results and evidence for each Then clause under ADR-0024.
 No API, schema or verification command changes.
 
-### Coverage inventory at c76aa7b
+### Coverage inventory at a3262c4
 
 Scan tracked Go, Python, MJS and TS tests for `spec:` followed by the exact ID.
 **Tagged** means a source tag exists. **Untagged** means tests exercise the core
 behavior under other IDs or no ID. **Missing** means the central assertion or flow
-still needs a test. Named partial checks are starting points. No S114 tags existed.
+still needs a test. The status tracks the Source ID (S114-19 for the final
+row). S49-4 has no separate S114-4 tag. The original planning notes from c76aa7b
+are retained below except for the updated preflight entry.
 
-| Source | Regression | Baseline | Owner | Existing test anchors and remaining checks |
+| Source | Regression | Baseline | Owner | Test anchors and planning notes |
 |---|---|---|---|---|
 | S49-1 | S114-1 | Tagged | B1 | Combine TestTemporalRestart and TestSelfAdmissionRestart with the complete A2 path. |
 | S49-2 | S114-2 | Tagged | B2 | TestCompileValidWorkOrder, TestUnitsFromScenarios and TestVerificationCommand. Add offline execution. |
@@ -52,7 +54,7 @@ still needs a test. Named partial checks are starting points. No S114 tags exist
 | S49-14 | S114-14 | Tagged | B1 | TestSelfDecision checks denied principals, audit and signal suppression. |
 | S49-15 | S114-15 | Tagged | B2 | Assert PR and Console reason parity for all three statuses. |
 | S49-16 | S114-16 | Tagged | B1 | TestFactoryReviewTimeout. Check the open PR and exact reason. |
-| S49-17 | S114-17 | Missing | B2 | Simulate red main and global kill before submission. |
+| S49-17 | S114-17 | Tagged | B2 | `cmd/wocompile/main_test.go` covers red main and global kill in `TestMakeRedMain` and `TestPreflightRefusals`. |
 | S49-18 | S114-18 | Tagged | B2 | test_unsafe_proof and test_publish_proof cover components. Bind approval to published bytes and project metadata. |
 | — | S114-19 | Tagged | B2 | TestIntentRefAndPointer covers feature generation. Assert both classes and on-disk validation. |
 
