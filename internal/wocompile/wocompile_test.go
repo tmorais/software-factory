@@ -57,10 +57,13 @@ func mustCompile(t *testing.T, in Input) Result {
 	return res
 }
 
+// spec: S49-2
+// spec: S114-2
 func TestCompileValidWorkOrder(t *testing.T) { // spec: S70-1
 	res := mustCompile(t, input("feature"))
 	require.NoError(t, workorder.Validate(res.WorkOrder))
 	require.Equal(t, workorder.A2, res.WorkOrder.AutonomyLevel)
+	require.Equal(t, "tmorais/software-factory", res.WorkOrder.Target.Repo)
 
 	sch, err := jsonschema.NewCompiler().Compile(schemaPath)
 	require.NoError(t, err)
@@ -70,6 +73,8 @@ func TestCompileValidWorkOrder(t *testing.T) { // spec: S70-1
 	require.NotContains(t, string(res.JSON), "created_at")
 }
 
+// spec: S49-2
+// spec: S114-2
 func TestUnitsFromScenarios(t *testing.T) { // spec: S70-2
 	res := mustCompile(t, input("feature"))
 	require.Equal(t, []string{
@@ -80,10 +85,16 @@ func TestUnitsFromScenarios(t *testing.T) { // spec: S70-2
 	require.Equal(t, []string{"spec:docs/specs/70-wo-compiler.md", "issue:tmorais/software-factory#70"}, res.WorkOrder.Plan.Contracts)
 }
 
+// spec: S49-2
+// spec: S114-2
 func TestVerificationCommand(t *testing.T) { // spec: S70-3
 	require.Equal(t, "make verify", mustCompile(t, input("bugfix")).WorkOrder.Plan.VerificationCommand)
 }
 
+// spec: S49-2
+// spec: S114-2
+// spec: S49-11
+// spec: S114-11
 func TestForbiddenPaths(t *testing.T) { // spec: S70-4
 	cfg := DefaultConfig()
 	cfg.ForbiddenFirst = append(cfg.ForbiddenFirst, cfg.ForbiddenAlways[0]) // duplicate
@@ -95,6 +106,8 @@ func TestForbiddenPaths(t *testing.T) { // spec: S70-4
 	}
 	require.Contains(t, got, "docs/proofs/**")
 	require.Contains(t, got, ".github/**")
+	require.Contains(t, cfg.ForbiddenFirst, "Makefile")
+	require.Contains(t, got, "Makefile")
 	seen := map[string]bool{}
 	for _, p := range got {
 		require.False(t, seen[p], "duplicate %s", p)
@@ -102,6 +115,8 @@ func TestForbiddenPaths(t *testing.T) { // spec: S70-4
 	}
 }
 
+// spec: S49-2
+// spec: S114-2
 func TestBudgetByClass(t *testing.T) { // spec: S70-5
 	for class, want := range map[string]float64{
 		"feature": 15, "refactor": 15, "bugfix": 8,
@@ -121,6 +136,7 @@ func TestBudgetByClass(t *testing.T) { // spec: S70-5
 	require.Equal(t, 3.0, mustCompile(t, in).WorkOrder.Policy.Budget.MaxUSD)
 }
 
+// spec: S114-19
 func TestValidatePointer(t *testing.T) { // spec: S70-6
 	body := PointerBody(Issue{Number: 70, Title: "Check [compiler](example.md)"}, specPath)
 	require.NoError(t, ValidatePointer(body, specPath, 70))
@@ -141,6 +157,7 @@ func TestValidatePointer(t *testing.T) { // spec: S70-6
 	}
 }
 
+// spec: S114-19
 func TestIntentRefAndPointer(t *testing.T) { // spec: S70-6
 	res := mustCompile(t, input("feature"))
 	require.Equal(t, "aidlc/spaces/factory/intents/70-wo-compiler", res.WorkOrder.IntentRef)
@@ -277,6 +294,10 @@ func TestIssueFromGHJSON(t *testing.T) { // spec: S70-12
 	require.Error(t, err)
 }
 
+// spec: S49-2
+// spec: S114-2
+// spec: S49-11
+// spec: S114-11
 func TestForbiddenPathsAreAdditive(t *testing.T) { // spec: S70-4
 	in := input("feature")
 	in.Config.ForbiddenAlways = []string{"docs/x"}

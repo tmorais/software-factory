@@ -97,22 +97,7 @@ func TestTerminalReasonAcrossOutputs(t *testing.T) {
 		{"safe explanation", "missing\u2003tests for landing failed: retry", "rejected by reviewer: missing tests for landing failed: retry"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var comment struct{ Body string }
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch {
-				case r.Method == http.MethodPost:
-					if err := json.NewDecoder(r.Body).Decode(&comment); err != nil {
-						t.Error(err)
-					}
-					w.WriteHeader(http.StatusCreated)
-				case strings.HasSuffix(r.URL.Path, "/comments"):
-					json.NewEncoder(w).Encode([]string{})
-				default:
-					json.NewEncoder(w).Encode(map[string]string{"state": "open"})
-				}
-			}))
-			defer server.Close()
-			a := commentAgent{&fakes.Agent{CostUSD: 5}, &agenthttp.Runner{Tokens: forge.StaticToken("fake"), GitHubAPI: server.URL}}
+			a, comment := fakeCommentAgent(t, 5)
 			level, status := workorder.A3, workorder.StatusFailed
 			if tc.rejection != "" {
 				level, status = workorder.A2, workorder.StatusRejected
@@ -143,4 +128,25 @@ func TestTerminalReasonAcrossOutputs(t *testing.T) {
 			require.Equal(t, "Factory Work Order **"+string(status)+"**\n\n    "+tc.want, body)
 		})
 	}
+}
+
+func fakeCommentAgent(t *testing.T, cost float64) (commentAgent, *struct{ Body string }) {
+	t.Helper()
+	var comment struct{ Body string }
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			if err := json.NewDecoder(r.Body).Decode(&comment); err != nil {
+				t.Error(err)
+			}
+			w.WriteHeader(http.StatusCreated)
+		case strings.HasSuffix(r.URL.Path, "/comments"):
+			json.NewEncoder(w).Encode([]string{})
+		default:
+			json.NewEncoder(w).Encode(map[string]string{"state": "open"})
+		}
+	}))
+	t.Cleanup(server.Close)
+	a := commentAgent{&fakes.Agent{CostUSD: cost}, &agenthttp.Runner{Tokens: forge.StaticToken("fake"), GitHubAPI: server.URL}}
+	return a, &comment
 }

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -35,6 +36,8 @@ func (f *decisionRunner) Emit(_ context.Context, e playbook.AuditEvent) error {
 // spec: S69-2
 // spec: S49-14
 // spec: S114-14
+// spec: S49-9
+// spec: S114-9
 func TestSelfDecision(t *testing.T) {
 	owner, agent := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	digest := func(v string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(v))) }
@@ -143,4 +146,44 @@ func TestSelfDecision(t *testing.T) {
 			}
 		})
 	}
+}
+
+// spec: S49-7
+// spec: S114-7
+func TestRejectedDecisionReplayAndSupersession(t *testing.T) {
+	s, _, store := newServer()
+	head, token := strings.Repeat("c", 40), strings.Repeat("b", 64)
+	f := &decisionRunner{head: head}
+	s.Runner, s.DecisionAudit, s.Adapters = f, f, realAdapters
+	s.Decisions.ReviewerSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+	h := s.Handler()
+	w := selfFixture(workorder.ClassFeature, workorder.A2)
+	submit := func(order workorder.WorkOrder) {
+		b, err := json.Marshal(order)
+		require.NoError(t, err)
+		rr := do(h, "POST", "/v1/workorders", b)
+		require.Equal(t, 202, rr.Code, rr.Body.String())
+	}
+	submit(w)
+	require.NoError(t, store.SetStatus(t.Context(), w.ID, workorder.StatusRejected, ""))
+	// Even a stale runner still reporting the waiting head cannot reopen the stored rejection.
+	body := fmt.Sprintf(`{"by":%q,"approve":true,"head_sha":%q,"proof_ref":%q}`, reviewer, head, strings.Repeat("d", 64))
+	req := httptest.NewRequest("POST", "/v1/workorders/"+w.ID+"/decision", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	require.Equal(t, 409, rr.Code, rr.Body.String())
+	require.Contains(t, rr.Body.String(), "rejected")
+	require.Empty(t, f.decisions)
+	replacement := w
+	replacement.ID = "wo-2026-000158"
+	replacement.Evidence.AuditShards = []string{"supersedes:" + w.ID}
+	submit(replacement)
+	require.Equal(t, []string{w.ID, replacement.ID}, f.started)
+	old, err := store.Get(t.Context(), w.ID)
+	require.NoError(t, err)
+	require.Equal(t, workorder.StatusRejected, old.Status)
+	next, err := store.Get(t.Context(), replacement.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{"supersedes:" + old.WorkOrder.ID}, next.WorkOrder.Evidence.AuditShards)
 }

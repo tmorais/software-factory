@@ -91,6 +91,8 @@ def test_review_routing() -> None:
 
 # spec: S112-8
 # spec: S161-2
+# spec: S49-18
+# spec: S114-18
 def test_publish_proof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for instruction in (
         "On first entry and every retry repeat the CLAUDE.md route",
@@ -202,5 +204,7 @@ def test_publish_proof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert not project
     assert reconcile(merged=True)
     assert project == {"Proof": url}
+    assert project["Proof"] == f"https://github.com/tmorais/software-factory/blob/main/docs/proofs/pr-{bundle.pr}/PROOF.md"
+    assert fp.verify_publication(bundle, published["PROOF.md"], approval["head_sha"]) == approval["proof_ref"]
     assert reconcile(merged=True)
     assert events[4:] == ["write Proof", "write Proof", url]

@@ -80,6 +80,8 @@ def _never_hash(*_a: object, **_k: object) -> str:
     ["bad-head", "bad-pr", "symlink-file", "symlink-dir", "no-summary", "empty-summary", "binary", "bad-utf8",
      "sanitizer-error", "check-error", "residue", "no-dir", "git-entry", "hardlink", "unreadable-dir"],
 )
+# spec: S49-18
+# spec: S114-18
 def test_unsafe_proof(
     repo: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, case: str
 ) -> None:
@@ -192,6 +194,8 @@ def staged(repo: Path) -> tuple[object, bytes]:
 # spec: S155-4
 # spec: S155-5
 # spec: S112-8
+# spec: S49-18
+# spec: S114-18
 def test_publish_proof(repo: Path) -> None:
     b, blob = staged(repo)
     # happy path and duplicate retry are idempotent, staged bytes unchanged

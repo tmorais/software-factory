@@ -12,6 +12,8 @@ import (
 )
 
 // spec: S70-3
+// spec: S49-11
+// spec: S114-11
 func TestConfigRejectsVerificationOverride(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{"verify":"make test"}`), 0600))
@@ -103,6 +105,52 @@ esac`, "factory-kill-self-hosting is on"},
 			dir := fakePreflight(t, "success")
 			require.NoError(t, os.WriteFile(filepath.Join(dir, tc.tool), []byte("#!/bin/sh\n"+tc.script+"\n"), 0700))
 			require.ErrorContains(t, preflight("tmorais/software-factory"), tc.want)
+		})
+	}
+}
+
+// spec: S114-19
+func TestIntentPointerOnDisk(t *testing.T) {
+	fakePreflight(t, "success")
+	if os.Getenv("GOTMPDIR") != "" {
+		t.Setenv("GOCACHE", t.TempDir())
+	}
+	bin := filepath.Join(t.TempDir(), "wocompile")
+	require.NoError(t, exec.Command("go", "build", "-o", bin, ".").Run())
+	const spec = "docs/specs/70-wo-compiler.md"
+	source, err := os.ReadFile(filepath.Join("../..", spec))
+	require.NoError(t, err)
+	for _, class := range []string{"feature", "refactor"} {
+		t.Run(class, func(t *testing.T) {
+			root := t.TempDir()
+			require.NoError(t, os.MkdirAll(filepath.Join(root, "docs/specs"), 0755))
+			require.NoError(t, os.WriteFile(filepath.Join(root, spec), source, 0600))
+			issue := filepath.Join(root, "issue.json")
+			require.NoError(t, os.WriteFile(issue, []byte(`{"number":70,"title":"Compile","labels":[{"name":"`+class+`"}],"state":"OPEN"}`), 0600))
+			compile := func() ([]byte, error) {
+				return exec.Command(bin, "-root", root, "-issue", "70", "-issue-file", issue,
+					"-spec", spec, "-id", "wo-2026-000070").Output()
+			}
+			out, err := compile()
+			require.NoError(t, err)
+			var wo struct {
+				IntentRef string `json:"intent_ref"`
+			}
+			require.NoError(t, json.Unmarshal(out, &wo))
+			require.Equal(t, "aidlc/spaces/factory/intents/70-wo-compiler", wo.IntentRef)
+			ptr := filepath.Join(root, wo.IntentRef, "README.md")
+			body, err := os.ReadFile(ptr)
+			require.NoError(t, err)
+			require.Contains(t, string(body), "#70")
+			require.Contains(t, string(body), spec)
+			invalid := []byte("- Issue: #70\n- Spec: [" + spec + "](../../../../../docs/specs/49-self-hosting.md)\n")
+			require.NoError(t, os.WriteFile(ptr, invalid, 0600))
+			out, err = compile()
+			require.Error(t, err)
+			require.Empty(t, out)
+			after, err := os.ReadFile(ptr)
+			require.NoError(t, err)
+			require.Equal(t, invalid, after)
 		})
 	}
 }

@@ -23,6 +23,8 @@ RUN=(docker run --rm -i --network none --read-only --cap-drop ALL --security-opt
 # The tree as cicontainer checks it out: files only, no .git.
 tree() { git ls-files -z --cached --others --exclude-standard --deduplicate | COPYFILE_DISABLE=1 tar -c --null -T - -f -; }
 
+# spec: S49-2
+# spec: S114-2
 # spec: S62-2
 # spec: S62-3
 verify_once() { # prints the command output; exit status is verify's

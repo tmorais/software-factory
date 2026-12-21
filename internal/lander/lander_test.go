@@ -892,6 +892,8 @@ func TestLandingEvidence(t *testing.T) {
 // spec: S164-2
 // spec: S49-13
 // spec: S114-13
+// spec: S49-9
+// spec: S114-9
 func TestUpdatedHeadNeedsApproval(t *testing.T) {
 	t.Run("concurrent push", func(t *testing.T) {
 		f := newFake(t)
