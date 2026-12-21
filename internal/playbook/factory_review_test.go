@@ -112,7 +112,12 @@ func TestSelfRedChecksAtA2(t *testing.T) {
 			w := selfWO(workorder.A2)
 			w.WorkClass = workorder.ClassFeature
 			agent, comment := openPR(t)
-			h := newHarness(t, w, playbook.Ports{Agent: agent, CI: &fakes.CI{FailFirst: red}, Gate: cedarGate(t)})
+			land := &reviewLander{}
+			ports := playbook.Ports{Agent: agent, CI: &fakes.CI{FailFirst: red}, Gate: cedarGate(t)}
+			if red == 3 {
+				ports.Lander = land
+			}
+			h := newHarness(t, w, ports)
 			cfg := playbook.DefaultConfig()
 			cfg.MaxAutoFixAttempts = 2
 			if red == 1 {
@@ -140,6 +145,7 @@ func TestSelfRedChecksAtA2(t *testing.T) {
 			}
 			require.Equal(t, []string{"checks.failed", "autofix.pushed", "checks.failed", "autofix.pushed", "checks.failed"}, events)
 			require.Equal(t, workorder.StatusFailed, st.Status)
+			require.Zero(t, land.calls)
 			require.Empty(t, st.MergeSHA)
 			require.Equal(t, 1, st.PRNumber)
 			require.Equal(t, "Factory Work Order **failed**\n\n    "+st.Reason, comment())

@@ -22,8 +22,10 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/require"
+	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/history/v1"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/server/temporaltest"
@@ -133,7 +135,8 @@ func TestApprovedHeadReplay(t *testing.T) {
 	require.NoError(t, replay.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/pre-approved-head.json"))
 	for _, fixes := range []int{0, 1} {
 		t.Run(fmt.Sprintf("repairs=%d", fixes), func(t *testing.T) {
-			tc := temporaltest.NewServer(temporaltest.WithT(t)).GetDefaultClient()
+			server := temporaltest.NewServer(temporaltest.WithT(t))
+			tc := server.GetDefaultClient()
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			store := workorder.NewMemoryStore()
@@ -213,12 +216,33 @@ None.
 			run, err := tc.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: wo.ID, TaskQueue: playbook.TaskQueue}, playbook.Workflow, playbook.Input{WorkOrder: wo, Config: playbook.DefaultConfig()})
 			require.NoError(t, err)
 			waitAtGate := func(fixes int) playbook.State {
-				var state playbook.State
-				require.Eventually(t, func() bool {
-					v, err := tc.QueryWorkflow(ctx, wo.ID, run.GetRunID(), playbook.QueryState)
-					return err == nil && v.Get(&state) == nil && state.Status == workorder.StatusAwaitingHuman && state.AutoFixes == fixes
-				}, 10*time.Second, 30*time.Millisecond)
-				return state
+				t.Helper()
+				gateCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				tick := time.NewTicker(30 * time.Millisecond)
+				defer tick.Stop()
+				var last playbook.State
+				var lastErr error
+				for {
+					v, err := tc.QueryWorkflow(gateCtx, wo.ID, run.GetRunID(), playbook.QueryState)
+					if err == nil {
+						var state playbook.State
+						if err = v.Get(&state); err == nil {
+							last = state
+							if state.Status == workorder.StatusAwaitingHuman && state.AutoFixes == fixes {
+								return state
+							}
+						}
+					}
+					if err != nil {
+						lastErr = err
+					}
+					select {
+					case <-gateCtx.Done():
+						t.Fatalf("run %s waiting for gate after %d repairs: %v; last query/decode error: %v; last state: %+v", run.GetRunID(), fixes, gateCtx.Err(), lastErr, last)
+					case <-tick.C:
+					}
+				}
 			}
 			var st playbook.State
 			for i := 0; i <= fixes; i++ {
@@ -228,8 +252,25 @@ None.
 					require.NotEmpty(t, before)
 					require.Equal(t, 1, st.PRNumber)
 					require.Zero(t, merges.Load())
+					// The status changes before gate audit completes. Stop only once
+					// Temporal has committed the review timer and the workflow is idle.
+					history := tc.GetWorkflowHistory(ctx, wo.ID, run.GetRunID(), true, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+					for {
+						require.True(t, history.HasNext(), "workflow closed before the review timer")
+						event, err := history.Next()
+						require.NoError(t, err)
+						if timer := event.GetTimerStartedEventAttributes(); timer != nil && timer.GetStartToFireTimeout().AsDuration() == playbook.DefaultConfig().HumanGateTimeout {
+							break
+						}
+					}
 					w.Stop()
 					w = nil
+					// Route the next query to the replacement worker for full replay.
+					_, err = tc.WorkflowService().ResetStickyTaskQueue(ctx, &workflowservice.ResetStickyTaskQueueRequest{
+						Namespace: server.GetDefaultNamespace(),
+						Execution: &commonpb.WorkflowExecution{WorkflowId: wo.ID, RunId: run.GetRunID()},
+					})
+					require.NoError(t, err)
 					w = startWorker()
 					recovered := waitAtGate(i)
 					require.Equal(t, before, recovered.HeadSHA)
@@ -237,7 +278,7 @@ None.
 				}
 				head.Store(st.HeadSHA)
 				d := playbook.HumanDecision{By: reviewer, Approve: true, HeadSHA: st.HeadSHA, ProofRef: fmt.Sprintf("%064x", i+1)}
-				require.NoError(t, tc.SignalWorkflow(ctx, wo.ID, "", playbook.SignalHumanDecision, d))
+				require.NoError(t, tc.SignalWorkflow(ctx, wo.ID, run.GetRunID(), playbook.SignalHumanDecision, d))
 			}
 			require.NoError(t, run.Get(ctx, &st))
 			require.Equal(t, workorder.StatusLanded, st.Status, st.Reason)

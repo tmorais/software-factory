@@ -121,12 +121,7 @@ func TestA0ShadowNeverOpensPR(t *testing.T) {
 // spec: S49-5
 // spec: S114-5
 func TestGlobalKillSwitchHaltsBeforeAgent(t *testing.T) {
-	w := wo(workorder.A4)
-	h := newHarness(t, w, playbook.Ports{Kill: killswitch.Static{Global: true}})
-	st := h.run(t, w)
-	require.Equal(t, workorder.StatusHalted, st.Status)
-	require.Contains(t, st.Reason, "before agent")
-	require.Zero(t, st.SpentUSD)
+	requireFeatureHaltedBeforeAgent(t, killswitch.Static{Global: true}, killswitch.GlobalFlag+" is on")
 }
 
 func TestBudgetStopsAutoFixLoop(t *testing.T) {
