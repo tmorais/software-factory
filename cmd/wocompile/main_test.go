@@ -49,6 +49,10 @@ func TestMakeRedMain(t *testing.T) {
 
 func fakePreflight(t *testing.T, conclusion string) string {
 	t.Helper()
+	// Use the Go toolchain's executable scratch space for the fake commands.
+	if dir := os.Getenv("GOTMPDIR"); dir != "" {
+		t.Setenv("TMPDIR", dir)
+	}
 	dir := t.TempDir()
 	var runs []map[string]string
 	for _, name := range []string{"go", "agents", "compose-demo", "images", "egress"} {
@@ -70,6 +74,11 @@ func compileCommand(t *testing.T) *exec.Cmd {
 	require.NoError(t, os.WriteFile(issue, []byte(`{"number":70,"title":"Compile","labels":[{"name":"feature"}],"state":"OPEN"}`), 0600))
 	cmd := exec.Command("make", "--no-print-directory", "wo-from-spec", "ISSUE=70", "ISSUE_FILE="+issue, "SPEC=docs/specs/70-wo-compiler.md", "WO_ID=wo-2026-000070")
 	cmd.Dir = "../.."
+	// go run can execute a cached binary directly. The offline image keeps
+	// its normal build cache on noexec /tmp, separate from GOTMPDIR.
+	if os.Getenv("GOTMPDIR") != "" {
+		cmd.Env = append(os.Environ(), "GOCACHE="+t.TempDir())
+	}
 	return cmd
 }
 
