@@ -376,6 +376,29 @@ function diagnosticLink(label: string, href: unknown): VNode | undefined {
   return diagnostic(href) ? h("a", { href, rel: "noopener noreferrer" }, label) : undefined;
 }
 
+/** Only an explicit `killed: false` without an error is active (invariant 3, spec 218). */
+function selfHostingTable(k: System["self_hosting_kill"]): VElement {
+  const active = k?.killed === false && k.error === undefined;
+  const detail = k === undefined ? "State unknown: not reported" : k.error !== undefined ? `State unknown: ${k.error}` : "";
+  return h(
+    "table",
+    {},
+    h("caption", {}, "Self-hosting kill switch (Work Orders targeting the factory's own repository)"),
+    h("thead", {}, h("tr", {}, ...["Target", "State", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
+    h(
+      "tbody",
+      {},
+      h(
+        "tr",
+        {},
+        h("th", { scope: "row" }, "Self-hosting"),
+        h("td", {}, h("span", { class: `badge ${active ? "status-landed" : "status-halted"}` }, active ? "active" : "killed")),
+        h("td", {}, detail),
+      ),
+    ),
+  );
+}
+
 export function systemView(result: Loaded<System>): VElement {
   if (!result.ok) return errorView(result.error, "System");
   const sys = result.data;
@@ -410,6 +433,7 @@ export function systemView(result: Loaded<System>): VElement {
               ),
             ),
           ),
+      selfHostingTable(sys.self_hosting_kill),
     ),
     h(
       "section",
