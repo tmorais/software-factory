@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -22,6 +23,9 @@ const SelfHostingFlag = "factory-kill-self-hosting"
 // DefaultSelfRepo is the repo whose Work Orders the self-hosting flag governs.
 const DefaultSelfRepo = "tmorais/software-factory"
 
+// checkTimeout bounds one whole Killed or KilledForRepo call (spec 225).
+const checkTimeout = time.Second
+
 // TargetChecker is an optional Checker extension: a kill check scoped to the target repo.
 // It answers false for repos it does not govern and fails closed for the ones it does.
 type TargetChecker interface {
@@ -34,8 +38,8 @@ type Checker interface {
 }
 
 // OpenFeatureChecker evaluates flags with an OpenFeature client.
-// Fail-closed: an evaluation error counts as killed, because a factory that
-// cannot read its kill switch must not keep landing code.
+// Fail-closed: an evaluation error, or no answer within checkTimeout, counts as
+// killed, because a factory that cannot read its kill switch must not keep landing code.
 type OpenFeatureChecker struct {
 	client   openfeature.IClient
 	selfRepo string
@@ -60,26 +64,49 @@ func (c *OpenFeatureChecker) KilledForRepo(ctx context.Context, repo string) (bo
 	if !strings.EqualFold(repo, c.selfRepo) {
 		return false, "", nil
 	}
-	v, err := c.client.BooleanValue(ctx, SelfHostingFlag, true, openfeature.EvaluationContext{})
-	if err != nil {
-		return true, fmt.Sprintf("flag %s unreadable (fail-closed)", SelfHostingFlag), err
-	}
-	if v {
-		return true, "flag " + SelfHostingFlag + " is on", nil
-	}
-	return false, "", nil
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	return c.read(ctx, SelfHostingFlag)
 }
 
 // Killed returns (true, reason, nil) when the global or class flag is on.
 func (c *OpenFeatureChecker) Killed(ctx context.Context, workClass string) (bool, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
 	for _, key := range []string{GlobalFlag, ClassFlag(workClass)} {
-		v, err := c.client.BooleanValue(ctx, key, true, openfeature.EvaluationContext{})
-		if err != nil {
-			return true, fmt.Sprintf("flag %s unreadable (fail-closed)", key), err
+		if killed, reason, err := c.read(ctx, key); killed {
+			return true, reason, err
 		}
-		if v {
-			return true, "flag " + key + " is on", nil
-		}
+	}
+	return false, "", nil
+}
+
+// read evaluates one kill flag, failing closed. It returns when ctx ends even if the provider
+// ignores ctx; the abandoned evaluation ends on its own and its result is dropped. An ended ctx
+// wins over an answer, so a cancelled caller is never told "not killed".
+func (c *OpenFeatureChecker) read(ctx context.Context, key string) (bool, string, error) {
+	type result struct {
+		on  bool
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		on, err := c.client.BooleanValue(ctx, key, true, openfeature.EvaluationContext{})
+		done <- result{on, err}
+	}()
+	var r result
+	select {
+	case r = <-done:
+	case <-ctx.Done():
+	}
+	if err := ctx.Err(); err != nil {
+		r.err = err
+	}
+	if r.err != nil {
+		return true, fmt.Sprintf("flag %s unreadable (fail-closed)", key), r.err
+	}
+	if r.on {
+		return true, "flag " + key + " is on", nil
 	}
 	return false, "", nil
 }

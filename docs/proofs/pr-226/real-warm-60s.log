@@ -1,0 +1,20 @@
+=== RUN   TestRealWarm
+    zz_probe_test.go:82: warm alive after 3ms
+    zz_probe_test.go:155: baseline goroutines=8
+    zz_probe_test.go:126: t=14s goroutines=69 checks=240 notKilled=0 nilErr=0 max=1.003445917s system=1.003s flagdBad=true
+    zz_probe_test.go:126: t=27s goroutines=72 checks=480 notKilled=0 nilErr=0 max=1.003445917s system=1.001s flagdBad=true
+    zz_probe_test.go:126: t=41s goroutines=77 checks=760 notKilled=0 nilErr=0 max=1.003445917s system=1.002s flagdBad=true
+    zz_probe_test.go:126: t=54s goroutines=78 checks=1000 notKilled=0 nilErr=0 max=1.003445917s system=1.002s flagdBad=true
+    zz_probe_test.go:126: t=1m8s goroutines=81 checks=1280 notKilled=0 nilErr=0 max=1.003445917s system=1.001s flagdBad=true
+    zz_probe_test.go:126: t=1m21s goroutines=82 checks=1520 notKilled=0 nilErr=0 max=1.003466166s system=1.001s flagdBad=true
+    zz_probe_test.go:134: after stop (still hung): goroutines=22
+    zz_probe_test.go:160: flag on while paused: class killed=true err=context deadline exceeded; self killed=true err=context deadline exceeded 1.001952583s
+    zz_probe_test.go:82: self flag seen after 22ms
+    zz_probe_test.go:82: recovered after 636ms
+    zz_probe_test.go:82: global flag seen after 838ms
+    zz_probe_test.go:82: recovered after 832ms
+    zz_probe_test.go:178: stopped 20s: killed true/true err=error code: PROVIDER_NOT_READY: connection not made d=595.042µs goroutines=6
+    zz_probe_test.go:82: recovered after start after 107ms
+--- PASS: TestRealWarm (114.58s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/killswitch	114.956s

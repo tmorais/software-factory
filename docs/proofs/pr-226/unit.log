@@ -1,0 +1,33 @@
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.805s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	3.999s
+ok  	github.com/tmorais/software-factory/deploy/local	1.017s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	18.794s
+ok  	github.com/tmorais/software-factory/internal/api	3.748s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.758s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.153s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	6.352s
+ok  	github.com/tmorais/software-factory/internal/forge	0.906s
+ok  	github.com/tmorais/software-factory/internal/killswitch	7.816s
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
+ok  	github.com/tmorais/software-factory/internal/lander	1.163s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.486s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.535s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.189s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.400s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.214s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.539s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.360s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.224s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.294s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	3.158s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 36%]
+........................................................................ [ 73%]
+.....................................................                    [100%]
+197 passed in 15.62s

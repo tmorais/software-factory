@@ -1,0 +1,300 @@
+      ~/go/pkg/mod/buf.build/gen/go/open-feature/flagd/connectrpc/go@v1.21.0-20260824202443-4824facda674.1/flagd/evaluation/v2/evaluationv2connect/evaluation.connect.go:78 +0x258
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.newClient()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:872 +0xb14
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.(*Service).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:110 +0xb4
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:147 +0x48
+
+Goroutine 45 (running) created at:
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:93 +0x158
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).Killed()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:77 +0x168
+  github.com/tmorais/software-factory/internal/killswitch_test.check()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:57 +0x7c
+  github.com/tmorais/software-factory/internal/killswitch_test.TestStartupNoWait()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:274 +0x2d8
+  testing.tRunner()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2195 +0x164
+  testing.(*T).Run.gowrap1()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2260 +0x34
+
+Goroutine 32 (running) created at:
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:146 +0x248
+  github.com/open-feature/go-sdk/openfeature.initializerWithContext()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:504 +0x31c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:260 +0x9c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.gowrap1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:271 +0x9c
+==================
+==================
+WARNING: DATA RACE
+Read at 0x00c0003667e0 by goroutine 119:
+  net/http.(*Client).do()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:620 +0xc8
+  net/http.(*Client).Do()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:604 +0x30
+  connectrpc.com/connect.(*duplexHTTPCall).makeRequest()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:330 +0x1e4
+  connectrpc.com/connect.(*duplexHTTPCall).sendUnary()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:161 +0x260
+  connectrpc.com/connect.(*duplexHTTPCall).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:109 +0x1f4
+  connectrpc.com/connect.(*envelopeWriter).write()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:220 +0x58
+  connectrpc.com/connect.(*envelopeWriter).Write()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:165 +0x190
+  connectrpc.com/connect.(*envelopeWriter).marshalAppend()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:203 +0x2f0
+  connectrpc.com/connect.(*envelopeWriter).Marshal()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:151 +0x21c
+  connectrpc.com/connect.(*grpcClientConn).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/protocol_grpc.go:352 +0x40
+  connectrpc.com/connect.(*errorTranslatingClientConn).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/protocol.go:206 +0x58
+  connectrpc.com/connect.NewClient[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944].func1()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:91 +0x21c
+  connectrpc.com/connect.NewClient[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944].func2()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:135 +0x404
+  connectrpc.com/connect.(*Client[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944]).CallUnary()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:153 +0xa8
+  buf.build/gen/go/open-feature/flagd/connectrpc/go/flagd/evaluation/v2/evaluationv2connect.(*serviceClient).ResolveBoolean()
+      ~/go/pkg/mod/buf.build/gen/go/open-feature/flagd/connectrpc/go@v1.21.0-20260824202443-4824facda674.1/flagd/evaluation/v2/evaluationv2connect/evaluation.connect.go:129 +0x58
+  buf.build/gen/go/open-feature/flagd/connectrpc/go/flagd/evaluation/v2/evaluationv2connect.ServiceClient.ResolveBoolean-fm()
+      <autogenerated>:1 +0x54
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.resolve[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944]()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:514 +0x258
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.(*Service).ResolveBoolean()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:176 +0x340
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).BooleanEvaluation()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:271 +0x98
+  github.com/open-feature/go-sdk/openfeature.(*Client).evaluate()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:728 +0x12fc
+  github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValueDetails()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:374 +0x258
+  github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValue()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:281 +0x90
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read.func1()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:94 +0x90
+
+Previous write at 0x00c0003667e0 by goroutine 107:
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.newClient()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:871 +0xa88
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.(*Service).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:110 +0xb4
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:147 +0x48
+
+Goroutine 119 (running) created at:
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:93 +0x158
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).Killed()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:77 +0x168
+  github.com/tmorais/software-factory/internal/killswitch_test.check()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:57 +0x7c
+  github.com/tmorais/software-factory/internal/killswitch_test.TestStartupNoWait()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:274 +0x2d8
+  testing.tRunner()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2195 +0x164
+  testing.(*T).Run.gowrap1()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2260 +0x34
+
+Goroutine 107 (running) created at:
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:146 +0x248
+  github.com/open-feature/go-sdk/openfeature.initializerWithContext()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:504 +0x31c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:260 +0x9c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.gowrap1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:271 +0x9c
+==================
+==================
+WARNING: DATA RACE
+Read at 0x00c000366808 by goroutine 119:
+  net/http.(*Client).deadline()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:200 +0x34
+  net/http.(*Client).do()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:623 +0xd0
+  net/http.(*Client).Do()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:604 +0x30
+  connectrpc.com/connect.(*duplexHTTPCall).makeRequest()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:330 +0x1e4
+  connectrpc.com/connect.(*duplexHTTPCall).sendUnary()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:161 +0x260
+  connectrpc.com/connect.(*duplexHTTPCall).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:109 +0x1f4
+  connectrpc.com/connect.(*envelopeWriter).write()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:220 +0x58
+  connectrpc.com/connect.(*envelopeWriter).Write()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:165 +0x190
+  connectrpc.com/connect.(*envelopeWriter).marshalAppend()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:203 +0x2f0
+  connectrpc.com/connect.(*envelopeWriter).Marshal()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:151 +0x21c
+  connectrpc.com/connect.(*grpcClientConn).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/protocol_grpc.go:352 +0x40
+  connectrpc.com/connect.(*errorTranslatingClientConn).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/protocol.go:206 +0x58
+  connectrpc.com/connect.NewClient[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944].func1()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:91 +0x21c
+  connectrpc.com/connect.NewClient[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944].func2()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:135 +0x404
+  connectrpc.com/connect.(*Client[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944]).CallUnary()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:153 +0xa8
+  buf.build/gen/go/open-feature/flagd/connectrpc/go/flagd/evaluation/v2/evaluationv2connect.(*serviceClient).ResolveBoolean()
+      ~/go/pkg/mod/buf.build/gen/go/open-feature/flagd/connectrpc/go@v1.21.0-20260824202443-4824facda674.1/flagd/evaluation/v2/evaluationv2connect/evaluation.connect.go:129 +0x58
+  buf.build/gen/go/open-feature/flagd/connectrpc/go/flagd/evaluation/v2/evaluationv2connect.ServiceClient.ResolveBoolean-fm()
+      <autogenerated>:1 +0x54
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.resolve[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944]()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:514 +0x258
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.(*Service).ResolveBoolean()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:176 +0x340
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).BooleanEvaluation()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:271 +0x98
+  github.com/open-feature/go-sdk/openfeature.(*Client).evaluate()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:728 +0x12fc
+  github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValueDetails()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:374 +0x258
+  github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValue()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:281 +0x90
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read.func1()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:94 +0x90
+
+Previous write at 0x00c000366808 by goroutine 107:
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.newClient()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:871 +0xa88
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.(*Service).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:110 +0xb4
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:147 +0x48
+
+Goroutine 119 (running) created at:
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:93 +0x158
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).Killed()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:77 +0x168
+  github.com/tmorais/software-factory/internal/killswitch_test.check()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:57 +0x7c
+  github.com/tmorais/software-factory/internal/killswitch_test.TestStartupNoWait()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:274 +0x2d8
+  testing.tRunner()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2195 +0x164
+  testing.(*T).Run.gowrap1()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2260 +0x34
+
+Goroutine 107 (running) created at:
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:146 +0x248
+  github.com/open-feature/go-sdk/openfeature.initializerWithContext()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:504 +0x31c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:260 +0x9c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.gowrap1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:271 +0x9c
+==================
+==================
+WARNING: DATA RACE
+Read at 0x00c0003667f8 by goroutine 119:
+  net/http.(*Client).makeHeadersCopier()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:779 +0x5c
+  net/http.(*Client).do()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:626 +0xf4
+  net/http.(*Client).Do()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/net/http/client.go:604 +0x30
+  connectrpc.com/connect.(*duplexHTTPCall).makeRequest()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:330 +0x1e4
+  connectrpc.com/connect.(*duplexHTTPCall).sendUnary()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:161 +0x260
+  connectrpc.com/connect.(*duplexHTTPCall).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/duplex_http_call.go:109 +0x1f4
+  connectrpc.com/connect.(*envelopeWriter).write()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:220 +0x58
+  connectrpc.com/connect.(*envelopeWriter).Write()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:165 +0x190
+  connectrpc.com/connect.(*envelopeWriter).marshalAppend()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:203 +0x2f0
+  connectrpc.com/connect.(*envelopeWriter).Marshal()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/envelope.go:151 +0x21c
+  connectrpc.com/connect.(*grpcClientConn).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/protocol_grpc.go:352 +0x40
+  connectrpc.com/connect.(*errorTranslatingClientConn).Send()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/protocol.go:206 +0x58
+  connectrpc.com/connect.NewClient[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944].func1()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:91 +0x21c
+  connectrpc.com/connect.NewClient[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944].func2()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:135 +0x404
+  connectrpc.com/connect.(*Client[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944]).CallUnary()
+      ~/go/pkg/mod/connectrpc.com/connect@v1.21.1/client.go:153 +0xa8
+  buf.build/gen/go/open-feature/flagd/connectrpc/go/flagd/evaluation/v2/evaluationv2connect.(*serviceClient).ResolveBoolean()
+      ~/go/pkg/mod/buf.build/gen/go/open-feature/flagd/connectrpc/go@v1.21.0-20260824202443-4824facda674.1/flagd/evaluation/v2/evaluationv2connect/evaluation.connect.go:129 +0x58
+  buf.build/gen/go/open-feature/flagd/connectrpc/go/flagd/evaluation/v2/evaluationv2connect.ServiceClient.ResolveBoolean-fm()
+      <autogenerated>:1 +0x54
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.resolve[go.shape.192d7e6f6af3cc3fa6496809f2261a7392f851a4d18e16e45b14fde2dde40b1e,go.shape.8d74b8457afd84e3bb794e0935cf48d01b4fc1be1eb2c036d3fecf22e98ff944]()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:514 +0x258
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.(*Service).ResolveBoolean()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:176 +0x340
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).BooleanEvaluation()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:271 +0x98
+  github.com/open-feature/go-sdk/openfeature.(*Client).evaluate()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:728 +0x12fc
+  github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValueDetails()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:374 +0x258
+  github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValue()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:281 +0x90
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read.func1()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:94 +0x90
+
+Previous write at 0x00c0003667f8 by goroutine 107:
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.newClient()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:871 +0xa88
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/rpc.(*Service).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/service/rpc/service.go:110 +0xb4
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:147 +0x48
+
+Goroutine 119 (running) created at:
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:93 +0x158
+  github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).Killed()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/killswitch.go:77 +0x168
+  github.com/tmorais/software-factory/internal/killswitch_test.check()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:57 +0x7c
+  github.com/tmorais/software-factory/internal/killswitch_test.TestStartupNoWait()
+      /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/zz_probe_test.go:274 +0x2d8
+  testing.tRunner()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2195 +0x164
+  testing.(*T).Run.gowrap1()
+      /opt/homebrew/Cellar/go/1.27.5/libexec/src/testing/testing.go:2260 +0x34
+
+Goroutine 107 (running) created at:
+  github.com/open-feature/go-sdk-contrib/providers/flagd/pkg.(*Provider).Init()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk-contrib/providers/flagd@v0.8.1/pkg/provider.go:146 +0x248
+  github.com/open-feature/go-sdk/openfeature.initializerWithContext()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:504 +0x31c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.func1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:260 +0x9c
+  github.com/open-feature/go-sdk/openfeature.(*EvaluationAPI).initNew.gowrap1()
+      ~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/openfeature_api.go:271 +0x9c
+==================
+    zz_probe_test.go:286: startup hung: checks=240 notKilled=0
+    testing.go:1867: race detected during execution of test
+--- FAIL: TestStartupNoWait (70.35s)
+=== RUN   TestStartupNoWait
+    zz_probe_test.go:286: startup hung: checks=240 notKilled=0
+--- PASS: TestStartupNoWait (70.34s)
+=== RUN   TestStartupNoWait
+    zz_probe_test.go:286: startup hung: checks=240 notKilled=0
+--- PASS: TestStartupNoWait (70.35s)
+=== RUN   TestStartupNoWait
+    zz_probe_test.go:286: startup hung: checks=240 notKilled=0
+--- PASS: TestStartupNoWait (70.34s)
+=== RUN   TestStartupNoWait
+    zz_probe_test.go:286: startup hung: checks=240 notKilled=0
+--- PASS: TestStartupNoWait (70.33s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/killswitch	352.142s
+FAIL

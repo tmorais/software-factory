@@ -1,0 +1,4 @@
+paused
+time 0.502633 rows 7 killed 7 self {'killed': True, 'error': 'flag unreadable'} [{'name': 'flagd', 'ok': False, 'detail': 'flag evaluation failed (fail-closed: treated as killed)'}, {'name': 'temporal', 'ok': True}]
+unpaused
+time 0.003386 rows 7 killed 0 self {'killed': False} [{'name': 'flagd', 'ok': True}, {'name': 'temporal', 'ok': True}]

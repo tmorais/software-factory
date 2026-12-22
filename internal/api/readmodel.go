@@ -333,33 +333,37 @@ func (s *Server) system(ctx context.Context) System {
 		classes = append(classes, string(c))
 	}
 	sort.Strings(classes)
-	sys.SelfHostingKill = s.selfHostingKill(ctx)
-	flagdErr := ""
+	// Every dependency is asked concurrently, so hung ones cost one time limit, not the sum (spec 225).
+	var wg sync.WaitGroup
+	var rows []KillState
 	if s.Kill != nil {
-		for _, c := range classes {
-			killed, reason, err := s.Kill.Killed(ctx, c)
-			ks := KillState{WorkClass: workorder.WorkClass(c), Killed: killed, Reason: reason}
-			if err != nil {
-				ks.Error = "flag unreadable"
-				flagdErr = "flag evaluation failed (fail-closed: treated as killed)"
-			}
-			sys.KillSwitch = append(sys.KillSwitch, ks)
+		rows = make([]KillState, len(classes))
+		for i, c := range classes {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				killed, reason, err := s.Kill.Killed(ctx, c)
+				rows[i] = KillState{WorkClass: workorder.WorkClass(c), Killed: killed, Reason: reason}
+				if err != nil {
+					rows[i].Error = "flag unreadable"
+				}
+			}()
 		}
-		fc := Component{Name: "flagd", OK: flagdErr == ""}
-		fc.Detail = flagdErr
-		sys.Components = append(sys.Components, fc)
 	}
+	var temporal *Component
 	if hc, ok := s.Runner.(HealthChecker); ok {
-		hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		c := Component{Name: "temporal", OK: true}
-		if err := hc.Health(hctx); err != nil {
-			c.OK, c.Detail = false, "unreachable"
-		}
-		cancel()
-		sys.Components = append(sys.Components, c)
+		temporal = &Component{Name: "temporal", OK: true}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if err := hc.Health(hctx); err != nil {
+				temporal.OK, temporal.Detail = false, "unreachable"
+			}
+		}()
 	}
 	results := make([]Component, len(s.Probes))
-	var wg sync.WaitGroup
 	for i, p := range s.Probes {
 		wg.Add(1)
 		go func() {
@@ -367,7 +371,21 @@ func (s *Server) system(ctx context.Context) System {
 			results[i] = probe(ctx, p)
 		}()
 	}
+	sys.SelfHostingKill = s.selfHostingKill(ctx)
 	wg.Wait()
+	if s.Kill != nil {
+		sys.KillSwitch = rows
+		fc := Component{Name: "flagd", OK: true}
+		for _, row := range rows {
+			if row.Error != "" {
+				fc.OK, fc.Detail = false, "flag evaluation failed (fail-closed: treated as killed)"
+			}
+		}
+		sys.Components = append(sys.Components, fc)
+	}
+	if temporal != nil {
+		sys.Components = append(sys.Components, *temporal)
+	}
 	sys.Components = append(sys.Components, results...)
 	sys.CheckedAt = time.Now().UTC()
 	sys.TemporalUI = s.localTemporalUI()

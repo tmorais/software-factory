@@ -1,0 +1,4 @@
+ok  	github.com/tmorais/software-factory/internal/killswitch	8.862s
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
+ok  	github.com/tmorais/software-factory/internal/api	4.710s

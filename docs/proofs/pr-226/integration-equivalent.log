@@ -1,0 +1,4 @@
+=== RUN   TestAgainstRealFlagd
+--- PASS: TestAgainstRealFlagd (0.01s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/killswitch	0.312s
