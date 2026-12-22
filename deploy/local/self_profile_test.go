@@ -19,6 +19,14 @@ type renderedService struct {
 // App key, so no real secret or build context is needed. extra lines override the example.
 func renderSelf(t *testing.T, extra ...string) map[string]renderedService {
 	t.Helper()
+	var cfg struct{ Services map[string]renderedService }
+	require.NoError(t, json.Unmarshal(render(t, true, extra...), &cfg))
+	return cfg.Services
+}
+
+// render returns `docker compose config` as JSON, with or without the self-hosting overlay.
+func render(t *testing.T, overlay bool, extra ...string) []byte {
+	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker is not installed: rendered Compose check not run")
 	}
@@ -37,15 +45,17 @@ func renderSelf(t *testing.T, extra ...string) map[string]renderedService {
 		require.NoError(t, err)
 		require.NoError(t, f.Close())
 	}
-	cmd := exec.Command("docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.github-app.yml",
-		"-f", "docker-compose.selfhost.yml", "--env-file", "self-hosting.env.example", "--profile", "app", "--profile", "otel", "config", "--format", "json")
+	args := []string{"compose", "-f", "docker-compose.yml", "-f", "docker-compose.github-app.yml"}
+	if overlay {
+		args = append(args, "-f", "docker-compose.selfhost.yml")
+	}
+	args = append(args, "--env-file", "self-hosting.env.example", "--profile", "app", "--profile", "otel", "config", "--format", "json")
+	cmd := exec.Command("docker", args...)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")} // docker needs HOME for its CLI plugins; GITHUB_*/ANTHROPIC_* from the caller must not leak in
 	out, err := cmd.Output()
 	require.NoError(t, err)
-	var cfg struct{ Services map[string]renderedService }
-	require.NoError(t, json.Unmarshal(out, &cfg))
-	return cfg.Services
+	return out
 }
 
 // spec: S109-4
@@ -105,4 +115,35 @@ func TestSelfProfileMutationsAreVisibleInRender(t *testing.T) {
 	require.Empty(t, noOTLP["OTEL_EXPORTER_OTLP_ENDPOINT"])
 	token := renderSelf(t, "GITHUB_APP_ID=", "GITHUB_TOKEN=pat-synthetic")["factoryd"].Environment
 	require.Empty(t, token["GITHUB_APP_ID"])
+}
+
+// spec: S230-4
+// spec: S230-5
+func TestSelfProfileOverlayChangesOnlyTheAgentToolchain(t *testing.T) {
+	agent := func(overlay bool) map[string]any {
+		var cfg struct{ Services map[string]map[string]any }
+		require.NoError(t, json.Unmarshal(render(t, overlay), &cfg))
+		a := cfg.Services["agent-upgrader"]
+		require.NotEmpty(t, a)
+		// Each render uses its own temp dir, which the build context path carries.
+		delete(a["build"].(map[string]any), "context")
+		return a
+	}
+	plain, self := agent(false), agent(true)
+
+	require.Equal(t, "agent", plain["build"].(map[string]any)["target"])
+	require.Equal(t, "software-factory/agent-upgrader:local", plain["image"])
+	require.Equal(t, []any{"/tmp"}, plain["tmpfs"])
+
+	require.Equal(t, "agent-selfhost", self["build"].(map[string]any)["target"])
+	require.Equal(t, "software-factory/agent-upgrader-selfhost:local", self["image"])
+	require.Equal(t, []any{"/tmp", "/gotmp:exec,nosuid,nodev,size=1g"}, self["tmpfs"])
+
+	// Everything else (networks, proxy, environment, read-only root, capabilities, security options) is identical.
+	for _, a := range []map[string]any{plain, self} {
+		delete(a["build"].(map[string]any), "target")
+		delete(a, "image")
+		delete(a, "tmpfs")
+	}
+	require.Equal(t, plain, self)
 }

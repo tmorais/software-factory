@@ -1,4 +1,4 @@
-.PHONY: help verify test-verify-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -55,6 +55,9 @@ verify: lint ## Lint + Go unit + Python unit (no network, no .git, no Docker; th
 
 test-verify-image: ## Build ci-runner-selfhost and run `make verify` in it with no network, read-only rootfs (spec 62)
 	scripts/test-verify-image.sh
+
+test-verify-agent-image: ## Run `make verify` in the self-hosting agent image as compose runs it (spec 230)
+	scripts/test-verify-agent-image.sh
 
 test: test-go test-agents ## Unit tests (Go + Python)
 

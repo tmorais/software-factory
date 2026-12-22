@@ -1,0 +1,9 @@
+baseline_files=26
+
+============================== 4 passed in 0.02s ===============================
+grep -qx 'requests==2.32.3' requirements.txt
+test -z "$(tail -c1 requirements.txt)"
+verify_exit=0
+--- status
+--- end
+ignored_new=0
