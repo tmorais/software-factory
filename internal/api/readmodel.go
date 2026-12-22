@@ -333,20 +333,33 @@ func (s *Server) system(ctx context.Context) System {
 		classes = append(classes, string(c))
 	}
 	sort.Strings(classes)
-	sys.SelfHostingKill = s.selfHostingKill(ctx)
-	flagdErr := ""
+	// Flags are read concurrently so a hung flagd costs one check limit, not one per row (spec 225).
+	var rows []KillState
+	var reads sync.WaitGroup
 	if s.Kill != nil {
-		for _, c := range classes {
-			killed, reason, err := s.Kill.Killed(ctx, c)
-			ks := KillState{WorkClass: workorder.WorkClass(c), Killed: killed, Reason: reason}
-			if err != nil {
-				ks.Error = "flag unreadable"
-				flagdErr = "flag evaluation failed (fail-closed: treated as killed)"
-			}
-			sys.KillSwitch = append(sys.KillSwitch, ks)
+		rows = make([]KillState, len(classes))
+		for i, c := range classes {
+			reads.Add(1)
+			go func() {
+				defer reads.Done()
+				killed, reason, err := s.Kill.Killed(ctx, c)
+				rows[i] = KillState{WorkClass: workorder.WorkClass(c), Killed: killed, Reason: reason}
+				if err != nil {
+					rows[i].Error = "flag unreadable"
+				}
+			}()
 		}
-		fc := Component{Name: "flagd", OK: flagdErr == ""}
-		fc.Detail = flagdErr
+	}
+	sys.SelfHostingKill = s.selfHostingKill(ctx)
+	reads.Wait()
+	if s.Kill != nil {
+		sys.KillSwitch = rows
+		fc := Component{Name: "flagd", OK: true}
+		for _, row := range rows {
+			if row.Error != "" {
+				fc.OK, fc.Detail = false, "flag evaluation failed (fail-closed: treated as killed)"
+			}
+		}
 		sys.Components = append(sys.Components, fc)
 	}
 	if hc, ok := s.Runner.(HealthChecker); ok {

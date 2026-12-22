@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	flagd "github.com/open-feature/go-sdk-contrib/providers/flagd/pkg"
 	"github.com/open-feature/go-sdk/openfeature"
 	"go.temporal.io/sdk/client"
 	temporalotel "go.temporal.io/sdk/contrib/opentelemetry"
@@ -35,6 +34,7 @@ import (
 	"github.com/tmorais/software-factory/internal/cicontainer"
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
+	"github.com/tmorais/software-factory/internal/killswitch/flagdprovider"
 	"github.com/tmorais/software-factory/internal/lander"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
@@ -82,12 +82,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	provider, err := flagd.NewProvider(flagd.WithHost(*flagdHost), flagd.WithPort(uint16(*flagdPort)))
+	provider, err := flagdprovider.New(*flagdHost, uint16(*flagdPort))
 	if err != nil {
 		fatal(log, "flagd provider", err)
 	}
 	if err := openfeature.SetProviderAndWait(provider); err != nil {
-		// Fail-closed: the checker will report killed while flagd is unreachable.
+		// Fail-closed: every check reads flagd (no cache) and reports killed on an error or timeout.
 		log.Warn("flagd not ready; kill switch will fail closed", "err", err)
 	}
 	defer openfeature.Shutdown()

@@ -7,8 +7,9 @@ import (
 	"os"
 	"testing"
 
-	flagd "github.com/open-feature/go-sdk-contrib/providers/flagd/pkg"
 	"github.com/open-feature/go-sdk/openfeature"
+
+	"github.com/tmorais/software-factory/internal/killswitch/flagdprovider"
 )
 
 // Run with flagd serving deploy/flags/factory-flags.flagd.json:
@@ -20,7 +21,7 @@ func TestAgainstRealFlagd(t *testing.T) {
 	if host == "" {
 		host = "localhost"
 	}
-	p, err := flagd.NewProvider(flagd.WithHost(host), flagd.WithPort(8013))
+	p, err := flagdprovider.New(host, 8013)
 	if err != nil {
 		t.Fatal(err)
 	}
