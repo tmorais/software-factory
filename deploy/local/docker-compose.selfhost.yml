@@ -1,8 +1,14 @@
-# Overlay for the ci-runner-selfhost image (spec 62), layered on by the Makefile only when
-# FACTORY_CI_RUNNER_TARGET=ci-runner-selfhost. The default ci-runner keeps /tmp noexec (ADR-0020, step 12);
-# `go test` needs somewhere executable for its test binaries, so only this target gets a separate exec tmpfs.
-# The image sets GOTMPDIR and TMPDIR to /gotmp for Go binaries and executable test fixtures.
+# Overlay for the self-hosting profile (specs 62 and 230), layered on by the Makefile only when
+# FACTORY_CI_RUNNER_TARGET=ci-runner-selfhost. The default ci-runner and agent keep /tmp noexec (ADR-0020, step 12);
+# `go test` needs somewhere executable for its test binaries, so only these images get a separate exec tmpfs.
+# The images set GOTMPDIR and TMPDIR to /gotmp for Go binaries and executable test fixtures.
 services:
   ci-runner:
-    tmpfs:
+    tmpfs: &gotmp
       - /gotmp:exec,nosuid,nodev,size=1g
+  # The agent's verify tool runs `make verify` too. Its own tag, so switching profile never reuses the other image.
+  agent-upgrader:
+    build:
+      target: agent-selfhost
+    image: software-factory/agent-upgrader-selfhost:local
+    tmpfs: *gotmp

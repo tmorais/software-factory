@@ -283,7 +283,7 @@ flowchart LR
 | Container | Image | Can see | Cannot see |
 |---|---|---|---|
 | `factoryd` | `deploy/docker/factoryd.Dockerfile` (Go, Alpine + git) | GitHub App key / token, `workspace`, `citree`, `gitdata`, Postgres | Model keys |
-| `agent-upgrader` | `deploy/docker/agent.Dockerfile` target `agent` | Local/writer model settings, `workspace` | GitHub token, git metadata, CI tree, Postgres |
+| `agent-upgrader` | `deploy/docker/agent.Dockerfile` target `agent` (or `agent-selfhost` with Go + offline cache for `make verify`) | Local/writer model settings, `workspace` | GitHub token, git metadata, CI tree, Postgres |
 | `frontier` | `software-factory/frontier:local` | Tool-free frontier model key (`FACTORY_FRONTIER_API_KEY`) for hybrid plan/review | Workspaces, git metadata, GitHub token, Postgres |
 | `ci-runner` | `agent.Dockerfile` target `ci-runner` (or `ci-runner-selfhost` with Go + offline cache for `make verify`) | `citree` only | Any secret, the internet, the agent |
 | `console` | `deploy/docker/console.Dockerfile` | `factoryd` read API over `console-net` | Secrets, Postgres, GitHub, agents |

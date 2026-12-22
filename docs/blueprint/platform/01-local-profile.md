@@ -119,6 +119,11 @@ In order. Each step should be demoable on its own.
   (`GOTMPDIR=/gotmp` in the image). The root filesystem stays read-only.
   `make test-verify-image` builds the image and runs `make verify` in it with `--network none --read-only --cap-drop
   ALL`, from a tree with no `.git`, twice.
+- **Self-hosting agent (spec 230).** The agent's `verify` tool runs the same command in its own container, so the same
+  overlay also builds `agent-upgrader` from the `agent-selfhost` target (`ci-runner-selfhost` with the agent's
+  entrypoint), tags it `software-factory/agent-upgrader-selfhost:local` and adds the `/gotmp` tmpfs. Networks, proxy
+  and environment do not change, and the default profile keeps the plain `agent` image. `make test-verify-agent-image`
+  runs verify in it as compose runs the service, with no network.
 
 ## How step 6 works
 - `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
