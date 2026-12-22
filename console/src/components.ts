@@ -33,6 +33,8 @@ interface Built {
   tree: VNode;
   sig: ReadonlyMap<string, string> | undefined;
   changed: ReadonlySet<string>;
+  /** What to show instead of `tree` once a later refresh fails; absent keeps `tree` on screen. */
+  stale?: VNode | undefined;
 }
 const NONE: ReadonlySet<string> = new Set();
 const timers: Clock = {
@@ -44,6 +46,7 @@ const timers: Clock = {
 const DETAIL_POLL_MS = 15000;
 const RETRY_FAILED_MS = 5000;
 const OVERVIEW_POLL_MS = 30000;
+const SYSTEM_POLL_MS = 30000;
 
 /** Base class: subclasses say how to fetch and render; this class mounts the tree and wires the few interactions. */
 abstract class SfView extends HTMLElement {
@@ -51,6 +54,8 @@ abstract class SfView extends HTMLElement {
   private dirty = false;
   /** Whether the render on screen is a success; an error render must be replaced whole on recovery. */
   private shownOk = false;
+  /** Pending stale render of the snapshot on screen; shown once, so retries do not announce it again. */
+  private stale: VNode | undefined;
   private poll: ReturnType<typeof setInterval> | undefined;
   /** Signatures of the snapshot on screen, so the next live refresh can tell which rows changed. */
   protected sigs: ReadonlyMap<string, string> | undefined;
@@ -67,11 +72,15 @@ abstract class SfView extends HTMLElement {
     apply: (built) => {
       this.patch(built.tree);
       this.shownOk = true;
+      this.stale = built.stale;
       this.sigs = built.sig;
       this.announce(true, built.changed);
     },
     onResult: (ok) => {
-      if (!ok) this.announce(false);
+      if (ok) return;
+      if (this.stale !== undefined) this.patch(this.stale);
+      this.stale = undefined;
+      this.announce(false);
     },
   });
 
@@ -122,6 +131,7 @@ abstract class SfView extends HTMLElement {
     this.mount(toDom(document, built.tree) as HTMLElement, true);
     this.sigs = built.sig;
     this.shownOk = built.ok;
+    this.stale = built.stale;
     this.removeAttribute("aria-busy");
     this.announce(built.ok);
     if (this.dirty) {
@@ -234,10 +244,18 @@ class SfOverview extends SfView {
   }
 }
 
+/** Kill flags emit no stream event, so this polls; "all" also covers reconnect and the polling fallback. */
 class SfSystem extends SfView {
+  protected override pollMs = SYSTEM_POLL_MS;
+
+  protected override wants(signal: Signal): boolean {
+    return signal === "all";
+  }
+
   protected override async build(): Promise<Built> {
     const result = await load(api.getSystem());
-    return { ok: result.ok, tree: systemView(result), sig: undefined, changed: NONE };
+    const stale = result.ok ? systemView(result, true) : undefined;
+    return { ok: result.ok, tree: systemView(result), stale, sig: undefined, changed: NONE };
   }
 }
 

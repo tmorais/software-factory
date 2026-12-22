@@ -1,7 +1,7 @@
 // API client for the /v1 read model (S41-1, S41-6). Same-origin only: Caddy proxies /v1 to factoryd (ADR-0023).
 import { safeTrace } from "./vnode.js";
 import { fleetSearch, type FleetQuery } from "./router.js";
-import type { AgentData, ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
+import type { AgentData, KillFlag, ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
 
 /** status 0 means the server could not be reached or sent something that is not the read model. */
 export class ApiError extends Error {
@@ -135,19 +135,21 @@ export function createApi(fetchFn: FetchLike): Api {
       };
     },
     async getSystem() {
-      const body = await get("/v1/system");
+      // Under the 5 s polling fallback, so a hung API fails the refresh before the next one replaces it (spec 223).
+      const body = await get("/v1/system", AbortSignal.timeout(4500));
       if (!isObject(body)) throw shape("system");
       const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObject) : []);
       return {
         checked_at: str(body["checked_at"]),
         temporal_ui: str(body["temporal_ui"]),
-        kill_switch: arr(body["kill_switch"]).map((k) => {
-          const ks: System["kill_switch"][number] = { work_class: str(k["work_class"]), killed: k["killed"] === true };
+        // Not through arr(): a malformed row stays on screen as unknown instead of being dropped.
+        kill_switch: (Array.isArray(body["kill_switch"]) ? body["kill_switch"] : []).map((v: unknown) => {
+          const k = isObject(v) ? v : {};
+          const ks: System["kill_switch"][number] = { work_class: str(k["work_class"]), ...killFlag(v) };
           if (typeof k["reason"] === "string" && k["reason"] !== "") ks.reason = k["reason"];
-          if (typeof k["error"] === "string" && k["error"] !== "") ks.error = k["error"];
           return ks;
         }),
-        self_hosting_kill: selfHostingKill(body["self_hosting_kill"]),
+        self_hosting_kill: killFlag(body["self_hosting_kill"]),
         components: arr(body["components"]).map((c) => {
           const comp: System["components"][number] = { name: str(c["name"]), ok: c["ok"] === true };
           if (typeof c["detail"] === "string" && c["detail"] !== "") comp.detail = c["detail"];
@@ -182,10 +184,14 @@ function toSummary(o: Record<string, unknown>): ListPage["items"][number] {
 }
 
 /** Fails closed (invariant 3): only a boolean `killed` with no `error` key is taken at its word. */
-function selfHostingKill(v: unknown): NonNullable<System["self_hosting_kill"]> {
+function killFlag(v: unknown): KillFlag {
   if (isObject(v) && typeof v["killed"] === "boolean" && !("error" in v)) return { killed: v["killed"] };
-  const error = isObject(v) && typeof v["error"] === "string" && v["error"] !== "" ? v["error"] : "missing or malformed value";
-  return { killed: true, error };
+  return { killed: true, error: killReason(isObject(v) ? v["error"] : undefined) };
+}
+
+/** The text shown for an unknown kill state: the reported error, when it is readable text. */
+export function killReason(error: unknown): string {
+  return typeof error === "string" && error !== "" ? error : "missing or malformed value";
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

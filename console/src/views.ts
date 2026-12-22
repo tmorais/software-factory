@@ -1,6 +1,6 @@
 // Views: pure functions from API data to a node tree (S41-1 .. S41-7, S41-11). No DOM access, no I/O, so they run
 // under node:test. Every API value is passed as a string child, which toDom turns into a text node.
-import { ApiError } from "./api.js";
+import { ApiError, killReason } from "./api.js";
 import type { AgentData, ListPage, Rate, Stats, System, Timeline, WorkOrderRecord } from "./model.js";
 import { fleetSearch, linkTo, type FleetQuery } from "./router.js";
 import { diagnostic, h, type VElement, type VNode } from "./vnode.js";
@@ -376,10 +376,23 @@ function diagnosticLink(label: string, href: unknown): VNode | undefined {
   return diagnostic(href) ? h("a", { href, rel: "noopener noreferrer" }, label) : undefined;
 }
 
-/** Only an explicit `killed: false` without an error is active (invariant 3, spec 218). */
-function selfHostingTable(k: System["self_hosting_kill"]): VElement {
-  const active = k?.killed === false && k.error === undefined;
-  const detail = k === undefined ? "State unknown: not reported" : k.error !== undefined ? `State unknown: ${k.error}` : "";
+/**
+ * State and detail cells for one kill flag. Only an explicit `killed: false` with no `error` key is active
+ * (invariant 3, specs 218 and 223). `stale` means the last refresh failed, so no earlier value still counts.
+ */
+function killCells(k: { killed?: unknown; error?: unknown; reason?: string } | undefined, stale: boolean): VElement[] {
+  const unknown = stale ? "could not be refreshed"
+    : k === undefined ? "not reported"
+    : "error" in k || typeof k.killed !== "boolean" ? killReason(k.error)
+    : undefined;
+  const active = unknown === undefined && k?.killed === false;
+  return [
+    h("td", {}, h("span", { class: `badge ${active ? "status-landed" : "status-halted"}` }, active ? "active" : "killed")),
+    h("td", {}, unknown === undefined ? (k?.reason ?? "") : `State unknown: ${unknown}`),
+  ];
+}
+
+function selfHostingTable(k: System["self_hosting_kill"], stale: boolean): VElement {
   return h(
     "table",
     {},
@@ -388,78 +401,72 @@ function selfHostingTable(k: System["self_hosting_kill"]): VElement {
     h(
       "tbody",
       {},
-      h(
-        "tr",
-        {},
-        h("th", { scope: "row" }, "Self-hosting"),
-        h("td", {}, h("span", { class: `badge ${active ? "status-landed" : "status-halted"}` }, active ? "active" : "killed")),
-        h("td", {}, detail),
-      ),
+      h("tr", {}, h("th", { scope: "row" }, "Self-hosting"), ...killCells(k, stale)),
     ),
   );
 }
 
-export function systemView(result: Loaded<System>): VElement {
+/** `stale`: the refresh after this data failed. Kill state then reads unknown and a notice says why. */
+export function systemView(result: Loaded<System>, stale = false): VElement {
   if (!result.ok) return errorView(result.error, "System");
   const sys = result.data;
   return h(
     "section",
     { "aria-labelledby": "view-heading" },
     heading("System"),
-    sys.checked_at ? h("p", {}, "Checked ", time(sys.checked_at)) : undefined,
-    diagnosticLink("Temporal UI", sys.temporal_ui),
-    h(
-      "section",
-      { "aria-labelledby": "h-kill" },
-      h("h2", { id: "h-kill" }, "Kill switch"),
-      sys.kill_switch.length === 0
-        ? h("p", { role: "status", class: "empty" }, "No kill-switch state reported.")
-        : h(
-            "table",
-            {},
-            h("caption", {}, "Kill-switch state per work class"),
-            h("thead", {}, h("tr", {}, ...["Work class", "State", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
-            h(
-              "tbody",
+    liveRegion(
+      stale
+        ? h("p", { role: "alert", class: "notice" }, "Could not refresh. This page may be out of date.")
+        : undefined,
+      sys.checked_at ? h("p", {}, "Checked ", time(sys.checked_at)) : undefined,
+      diagnosticLink("Temporal UI", sys.temporal_ui),
+      h(
+        "section",
+        { "aria-labelledby": "h-kill" },
+        h("h2", { id: "h-kill" }, "Kill switch"),
+        sys.kill_switch.length === 0
+          ? h("p", { class: "empty" }, "No kill-switch state reported.")
+          : h(
+              "table",
               {},
-              ...sys.kill_switch.map((k) =>
-                h(
-                  "tr",
-                  {},
-                  h("th", { scope: "row" }, k.work_class),
-                  h("td", {}, h("span", { class: `badge ${k.killed ? "status-halted" : "status-landed"}` }, k.killed ? "killed" : "active")),
-                  h("td", {}, k.error ?? k.reason ?? ""),
+              h("caption", {}, "Kill-switch state per work class"),
+              h("thead", {}, h("tr", {}, ...["Work class", "State", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
+              h(
+                "tbody",
+                {},
+                ...sys.kill_switch.map((k) =>
+                  h("tr", {}, h("th", { scope: "row" }, k.work_class || "unknown class"), ...killCells(k, stale)),
                 ),
               ),
             ),
-          ),
-      selfHostingTable(sys.self_hosting_kill),
-    ),
-    h(
-      "section",
-      { "aria-labelledby": "h-health" },
-      h("h2", { id: "h-health" }, "Health"),
-      sys.components.length === 0
-        ? h("p", { role: "status", class: "empty" }, "No component health reported.")
-        : h(
-            "table",
-            {},
-            h("caption", {}, "Component health"),
-            h("thead", {}, h("tr", {}, ...["Component", "State", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
-            h(
-              "tbody",
+        selfHostingTable(sys.self_hosting_kill, stale),
+      ),
+      h(
+        "section",
+        { "aria-labelledby": "h-health" },
+        h("h2", { id: "h-health" }, "Health"),
+        sys.components.length === 0
+          ? h("p", { class: "empty" }, "No component health reported.")
+          : h(
+              "table",
               {},
-              ...sys.components.map((c) =>
-                h(
-                  "tr",
-                  {},
-                  h("th", { scope: "row" }, c.name),
-                  h("td", {}, h("span", { class: `badge ${c.ok ? "status-landed" : "status-failed"}` }, c.ok ? "OK" : "failing")),
-                  h("td", {}, c.detail ?? ""),
+              h("caption", {}, "Component health"),
+              h("thead", {}, h("tr", {}, ...["Component", "State", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
+              h(
+                "tbody",
+                {},
+                ...sys.components.map((c) =>
+                  h(
+                    "tr",
+                    {},
+                    h("th", { scope: "row" }, c.name),
+                    h("td", {}, h("span", { class: `badge ${c.ok ? "status-landed" : "status-failed"}` }, c.ok ? "OK" : "failing")),
+                    h("td", {}, c.detail ?? ""),
+                  ),
                 ),
               ),
             ),
-          ),
+      ),
     ),
   );
 }
