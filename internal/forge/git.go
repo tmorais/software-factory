@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	"go.temporal.io/sdk/temporal"
@@ -40,8 +41,8 @@ var gitSafety = []string{
 // proxyEnv is the only way out of the local profile's internal networks (ADR-0020).
 var proxyEnv = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"}
 
-// Run executes git with the safety flags. Errors never include args or env, and omit git's output when a
-// proxy URL has credentials.
+// Run executes git with the safety flags. Errors never include args or env, and omit git's output unless every
+// proxy URL is a plain scheme://host:port.
 func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 	out, err := g.runRaw(ctx, args...)
 	return strings.TrimSpace(out), err
@@ -86,8 +87,8 @@ func (g Git) runRaw(ctx context.Context, args ...string) (string, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		msg := Redact(strings.TrimSpace(stderr.String()), tok)
-		if proxyHasCredentials() {
-			msg = "git output withheld: the proxy URL has credentials"
+		if !proxiesArePlain() {
+			msg = "git output withheld: the proxy URL is not a plain scheme://host:port"
 		}
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, msg)
 	}
@@ -140,15 +141,21 @@ func Redact(s, token string) string {
 	return strings.ReplaceAll(s, base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token)), "***")
 }
 
-// proxyHasCredentials reports whether a proxy URL carries userinfo. git decodes and re-encodes it before
-// echoing it, so it cannot be reliably matched in git's output.
-func proxyHasCredentials() bool {
+// plainProxy is a proxy URL with no userinfo, escapes, path or whitespace. A value missing its "@host"
+// still looks like a host and port (spec 237).
+var plainProxy = regexp.MustCompile(`^(https?|socks5h?)://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?/?$`)
+
+// proxiesArePlain reports whether git's output can be shown. git decodes and re-encodes what it reads from a
+// proxy URL before echoing it, so credentials cannot be reliably found in the output; instead anything that
+// is not a plain scheme://host:port withholds it.
+func proxiesArePlain() bool {
 	for _, k := range proxyEnv {
-		if !strings.EqualFold(k, "NO_PROXY") && strings.Contains(os.Getenv(k), "@") {
-			return true
+		v := os.Getenv(k)
+		if !strings.EqualFold(k, "NO_PROXY") && v != "" && !plainProxy.MatchString(v) {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // NonRetryable wraps err as a Temporal application error that is not retried.

@@ -103,7 +103,7 @@ func TestGitEnvPassesOnlyProxyVariables(t *testing.T) {
 }
 
 // spec: S237-3
-func TestGitErrorWithheldWhenProxyHasCredentials(t *testing.T) {
+func TestGitErrorWithheldUnlessProxyIsPlain(t *testing.T) {
 	stub, _ := proxyStub(t, http.StatusProxyAuthRequired)
 	host := strings.TrimPrefix(stub, "http://")
 	// git decodes and re-encodes userinfo before printing it, so these never appear as configured.
@@ -118,23 +118,65 @@ func TestGitErrorWithheldWhenProxyHasCredentials(t *testing.T) {
 		"malformed, no scheme":  "bob:s3cr#etpw@proxy.invalid:3128",
 		"malformed, three /":    "http:///bob:s3cretpw@proxy.invalid",
 		"user and password set": "http://bob:s3cretpw@" + host,
+		// git decodes %40 into the "@" that separates credentials, then prints them when the rest does not parse.
+		"%40, port too big": "http://bob:s3cretpw%40proxy.invalid:99999",
+		"%40, port not num": "http://bob:s3cretpw%40proxy.invalid:bad",
+		"%40, bad host":     "http://bob:s3cretpw%40[bad",
+		"no scheme":         "proxy.invalid:99999",
+		"newline":           "http://proxy.invalid:99999\n",
+		"leading space":     " http://proxy.invalid:99999",
+		"path":              "http://proxy.invalid:3128/s3cretpw",
+		"query":             "http://proxy.invalid:99999?s3cretpw",
+		"unknown scheme":    "foo://proxy.invalid:3128",
 	} {
 		t.Run(name, func(t *testing.T) {
 			clearProxyEnv(t)
 			g := bareRepo(t)
 			t.Setenv("https_proxy", proxy)
 			_, err := g.Run(context.Background(), "fetch", "https://github.invalid/o/r.git")
-			require.EqualError(t, err, "git fetch: exit status 128: git output withheld: the proxy URL has credentials")
+			require.EqualError(t, err, "git fetch: exit status 128: git output withheld: the proxy URL is not a plain scheme://host:port")
 		})
 	}
 }
 
 // spec: S237-3
-func TestGitErrorKeepsStderrWithoutProxyCredentials(t *testing.T) {
+func TestGitErrorKeepsStderrForPlainProxy(t *testing.T) {
+	for _, proxy := range []string{
+		"",
+		"http://egress-factoryd:3128", // deploy/local/docker-compose.yml
+		"http://egress-factoryd:3128/",
+		"https://proxy.example.com",
+		"socks5://127.0.0.1:1080",
+		"socks5h://proxy-1.internal",
+		"http://[::1]:3128",
+		"http://[fd00::a:127.0.0.1]",
+	} {
+		t.Run(proxy, func(t *testing.T) {
+			clearProxyEnv(t)
+			g := bareRepo(t)
+			t.Setenv("HTTPS_PROXY", proxy)
+			t.Setenv("NO_PROXY", "user@internal.invalid,%40") // not a proxy URL
+			// A local failure: the proxy value decides what is shown, and nothing is contacted.
+			_, err := g.Run(context.Background(), "rev-parse", "--verify", "nope")
+			require.ErrorContains(t, err, "fatal: Needed a single revision")
+		})
+	}
+	t.Run("fetch through the proxy", func(t *testing.T) {
+		clearProxyEnv(t)
+		url, _ := proxyStub(t, http.StatusForbidden)
+		t.Setenv("HTTPS_PROXY", url)
+		_, err := bareRepo(t).Run(context.Background(), "fetch", "https://github.invalid/o/r.git")
+		require.ErrorContains(t, err, "CONNECT tunnel failed, response 403")
+	})
+}
+
+// spec: S237-3
+func TestOneUnplainProxyWithholdsStderr(t *testing.T) {
 	clearProxyEnv(t)
-	url, _ := proxyStub(t, http.StatusForbidden)
-	t.Setenv("HTTPS_PROXY", url)
-	t.Setenv("NO_PROXY", "user@internal.invalid") // not a proxy URL
-	_, err := bareRepo(t).Run(context.Background(), "fetch", "https://github.invalid/o/r.git")
-	require.ErrorContains(t, err, "CONNECT tunnel failed, response 403")
+	g := bareRepo(t)
+	t.Setenv("HTTPS_PROXY", "http://egress-factoryd:3128")
+	t.Setenv("http_proxy", "http://bob:s3cretpw@proxy.invalid")
+	_, err := g.Run(context.Background(), "rev-parse", "--verify", "nope")
+	require.ErrorContains(t, err, "git output withheld")
+	require.NotContains(t, err.Error(), "revision")
 }
