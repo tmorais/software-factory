@@ -23,7 +23,7 @@ and serves them without contacting flagd, so the fail-closed default never appli
   caller's context ends. No answer in time, a cancelled or expired context, or any evaluation error returns
   `killed=true` with a non-nil error. The bound holds even if the provider ignores the context.
 - The provider's own unary deadline (500 ms, `FLAGD_DEADLINE_MS`) usually fires first; the 1 s limit is ours.
-- `/v1/system`: same response shape, row order and fixed error strings (spec 156). Flags are read concurrently.
+- `/v1/system`: same response shape, row order and fixed error strings (spec 156). Flags, the Temporal health check and the probes are read concurrently.
 
 ## Scenarios
 
@@ -64,9 +64,9 @@ and serves them without contacting flagd, so the fail-closed default never appli
 - **Test level:** unit
 
 ### S225-7: `/v1/system` while flagd hangs
-- **Given** flagd hangs after a good read
+- **Given** flagd hangs after a good read, and Temporal and a probe hang too
 - **When** `GET /v1/system`
-- **Then** it answers in under 4 s, every class and self-hosting row is killed, flagd is not ok, rows are sorted
+- **Then** it answers in under 4 s, components stay in the order flagd, temporal, probes, every class and self-hosting row is killed, flagd is not ok, rows are sorted
   and no provider error text appears
 - **Test level:** unit (HTTP handler over the fake flagd)
 

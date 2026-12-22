@@ -193,3 +193,17 @@ func TestCancelledCallerIsNeverToldNotKilled(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	}
 }
+
+// endedContext reports cancellation but never closes Done, so read must take the provider's
+// answer and can only refuse it by checking Err afterwards.
+type endedContext struct{ context.Context }
+
+func (endedContext) Done() <-chan struct{} { return nil }
+func (endedContext) Err() error            { return context.Canceled }
+
+// spec: S225-6
+func TestAnswerToAnEndedContextIsRefused(t *testing.T) {
+	killed, reason, err := deafChecker(t, nil).read(endedContext{context.Background()}, GlobalFlag)
+	require.True(t, killed, reason)
+	require.ErrorIs(t, err, context.Canceled)
+}

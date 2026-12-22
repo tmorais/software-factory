@@ -333,15 +333,15 @@ func (s *Server) system(ctx context.Context) System {
 		classes = append(classes, string(c))
 	}
 	sort.Strings(classes)
-	// Flags are read concurrently so a hung flagd costs one check limit, not one per row (spec 225).
+	// Every dependency is asked concurrently, so hung ones cost one time limit, not the sum (spec 225).
+	var wg sync.WaitGroup
 	var rows []KillState
-	var reads sync.WaitGroup
 	if s.Kill != nil {
 		rows = make([]KillState, len(classes))
 		for i, c := range classes {
-			reads.Add(1)
+			wg.Add(1)
 			go func() {
-				defer reads.Done()
+				defer wg.Done()
 				killed, reason, err := s.Kill.Killed(ctx, c)
 				rows[i] = KillState{WorkClass: workorder.WorkClass(c), Killed: killed, Reason: reason}
 				if err != nil {
@@ -350,8 +350,29 @@ func (s *Server) system(ctx context.Context) System {
 			}()
 		}
 	}
+	var temporal *Component
+	if hc, ok := s.Runner.(HealthChecker); ok {
+		temporal = &Component{Name: "temporal", OK: true}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if err := hc.Health(hctx); err != nil {
+				temporal.OK, temporal.Detail = false, "unreachable"
+			}
+		}()
+	}
+	results := make([]Component, len(s.Probes))
+	for i, p := range s.Probes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i] = probe(ctx, p)
+		}()
+	}
 	sys.SelfHostingKill = s.selfHostingKill(ctx)
-	reads.Wait()
+	wg.Wait()
 	if s.Kill != nil {
 		sys.KillSwitch = rows
 		fc := Component{Name: "flagd", OK: true}
@@ -362,25 +383,9 @@ func (s *Server) system(ctx context.Context) System {
 		}
 		sys.Components = append(sys.Components, fc)
 	}
-	if hc, ok := s.Runner.(HealthChecker); ok {
-		hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		c := Component{Name: "temporal", OK: true}
-		if err := hc.Health(hctx); err != nil {
-			c.OK, c.Detail = false, "unreachable"
-		}
-		cancel()
-		sys.Components = append(sys.Components, c)
+	if temporal != nil {
+		sys.Components = append(sys.Components, *temporal)
 	}
-	results := make([]Component, len(s.Probes))
-	var wg sync.WaitGroup
-	for i, p := range s.Probes {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			results[i] = probe(ctx, p)
-		}()
-	}
-	wg.Wait()
 	sys.Components = append(sys.Components, results...)
 	sys.CheckedAt = time.Now().UTC()
 	sys.TemporalUI = s.localTemporalUI()

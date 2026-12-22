@@ -1,6 +1,9 @@
 package api
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -14,6 +17,14 @@ import (
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
+// hungHealth is a Runner whose Temporal health check answers only when its time limit ends.
+type hungHealth struct{ Runner }
+
+func (hungHealth) Health(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
 // spec: S225-7
 func TestSystemAnswersWhileFlagdHangs(t *testing.T) {
 	f := flagdtest.New(t)
@@ -21,6 +32,10 @@ func TestSystemAnswersWhileFlagdHangs(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, openfeature.SetNamedProviderAndWait(t.Name(), p))
 	t.Cleanup(p.Shutdown)
+	release := make(chan struct{})
+	agent := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(agent.Close)
+	t.Cleanup(func() { close(release) })
 	s := &Server{Kill: killswitch.NewOpenFeatureChecker(openfeature.NewClient(t.Name()))}
 
 	sys, _ := systemBody(t, s)
@@ -29,7 +44,9 @@ func TestSystemAnswersWhileFlagdHangs(t *testing.T) {
 		require.False(t, k.Killed, k.WorkClass)
 	}
 
+	// Temporal and the agent probe hang too: their limits must not add to the flag limit.
 	f.Hang()
+	s.Runner, s.Probes = hungHealth{}, []Probe{{Name: "agent", URL: agent.URL}}
 	start := time.Now()
 	sys, body := systemBody(t, s)
 	require.Less(t, time.Since(start), 4*time.Second)
@@ -43,7 +60,11 @@ func TestSystemAnswersWhileFlagdHangs(t *testing.T) {
 		require.Equal(t, "flag unreadable", k.Error, k.WorkClass)
 	}
 	require.True(t, slices.IsSorted(classes), classes)
-	require.Contains(t, sys.Components, Component{Name: "flagd", Detail: "flag evaluation failed (fail-closed: treated as killed)"})
+	require.Equal(t, []Component{
+		{Name: "flagd", Detail: "flag evaluation failed (fail-closed: treated as killed)"},
+		{Name: "temporal", Detail: "unreachable"},
+		{Name: "agent", Detail: "unreachable"},
+	}, sys.Components)
 	require.NotContains(t, body, "deadline")
 	require.NotContains(t, body, "127.0.0.1:")
 }
