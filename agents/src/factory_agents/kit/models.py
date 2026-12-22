@@ -34,12 +34,13 @@ DEFAULT_MODEL_ID = {
 }
 
 # Placeholder price table (P12): replace with the gateway price table once it exists.
-# Local models cost $0, but tokens are still counted so budget telemetry stays comparable.
+# The ollama price is NOMINAL, not money billed (P12, ADR-0025, spec 222): the Sonnet rate, so that local runs
+# count against max_usd.
 _PRICES = {
     # Unknown Anthropic ids are priced at the most expensive listed model: budget errs toward stopping early.
     "anthropic": Price(usd_per_mtok_in=4.0, usd_per_mtok_out=20.0),
     "bedrock": Price(usd_per_mtok_in=3.0, usd_per_mtok_out=15.0),
-    "ollama": Price(usd_per_mtok_in=0.0, usd_per_mtok_out=0.0),
+    "ollama": Price(usd_per_mtok_in=2.0, usd_per_mtok_out=10.0),
 }
 
 

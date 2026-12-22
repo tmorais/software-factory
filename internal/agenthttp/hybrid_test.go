@@ -46,6 +46,7 @@ func TestHybrid(t *testing.T) {
 		{"blocked", 0, 2, []string{"plan", "implement", "verify", "review"}},
 		{"failed verification", 0, 1, []string{"plan", "implement", "verify"}},
 		{"budget", 4.5, 1, []string{"plan"}},
+		{"local cost uses up review budget", 3, 2, []string{"plan", "implement", "verify"}}, // spec: S222-5
 		{"killed", 0, 0, nil},
 		{"stop planning", 0, 0, nil},
 		{"stop implementation", 0, 1, []string{"plan"}},
@@ -99,7 +100,11 @@ func TestHybrid(t *testing.T) {
 					_, _ = w.Write([]byte("{}"))
 					return
 				}
-				reply(w, "implement", "done", "ollama/test", 0)
+				local := 0.0
+				if tc.name == "local cost uses up review budget" {
+					local = 1
+				}
+				reply(w, "implement", "done", "ollama/test", local)
 			}
 			ci := serve(func(w http.ResponseWriter, p map[string]any) {
 				stages = append(stages, "verify")

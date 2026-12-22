@@ -71,6 +71,11 @@ test("the Work Order page shows the record and the timeline in order", () => {
   assert.equal(pr.attrs.href, "https://github.com/acme/api/pull/7");
 });
 
+// spec: S222-4
+test("run spend says local token prices are nominal", () => {
+  assert.match(textOf(workOrderView("wo-1", ok(record()), ok(emptyTl))), /local model tokens are priced at a nominal rate, not money billed/);
+});
+
 // spec: S41-3
 test("an empty timeline explains why", () => {
   const unavailable = textOf(workOrderView("wo-1", ok(record()), ok({ ...emptyTl, source: "unavailable" })));

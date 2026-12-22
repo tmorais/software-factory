@@ -1,0 +1,35 @@
+--- tail
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.366s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	3.504s
+ok  	github.com/tmorais/software-factory/deploy/local	0.872s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	17.732s
+ok  	github.com/tmorais/software-factory/internal/api	3.481s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.567s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.146s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	5.751s
+ok  	github.com/tmorais/software-factory/internal/forge	1.869s
+ok  	github.com/tmorais/software-factory/internal/killswitch	9.814s
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
+ok  	github.com/tmorais/software-factory/internal/lander	1.117s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.700s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.528s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.453s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.557s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.210s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.532s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.444s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.198s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.153s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	2.697s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv244/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 30%]
+........................................................................ [ 60%]
+........................................................................ [ 90%]
+........................                                                 [100%]
+240 passed in 16.38s

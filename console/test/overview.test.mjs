@@ -108,6 +108,12 @@ test("agent spend is labelled as a sampled lower bound and never as total cost",
   assert.match(text(stats({ spend: { agent_usd: null, sample: 0, reason: "audit read failed" } })), /sampled\) Unavailable: audit read failed/);
 });
 
+// spec: S222-4
+test("sampled agent spend says local token prices are nominal", () => {
+  const t = text(stats({ spend: { agent_usd: 0.42, sample: 1, reason: "" } }));
+  assert.match(t, /local model tokens are priced at a nominal rate, not money billed/);
+});
+
 // spec: S94-4
 test("durations read in human units", () => {
   assert.equal(fmtDuration(45), "45s");
