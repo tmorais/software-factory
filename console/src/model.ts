@@ -106,6 +106,8 @@ export interface System {
   checked_at?: string;
   temporal_ui?: string;
   kill_switch: KillState[];
+  /** Not a work class. Absent means unknown, which is treated as killed (spec 218). */
+  self_hosting_kill?: { killed: boolean; error?: string };
   components: Component[];
 }
 

@@ -147,6 +147,7 @@ export function createApi(fetchFn: FetchLike): Api {
           if (typeof k["error"] === "string" && k["error"] !== "") ks.error = k["error"];
           return ks;
         }),
+        self_hosting_kill: selfHostingKill(body["self_hosting_kill"]),
         components: arr(body["components"]).map((c) => {
           const comp: System["components"][number] = { name: str(c["name"]), ok: c["ok"] === true };
           if (typeof c["detail"] === "string" && c["detail"] !== "") comp.detail = c["detail"];
@@ -178,6 +179,13 @@ function toSummary(o: Record<string, unknown>): ListPage["items"][number] {
     };
   }
   return s;
+}
+
+/** Fails closed (invariant 3): only a boolean `killed` with no `error` key is taken at its word. */
+function selfHostingKill(v: unknown): NonNullable<System["self_hosting_kill"]> {
+  if (isObject(v) && typeof v["killed"] === "boolean" && !("error" in v)) return { killed: v["killed"] };
+  const error = isObject(v) && typeof v["error"] === "string" && v["error"] !== "" ? v["error"] : "missing or malformed value";
+  return { killed: true, error };
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
