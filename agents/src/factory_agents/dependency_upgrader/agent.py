@@ -1,17 +1,29 @@
-"""Dependency-upgrade agent (charter class A4-capable). Builds a Strands Agent
-whose tools are bound to one Work Order's sandboxed workspace."""
+"""Implementer agent for every work class (the package keeps its first name until #208).
+Builds a Strands Agent whose tools are bound to one Work Order's sandboxed workspace."""
 from __future__ import annotations
 
 from strands import Agent, tool
 from strands.hooks import BeforeModelCallEvent
 
 from factory_agents.kit.models import ModelConfig, build_model
-from factory_agents.kit.workorder import WorkOrder
+from factory_agents.kit.workorder import UnsupportedWorkOrder, WorkOrder
 from factory_agents.kit.workspace import PolicyViolation, Workspace
 
-SYSTEM_PROMPT = """You are the factory dependency-upgrade agent.
+_DO_THE_TASK = "do what the task says with the smallest correct diff"
+# One goal per work_class in contracts/workorder/v0. No default: an unknown class is refused.
+GOALS = {
+    "dependency-upgrade": "upgrade the dependency named in the task to the target version with the smallest correct diff.",
+    "bugfix": _DO_THE_TASK + ". Add or keep a test that reproduces the bug.",
+    "feature": _DO_THE_TASK + ". Add tests for the new behaviour.",
+    "refactor": _DO_THE_TASK + ". Do not change behaviour.",
+    "cve-patch": _DO_THE_TASK + ".",
+    "migration": _DO_THE_TASK + ".",
+    "flaky-test": _DO_THE_TASK + ".",
+}
+
+SYSTEM_PROMPT = """You are the factory {work_class} agent.
 Work Order {id} for {repo} (base {base}). Autonomy {level}.
-Goal: upgrade the dependency named in the task to the target version with the smallest correct diff.
+Goal: {goal}
 Rules:
 - Never edit tests to make them pass by weakening assertions. The landing policy rejects that.
 - Never touch these paths: {forbidden}.
@@ -49,7 +61,10 @@ def build_tools(ws: Workspace, *, local_only: bool = False):
 
 
 def system_prompt(wo: WorkOrder, *, local_only: bool = False) -> str:
+    if wo.work_class not in GOALS:
+        raise UnsupportedWorkOrder(f"work_class {wo.work_class!r} not supported")
     return SYSTEM_PROMPT.format(
+        work_class=wo.work_class, goal=GOALS[wo.work_class],
         verification=("You have two model turns. Read required files first, then write. Factoryd verifies separately."
                       if local_only else
                       "Run `verify` after your change. Stop when it passes, or after 3 failed attempts, and explain why."),
