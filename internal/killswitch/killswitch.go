@@ -4,7 +4,10 @@ package killswitch
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -25,6 +28,9 @@ const DefaultSelfRepo = "tmorais/software-factory"
 
 // checkTimeout bounds one whole Killed or KilledForRepo call (spec 225).
 const checkTimeout = time.Second
+
+// errProviderPanic stands in for the panic value, which may hold anything and is never repeated (spec 228).
+var errProviderPanic = errors.New("flag provider panicked")
 
 // TargetChecker is an optional Checker extension: a kill check scoped to the target repo.
 // It answers false for repos it does not govern and fails closed for the ones it does.
@@ -83,7 +89,8 @@ func (c *OpenFeatureChecker) Killed(ctx context.Context, workClass string) (bool
 
 // read evaluates one kill flag, failing closed. It returns when ctx ends even if the provider
 // ignores ctx; the abandoned evaluation ends on its own and its result is dropped. An ended ctx
-// wins over an answer, so a cancelled caller is never told "not killed".
+// wins over an answer, so a cancelled caller is never told "not killed". A panicking provider
+// is recovered and counts as an error: the SDK does not recover it (spec 228).
 func (c *OpenFeatureChecker) read(ctx context.Context, key string) (bool, string, error) {
 	type result struct {
 		on  bool
@@ -91,6 +98,12 @@ func (c *OpenFeatureChecker) read(ctx context.Context, key string) (bool, string
 	}
 	done := make(chan result, 1)
 	go func() {
+		defer func() {
+			if recover() != nil {
+				slog.ErrorContext(ctx, "kill flag evaluation panicked", "flag", key, "stack", string(debug.Stack()))
+				done <- result{err: errProviderPanic}
+			}
+		}()
 		on, err := c.client.BooleanValue(ctx, key, true, openfeature.EvaluationContext{})
 		done <- result{on, err}
 	}()
