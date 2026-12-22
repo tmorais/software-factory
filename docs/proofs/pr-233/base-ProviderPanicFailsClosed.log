@@ -1,0 +1,17 @@
+panic: secret-panic-value
+
+goroutine 25 [running]:
+github.com/tmorais/software-factory/internal/killswitch.panicProvider.BooleanEvaluation(...)
+	$TMPDIR/wt-233/internal/killswitch/panic_test.go:34
+github.com/open-feature/go-sdk/openfeature.(*Client).evaluate(0x3fd8a525b400, {0x1016520f8, 0x3fd8a53f5730}, {0x100d10b7f, 0x13}, 0x0, {0x1015606e0, 0x100d61168}, {{0x0?, 0x0?}, ...}, ...)
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:728 +0xcac
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValueDetails(0x3fd8a525b400, {0x1016520f8, 0x3fd8a53f5730}, {0x100d10b7f, 0x13}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:374 +0x198
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValue(0x0?, {0x1016520f8?, 0x3fd8a53f5730?}, {0x100d10b7f?, 0x0?}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0?, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:281 +0x3c
+github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read.func1()
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:94 +0x54
+created by github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read in goroutine 21
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:93 +0xb8
+FAIL	github.com/tmorais/software-factory/internal/killswitch	0.260s
+FAIL

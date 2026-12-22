@@ -1,0 +1,47 @@
+panic: secret-panic-value
+
+goroutine 50 [running]:
+github.com/tmorais/software-factory/internal/api.panicFlags.BooleanEvaluation({0x0?}, {0x0?, 0xdd08e8b5bc0?}, {0x0?, 0x0?}, 0x0?, 0x0?)
+	$TMPDIR/wt-233/internal/api/system_panic_test.go:18 +0x48
+github.com/open-feature/go-sdk/openfeature.(*Client).evaluate(0xdd08e896100, {0x105826f18, 0xdd08e9112d0}, {0x104a39635, 0x19}, 0x0, {0x105679d90, 0x104ad61a8}, {{0x0?, 0x0?}, ...}, ...)
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:728 +0xcac
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValueDetails(0xdd08e896100, {0x105826f18, 0xdd08e9112d0}, {0x104a39635, 0x19}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:374 +0x198
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValue(0x0?, {0x105826f18?, 0xdd08e9112d0?}, {0x104a39635?, 0xf2bca11e4b3f0b99?}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0?, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:281 +0x3c
+github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read.func1()
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:94 +0x54
+created by github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read in goroutine 39
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:93 +0xb8
+panic: secret-panic-value
+
+goroutine 65 [running]:
+github.com/tmorais/software-factory/internal/api.panicFlags.BooleanEvaluation({0x0?}, {0x0?, 0xdd08e8b1bc0?}, {0x0?, 0x0?}, 0x0?, 0x0?)
+	$TMPDIR/wt-233/internal/api/system_panic_test.go:18 +0x48
+github.com/open-feature/go-sdk/openfeature.(*Client).evaluate(0xdd08e896100, {0x105826f18, 0xdd08e4e6070}, {0x104a32252, 0x13}, 0x0, {0x105679d90, 0x104ad61a8}, {{0x0?, 0x0?}, ...}, ...)
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:728 +0xcac
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValueDetails(0xdd08e896100, {0x105826f18, 0xdd08e4e6070}, {0x104a32252, 0x13}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:374 +0x198
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValue(0x0?, {0x105826f18?, 0xdd08e4e6070?}, {0x104a32252?, 0x0?}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0?, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:281 +0x3c
+github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read.func1()
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:94 +0x54
+created by github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read in goroutine 46
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:93 +0xb8
+panic: secret-panic-value
+
+goroutine 97 [running]:
+github.com/tmorais/software-factory/internal/api.panicFlags.BooleanEvaluation({0x0?}, {0x0?, 0xdd08e86bbc0?}, {0x0?, 0x0?}, 0x0?, 0x0?)
+	$TMPDIR/wt-233/internal/api/system_panic_test.go:18 +0x48
+github.com/open-feature/go-sdk/openfeature.(*Client).evaluate(0xdd08e896100, {0x105826f18, 0xdd08e5dc3f0}, {0x104a32252, 0x13}, 0x0, {0x105679d90, 0x104ad61a8}, {{0x0?, 0x0?}, ...}, ...)
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:728 +0xcac
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValueDetails(0xdd08e896100, {0x105826f18, 0xdd08e5dc3f0}, {0x104a32252, 0x13}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:374 +0x198
+github.com/open-feature/go-sdk/openfeature.(*Client).BooleanValue(0x0?, {0x105826f18?, 0xdd08e5dc3f0?}, {0x104a32252?, 0x0?}, 0x1, {{0x0?, 0x0?}, 0x0?}, {0x0?, ...})
+	~/go/pkg/mod/github.com/open-feature/go-sdk@v1.20.1/openfeature/client.go:281 +0x3c
+github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read.func1()
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:94 +0x54
+created by github.com/tmorais/software-factory/internal/killswitch.(*OpenFeatureChecker).read in goroutine 47
+	$TMPDIR/wt-233/internal/killswitch/killswitch.go:93 +0xb8
+FAIL	github.com/tmorais/software-factory/internal/api	0.333s
+FAIL
