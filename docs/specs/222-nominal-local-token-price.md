@@ -30,8 +30,11 @@ ADR-0025 (P12, spec 49 §6) limited nothing. The budget halt required by spec 49
   overshoot the cap. It then ends `budget-exceeded`: nothing is pushed, the cost is charged and the Work Order halts.
 - In hybrid routing (spec 87) the local implement stage now uses up budget that the frontier review needs, so a run can
   stop before review where it did not before.
-- The agent reports `cost_usd` rounded to 4 decimals (all providers, unchanged). A breach of less than 0.00005 USD can
-  round back to the cap and end `failed` instead of `halted`. It still does not land.
+- Outside hybrid routing the agent reports `cost_usd` rounded to 4 decimals (all providers, unchanged). A breach of
+  less than 0.00005 USD can round back to the cap and end `failed` instead of `halted`. It still does not land.
+- Audit events store `cost_usd` with 2 decimals and no "nominal" label (unchanged): W1 is recorded as 0.03 and
+  anything under half a cent as 0.00. The Console timeline shows these attributes, and the stats and agent-runs spend
+  totals sum the `agent.completed` ones.
 - The `budget exceeded: spent $x of $y` reason (also posted as a PR comment) does not say "nominal": the workflow does
   not know the provider. For a local run those dollars are nominal.
 - Runs recorded before this change keep their 0 cost. A running agent image keeps the old price until rebuilt.
@@ -68,7 +71,7 @@ change here; spec 49 §6 recalibrates them after 5 runs. The charge uses the tok
 - **When** the agent step spends more than that
 - **Then** the agent reports `budget-exceeded` with the cost; the Work Order is `halted` with the over-budget reason
   after exactly one agent attempt, with nothing pushed, no PR and no land
-- **Test level:** unit (agent), e2e (Temporal test server with the real HTTP runner)
+- **Test level:** unit (agent), integration (Temporal workflow test environment with the real HTTP runner)
 
 ### S222-3: Hosted prices are unchanged
 - **Given** the `anthropic` and `bedrock` providers
