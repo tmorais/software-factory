@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -102,37 +103,38 @@ func TestGitEnvPassesOnlyProxyVariables(t *testing.T) {
 }
 
 // spec: S237-3
-func TestGitErrorHidesProxyCredentials(t *testing.T) {
-	// git echoes the whole URL when an unencoded "/" or "#" in the password makes it look like a path.
-	for _, proxy := range []string{
-		"http://bob:s3cr/etpw@proxy.invalid:3128",
-		"bob:s3cr#etpw@proxy.invalid:3128",
-		"http:///bob:s3cretpw@proxy.invalid",
+func TestGitErrorWithheldWhenProxyHasCredentials(t *testing.T) {
+	stub, _ := proxyStub(t, http.StatusProxyAuthRequired)
+	host := strings.TrimPrefix(stub, "http://")
+	// git decodes and re-encodes userinfo before printing it, so these never appear as configured.
+	for name, proxy := range map[string]string{
+		"plus in user":          "http://bob+ci@" + host,
+		"token as user":         "http://AbC+dEf=@" + host,
+		"backslash in user":     "http://CORP%5cbob@" + host,
+		"at in user, plus, at":  "http://bob@corp.example:s3cr+et=pw@" + host,
+		"at in user, slash":     "http://bob@corp.example:s3cr%2fetpw@" + host,
+		"at in user, bang":      "http://bob@corp.example:s3cr!etpw@" + host,
+		"malformed, slash":      "http://bob:s3cr/etpw@proxy.invalid:3128",
+		"malformed, no scheme":  "bob:s3cr#etpw@proxy.invalid:3128",
+		"malformed, three /":    "http:///bob:s3cretpw@proxy.invalid",
+		"user and password set": "http://bob:s3cretpw@" + host,
 	} {
-		t.Run(proxy, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			clearProxyEnv(t)
-			t.Setenv("HTTPS_PROXY", proxy)
-			_, err := bareRepo(t).Run(context.Background(), "fetch", "https://github.invalid/o/r.git")
-			require.ErrorContains(t, err, "***@proxy.invalid")
-			for _, secret := range []string{"bob", "s3cr"} {
-				require.NotContains(t, err.Error(), secret)
-			}
+			g := bareRepo(t)
+			t.Setenv("https_proxy", proxy)
+			_, err := g.Run(context.Background(), "fetch", "https://github.invalid/o/r.git")
+			require.EqualError(t, err, "git fetch: exit status 128: git output withheld: the proxy URL has credentials")
 		})
 	}
-	t.Run("user name only, prompt for password", func(t *testing.T) {
-		clearProxyEnv(t)
-		url, _ := proxyStub(t, http.StatusProxyAuthRequired)
-		t.Setenv("https_proxy", "http://bob@"+url[len("http://"):])
-		_, err := bareRepo(t).Run(context.Background(), "fetch", "https://github.invalid/o/r.git")
-		require.ErrorContains(t, err, "***@127.0.0.1")
-		require.NotContains(t, err.Error(), "bob")
-	})
 }
 
 // spec: S237-3
-func TestRedactProxyPercentEncodedPassword(t *testing.T) {
+func TestGitErrorKeepsStderrWithoutProxyCredentials(t *testing.T) {
 	clearProxyEnv(t)
-	t.Setenv("HTTP_PROXY", "http://bob:p%40ss@proxy.invalid:3128")
-	require.Equal(t, "*** and ***, http://***@proxy.invalid",
-		redactProxy("p%40ss and p@ss, http://bob:p%40ss@proxy.invalid"))
+	url, _ := proxyStub(t, http.StatusForbidden)
+	t.Setenv("HTTPS_PROXY", url)
+	t.Setenv("NO_PROXY", "user@internal.invalid") // not a proxy URL
+	_, err := bareRepo(t).Run(context.Background(), "fetch", "https://github.invalid/o/r.git")
+	require.ErrorContains(t, err, "CONNECT tunnel failed, response 403")
 }

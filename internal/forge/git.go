@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -41,7 +40,8 @@ var gitSafety = []string{
 // proxyEnv is the only way out of the local profile's internal networks (ADR-0020).
 var proxyEnv = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"}
 
-// Run executes git with the safety flags. Errors never include args or env.
+// Run executes git with the safety flags. Errors never include args or env, and omit git's output when a
+// proxy URL has credentials.
 func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 	out, err := g.runRaw(ctx, args...)
 	return strings.TrimSpace(out), err
@@ -85,7 +85,11 @@ func (g Git) runRaw(ctx context.Context, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, redactProxy(Redact(strings.TrimSpace(stderr.String()), tok)))
+		msg := Redact(strings.TrimSpace(stderr.String()), tok)
+		if proxyHasCredentials() {
+			msg = "git output withheld: the proxy URL has credentials"
+		}
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, msg)
 	}
 	return stdout.String(), nil
 }
@@ -136,32 +140,15 @@ func Redact(s, token string) string {
 	return strings.ReplaceAll(s, base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token)), "***")
 }
 
-// redactProxy removes the credentials of any configured proxy URL from s, which git may echo. It splits
-// on the last "@" instead of parsing the URL: the malformed values that get echoed do not parse.
-func redactProxy(s string) string {
+// proxyHasCredentials reports whether a proxy URL carries userinfo. git decodes and re-encodes it before
+// echoing it, so it cannot be reliably matched in git's output.
+func proxyHasCredentials() bool {
 	for _, k := range proxyEnv {
-		v := os.Getenv(k)
-		if _, rest, ok := strings.Cut(v, "://"); ok {
-			v = rest
-		}
-		v = strings.TrimLeft(v, "/")
-		at := strings.LastIndex(v, "@")
-		if at <= 0 || strings.EqualFold(k, "NO_PROXY") {
-			continue
-		}
-		user, pass, _ := strings.Cut(v[:at], ":")
-		s = strings.ReplaceAll(s, v[:at]+"@", "***@")
-		if user != "" {
-			s = strings.ReplaceAll(s, user+"@", "***@")
-		}
-		if pass != "" {
-			s = strings.ReplaceAll(s, pass, "***")
-			if dec, err := url.PathUnescape(pass); err == nil {
-				s = strings.ReplaceAll(s, dec, "***")
-			}
+		if !strings.EqualFold(k, "NO_PROXY") && strings.Contains(os.Getenv(k), "@") {
+			return true
 		}
 	}
-	return s
+	return false
 }
 
 // NonRetryable wraps err as a Temporal application error that is not retried.
