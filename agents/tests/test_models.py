@@ -41,9 +41,21 @@ def test_bad_max_tokens():
         ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "ollama", "FACTORY_MODEL_MAX_TOKENS": "lots"})
 
 
-def test_local_models_are_free_but_priced():
-    assert ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "ollama"}).price().usd_per_mtok_out == 0.0
-    assert ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic"}).price().usd_per_mtok_out > 0.0
+@pytest.mark.parametrize(
+    ("provider", "model_id", "want"),
+    [
+        ("ollama", "", (2.0, 10.0)),
+        ("ollama", "any-other-model", (2.0, 10.0)),
+        ("anthropic", "claude-opus-5-5", (4.0, 20.0)),
+        ("anthropic", "claude-sonnet-5-5", (2.0, 10.0)),
+        ("anthropic", "claude-haiku-5-5", (0.10, 0.50)),
+        ("anthropic", "claude-unknown", (4.0, 20.0)),
+        ("bedrock", "some-profile", (3.0, 15.0)),
+    ],
+)
+def test_price_table(provider, model_id, want):  # spec: S222-1, S222-3
+    p = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": provider, "FACTORY_MODEL_ID": model_id}).price()
+    assert (p.usd_per_mtok_in, p.usd_per_mtok_out) == want
 
 
 def test_build_ollama_model():

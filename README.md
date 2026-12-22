@@ -139,6 +139,9 @@ Override `FACTORY_MODEL_ID` for the writer or `FACTORY_FRONTIER_MODEL_ID` for Cl
 Use `make up-app` to start the services. For host deployments set `FRONTIER_URL`,
 `AGENT_URL` and `CI_URL` to their respective Strands and CI endpoints.
 
+Local Ollama tokens are priced at a nominal 2 USD (input) and 10 USD (output) per million, so they count against
+`max_usd`; nothing is billed for them ([spec 222](docs/specs/222-nominal-local-token-price.md)).
+
 A missing provider, failed verification, exhausted budget or blocked review stops publication.
 There is no automatic fallback. `FACTORY_AGENT=http` selects the single-provider runner.
 `FACTORY_AGENT=fake` runs the offline demo. Post-push CI, risk and landing still default

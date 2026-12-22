@@ -415,8 +415,15 @@ func prBody(wo workorder.WorkOrder, ar agentResponse, link string) string {
 	if link != "" {
 		return fmt.Sprintf("%s\n\nOpened by the software factory for Work Order `%s`.\n", link, wo.ID)
 	}
-	return fmt.Sprintf("Opened by the software factory.\n\n- Work Order: `%s` (%s, autonomy %s)\n- Model: `%s`, cost $%.4f\n- Verification: `%s`\n\n### Agent summary\n%s\n",
-		wo.ID, wo.WorkClass, wo.AutonomyLevel, ar.Model, ar.CostUSD, wo.Plan.VerificationCommand, truncate(ar.Summary, 8000))
+	// Local tokens have a nominal price (spec 222); a hybrid Model lists every stage, so its total mixes both.
+	note := ""
+	if strings.HasPrefix(ar.Model, "ollama/") {
+		note = " (nominal local-model price, not money billed)"
+	} else if strings.Contains(ar.Model, "ollama/") {
+		note = " (includes a nominal local-model cost, not money billed)"
+	}
+	return fmt.Sprintf("Opened by the software factory.\n\n- Work Order: `%s` (%s, autonomy %s)\n- Model: `%s`, cost $%.4f%s\n- Verification: `%s`\n\n### Agent summary\n%s\n",
+		wo.ID, wo.WorkClass, wo.AutonomyLevel, ar.Model, ar.CostUSD, note, wo.Plan.VerificationCommand, truncate(ar.Summary, 8000))
 }
 
 // ReportTerminal uses the same installation and repo as the PR creator.

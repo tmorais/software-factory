@@ -73,3 +73,24 @@ def test_http_500_includes_cost_usd():  # spec: S66-8
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+class DoneAgent:
+    def __init__(self, usage):
+        self.usage = usage
+
+    def __call__(self, task):
+        return SimpleNamespace(metrics=SimpleNamespace(accumulated_usage=self.usage))
+
+
+def test_local_run_is_charged_the_nominal_price(wired):  # spec: S222-1
+    out = handler.handle(wired(DoneAgent({"inputTokens": 8_415, "outputTokens": 895})))
+    assert (out["status"], out["cost_usd"]) == ("completed", 0.0258)
+
+
+def test_local_run_over_a_small_cap_is_budget_exceeded(wired):  # spec: S222-2
+    payload = wired(DoneAgent({"inputTokens": 4_000, "outputTokens": 500}))
+    payload["work_order"]["policy"]["budget"]["max_usd"] = 0.01
+    out = handler.handle(payload)
+    assert out["status"].startswith("budget-exceeded")
+    assert out["cost_usd"] == 0.013

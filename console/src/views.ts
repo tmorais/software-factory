@@ -24,6 +24,9 @@ export function fmtTime(iso: string): string {
   return new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC";
 }
 
+// Spec 222. The read model has no provider per run, so this is shown for every run.
+const LOCAL_PRICE_NOTE = "local model tokens are priced at a nominal rate, not money billed";
+
 export function fmtUsd(n: number): string {
   return `$${n.toFixed(2)}`;
 }
@@ -226,7 +229,7 @@ export function workOrderView(id: string, record: Loaded<WorkOrderRecord>, timel
       : run?.pr_number !== undefined && run.pr_number > 0
         ? `#${run.pr_number}`
         : undefined;
-  const spent = run ? `${fmtUsd(run.spent_usd)} of ${fmtUsd(wo.policy.budget.max_usd)}` : `budget ${fmtUsd(wo.policy.budget.max_usd)}`;
+  const spent = run ? `${fmtUsd(run.spent_usd)} of ${fmtUsd(wo.policy.budget.max_usd)} (${LOCAL_PRICE_NOTE})` : `budget ${fmtUsd(wo.policy.budget.max_usd)}`;
   return h(
     "section",
     { "aria-labelledby": "view-heading" },
@@ -592,7 +595,7 @@ export function overviewView(result: Loaded<Stats>): VElement {
             st.spend.agent_usd === null ? undefined : fmtUsd(st.spend.agent_usd),
             st.spend.reason,
             `Sample: ${plural(st.spend.sample, "terminal Work Order", "terminal Work Orders")}`,
-            "Lower bound, not total cost: agent step only. Excludes Auto-Fix attempts, which record no cost, and Work Orders outside the sample.",
+            `Lower bound, not total cost: agent step only. Excludes Auto-Fix attempts, which record no cost, and Work Orders outside the sample. Note: ${LOCAL_PRICE_NOTE}.`,
           ),
         ),
       ),

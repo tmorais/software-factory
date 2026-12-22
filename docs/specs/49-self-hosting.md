@@ -206,6 +206,8 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
 ### 6. Budget
 - Invariant 4 holds: the budget is enforced after every token-spending step, and a breach ends the Work Order
   `halted` before land. Exit row 5(b) makes failed attempts count too.
+- Local Ollama tokens have a nominal price (nothing is billed) so that these caps apply to them
+  ([spec 222](222-nominal-local-token-price.md)).
 - **Proposed per-Work-Order caps** (`policy.budget.max_usd`, tier `self`), to be recalibrated after the first 5 runs:
 
   | Class | `max_usd` |
