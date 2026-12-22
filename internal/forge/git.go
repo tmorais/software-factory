@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -19,7 +20,8 @@ import (
 // agent or repo code can write. Every invocation:
 //   - passes --git-dir/--work-tree explicitly (a planted .git in the tree is never consulted),
 //   - disables hooks and fsmonitor,
-//   - passes credentials per command via GIT_CONFIG_* env, never in a remote URL or config file.
+//   - passes credentials per command via GIT_CONFIG_* env, never in a remote URL or config file,
+//   - runs with a clean environment; of the process's variables only PATH and the proxy settings reach git (ADR-0020).
 type Git struct {
 	GitDir   string
 	WorkTree string      // empty for bare operations
@@ -35,6 +37,9 @@ var gitSafety = []string{
 	"-c", "protocol.ext.allow=never",
 	"-c", "commit.gpgsign=false",
 }
+
+// proxyEnv is the only way out of the local profile's internal networks (ADR-0020).
+var proxyEnv = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"}
 
 // Run executes git with the safety flags. Errors never include args or env.
 func (g Git) Run(ctx context.Context, args ...string) (string, error) {
@@ -80,7 +85,7 @@ func (g Git) runRaw(ctx context.Context, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, Redact(strings.TrimSpace(stderr.String()), tok))
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, redactProxy(Redact(strings.TrimSpace(stderr.String()), tok)))
 	}
 	return stdout.String(), nil
 }
@@ -106,6 +111,11 @@ func (g Git) env(token string) []string {
 		"GIT_COMMITTER_NAME=software-factory",
 		"GIT_COMMITTER_EMAIL=factory@users.noreply.github.com",
 	}
+	for _, k := range proxyEnv {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
 	if token != "" {
 		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 		env = append(env,
@@ -124,6 +134,34 @@ func Redact(s, token string) string {
 	}
 	s = strings.ReplaceAll(s, token, "***")
 	return strings.ReplaceAll(s, base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token)), "***")
+}
+
+// redactProxy removes the credentials of any configured proxy URL from s, which git may echo. It splits
+// on the last "@" instead of parsing the URL: the malformed values that get echoed do not parse.
+func redactProxy(s string) string {
+	for _, k := range proxyEnv {
+		v := os.Getenv(k)
+		if _, rest, ok := strings.Cut(v, "://"); ok {
+			v = rest
+		}
+		v = strings.TrimLeft(v, "/")
+		at := strings.LastIndex(v, "@")
+		if at <= 0 || strings.EqualFold(k, "NO_PROXY") {
+			continue
+		}
+		user, pass, _ := strings.Cut(v[:at], ":")
+		s = strings.ReplaceAll(s, v[:at]+"@", "***@")
+		if user != "" {
+			s = strings.ReplaceAll(s, user+"@", "***@")
+		}
+		if pass != "" {
+			s = strings.ReplaceAll(s, pass, "***")
+			if dec, err := url.PathUnescape(pass); err == nil {
+				s = strings.ReplaceAll(s, dec, "***")
+			}
+		}
+	}
+	return s
 }
 
 // NonRetryable wraps err as a Temporal application error that is not retried.
