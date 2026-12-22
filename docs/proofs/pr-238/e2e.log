@@ -1,2 +1,2 @@
 cd test/e2e && go test -count=1 ./...
-ok  	github.com/tmorais/software-factory/test/e2e	5.901s
+ok  	github.com/tmorais/software-factory/test/e2e	6.836s

@@ -1,34 +1,34 @@
 go test ./...
 ?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
-ok  	github.com/tmorais/software-factory/cmd/factoryd	4.414s
-ok  	github.com/tmorais/software-factory/cmd/wocompile	3.453s
-ok  	github.com/tmorais/software-factory/deploy/local	0.896s
-ok  	github.com/tmorais/software-factory/internal/agenthttp	17.160s
-ok  	github.com/tmorais/software-factory/internal/api	3.712s
-ok  	github.com/tmorais/software-factory/internal/archtest	0.712s
-ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.156s
-ok  	github.com/tmorais/software-factory/internal/cicontainer	5.432s
-ok  	github.com/tmorais/software-factory/internal/forge	0.919s
-ok  	github.com/tmorais/software-factory/internal/killswitch	9.823s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.522s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	3.528s
+ok  	github.com/tmorais/software-factory/deploy/local	0.863s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	17.083s
+ok  	github.com/tmorais/software-factory/internal/api	3.465s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.489s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	(cached)
+ok  	github.com/tmorais/software-factory/internal/cicontainer	5.434s
+ok  	github.com/tmorais/software-factory/internal/forge	1.067s
+ok  	github.com/tmorais/software-factory/internal/killswitch	9.824s
 ?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
 ?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
-ok  	github.com/tmorais/software-factory/internal/lander	1.116s
-ok  	github.com/tmorais/software-factory/internal/playbook	0.442s
+ok  	github.com/tmorais/software-factory/internal/lander	1.111s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.456s
 ?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
-ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.519s
-ok  	github.com/tmorais/software-factory/internal/queueview	0.179s
-ok  	github.com/tmorais/software-factory/internal/risk/rules	0.542s
-ok  	github.com/tmorais/software-factory/internal/selfruntime	0.469s
-ok  	github.com/tmorais/software-factory/internal/telemetry	0.281s
-ok  	github.com/tmorais/software-factory/internal/wocompile	0.191s
-ok  	github.com/tmorais/software-factory/internal/workorder	0.194s
-ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.155s
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	(cached)
+ok  	github.com/tmorais/software-factory/internal/queueview	(cached)
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.297s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	(cached)
+ok  	github.com/tmorais/software-factory/internal/telemetry	(cached)
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.189s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.205s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	(cached)
 ?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
 ?   	github.com/tmorais/software-factory/policies	[no test files]
-ok  	github.com/tmorais/software-factory/scripts	2.599s
+ok  	github.com/tmorais/software-factory/scripts	2.648s
 cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv238-wt/agents/.venv/bin/python -m pytest -q
 ........................................................................ [ 31%]
 ........................................................................ [ 62%]
 ........................................................................ [ 93%]
 ................                                                         [100%]
-232 passed in 16.58s
+232 passed in 16.45s
