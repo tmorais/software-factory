@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	"go.temporal.io/sdk/temporal"
@@ -19,7 +20,8 @@ import (
 // agent or repo code can write. Every invocation:
 //   - passes --git-dir/--work-tree explicitly (a planted .git in the tree is never consulted),
 //   - disables hooks and fsmonitor,
-//   - passes credentials per command via GIT_CONFIG_* env, never in a remote URL or config file.
+//   - passes credentials per command via GIT_CONFIG_* env, never in a remote URL or config file,
+//   - runs with a clean environment; of the process's variables only PATH and the proxy settings reach git (ADR-0020).
 type Git struct {
 	GitDir   string
 	WorkTree string      // empty for bare operations
@@ -36,7 +38,11 @@ var gitSafety = []string{
 	"-c", "commit.gpgsign=false",
 }
 
-// Run executes git with the safety flags. Errors never include args or env.
+// proxyEnv is the only way out of the local profile's internal networks (ADR-0020).
+var proxyEnv = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"}
+
+// Run executes git with the safety flags. Errors never include args or env, and omit git's output unless every
+// proxy URL is a plain scheme://host:port.
 func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 	out, err := g.runRaw(ctx, args...)
 	return strings.TrimSpace(out), err
@@ -80,7 +86,11 @@ func (g Git) runRaw(ctx context.Context, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, Redact(strings.TrimSpace(stderr.String()), tok))
+		msg := Redact(strings.TrimSpace(stderr.String()), tok)
+		if !proxiesArePlain() {
+			msg = "git output withheld: the proxy URL is not a plain scheme://host:port"
+		}
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, msg)
 	}
 	return stdout.String(), nil
 }
@@ -106,6 +116,11 @@ func (g Git) env(token string) []string {
 		"GIT_COMMITTER_NAME=software-factory",
 		"GIT_COMMITTER_EMAIL=factory@users.noreply.github.com",
 	}
+	for _, k := range proxyEnv {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
 	if token != "" {
 		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 		env = append(env,
@@ -124,6 +139,23 @@ func Redact(s, token string) string {
 	}
 	s = strings.ReplaceAll(s, token, "***")
 	return strings.ReplaceAll(s, base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token)), "***")
+}
+
+// plainProxy is a proxy URL with no userinfo, escapes, path or whitespace. A value missing its "@host"
+// still looks like a host and port (spec 237).
+var plainProxy = regexp.MustCompile(`^(https?|socks5h?)://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?/?$`)
+
+// proxiesArePlain reports whether git's output can be shown. git decodes and re-encodes what it reads from a
+// proxy URL before echoing it, so credentials cannot be reliably found in the output; instead anything that
+// is not a plain scheme://host:port withholds it.
+func proxiesArePlain() bool {
+	for _, k := range proxyEnv {
+		v := os.Getenv(k)
+		if !strings.EqualFold(k, "NO_PROXY") && v != "" && !plainProxy.MatchString(v) {
+			return false
+		}
+	}
+	return true
 }
 
 // NonRetryable wraps err as a Temporal application error that is not retried.
