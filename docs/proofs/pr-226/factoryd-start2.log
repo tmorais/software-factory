@@ -1,0 +1,5 @@
+{"time":"2026-12-22T01:41:21.593565-03:00","level":"WARN","msg":"flagd not ready; kill switch will fail closed","err":"failed to initialize default provider \"flagd\": provider initialization deadline exceeded (500ms)"}
+{"time":"2026-12-22T01:41:21.697498-03:00","level":"INFO","msg":"Started Worker","Namespace":"default","TaskQueue":"factory-playbooks","WorkerID":"[email]@"}
+{"time":"2026-12-22T01:41:21.697555-03:00","level":"INFO","msg":"worker started","task_queue":"factory-playbooks"}
+{"time":"2026-12-22T01:41:21.697602-03:00","level":"INFO","msg":"factory api listening","addr":"127.0.0.1:51252"}
+{"time":"2026-12-22T01:41:27.722247-03:00","level":"INFO","msg":"Stopped Worker","Namespace":"default","TaskQueue":"factory-playbooks","WorkerID":"[email]@"}

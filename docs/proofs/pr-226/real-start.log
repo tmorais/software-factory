@@ -1,0 +1,7 @@
+=== RUN   TestRealStartPaused
+    zz_probe_test.go:184: start: err=failed to initialize default provider "flagd": provider initialization deadline exceeded (500ms) after 502.447791ms
+    zz_probe_test.go:192: paused startup: true error code: GENERAL: deadline_exceeded: context deadline exceeded 502.220791ms
+    zz_probe_test.go:79: recovered after 2ms
+--- PASS: TestRealStartPaused (21.66s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/killswitch	21.873s

@@ -1,0 +1,17 @@
+=== RUN   TestRealAccumulation
+    zz_probe_test.go:82: warm after 4ms
+    zz_probe_test.go:307: warm: goroutines=8 conns=1
+    zz_probe_test.go:326: hung round 0: checks=1000 goroutines=51 conns=9
+    zz_probe_test.go:326: hung round 1: checks=2000 goroutines=61 conns=19
+    zz_probe_test.go:326: hung round 2: checks=3000 goroutines=62 conns=29
+    zz_probe_test.go:326: hung round 3: checks=4000 goroutines=49 conns=39
+    zz_probe_test.go:326: hung round 4: checks=5000 goroutines=56 conns=49
+    zz_probe_test.go:326: hung round 5: checks=6000 goroutines=109 conns=59
+    zz_probe_test.go:329: idle 20s still hung: goroutines=66 conns=59
+    zz_probe_test.go:82: recovered after 47ms
+    zz_probe_test.go:334: after unpause: goroutines=66 conns=59 alive=true
+    zz_probe_test.go:334: after unpause: goroutines=66 conns=59 alive=true
+    zz_probe_test.go:334: after unpause: goroutines=66 conns=59 alive=true
+--- PASS: TestRealAccumulation (111.22s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/killswitch	111.575s

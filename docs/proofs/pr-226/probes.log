@@ -1,0 +1,11 @@
+=== RUN   TestPartlyAnswered
+    zz_probe_test.go:220: partial: true "flag factory-kill-bugfix unreadable (fail-closed)" context deadline exceeded 1.002211916s
+--- PASS: TestPartlyAnswered (1.00s)
+=== RUN   TestDeafGoroutines
+    zz_probe_test.go:251: deaf: base=5 held=105 after release=5
+--- PASS: TestDeafGoroutines (2.01s)
+=== RUN   TestStartupNoWait
+    zz_probe_test.go:286: startup hung: checks=240 notKilled=0
+--- PASS: TestStartupNoWait (70.26s)
+PASS
+ok  	github.com/tmorais/software-factory/internal/killswitch	73.486s

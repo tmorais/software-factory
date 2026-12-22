@@ -1,0 +1,49 @@
+--- FAIL: TestHungFlagdAfterGoodReadFailsClosedAndRecovers (0.00s)
+    hung_test.go:83: 
+        	Error Trace:	/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/hung_test.go:59
+        	            				/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/hung_test.go:83
+        	Error:      	Should be true
+        	Test:       	TestHungFlagdAfterGoodReadFailsClosedAndRecovers
+        	Messages:   	class
+--- FAIL: TestCheckLimitBoundsHungFlagdWithoutLibraryDeadline (0.00s)
+    hung_test.go:95: 
+        	Error Trace:	/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/hung_test.go:59
+        	            				/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/hung_test.go:95
+        	Error:      	Should be true
+        	Test:       	TestCheckLimitBoundsHungFlagdWithoutLibraryDeadline
+        	Messages:   	class
+--- FAIL: TestFlagTurnedOnIsSeenByNextCheck (0.00s)
+    hung_test.go:105: 
+        	Error Trace:	/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/hung_test.go:105
+        	Error:      	Should be true
+        	Test:       	TestFlagTurnedOnIsSeenByNextCheck
+--- FAIL: TestStoppedFlagdFailsClosedAtOnceAndRecovers (0.00s)
+    hung_test.go:125: 
+        	Error Trace:	/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/hung_test.go:59
+        	            				/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/killswitch/hung_test.go:125
+        	Error:      	Should be true
+        	Test:       	TestStoppedFlagdFailsClosedAtOnceAndRecovers
+        	Messages:   	self
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/killswitch	3.799s
+--- FAIL: TestSystemAnswersWhileFlagdHangs (2.01s)
+    system_hung_test.go:54: 
+        	Error Trace:	/private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv226-wt/internal/api/system_hung_test.go:54
+        	Error:      	Not equal: 
+        	            	expected: api.SelfHostingKill{Killed:true, Error:"flag unreadable"}
+        	            	actual  : api.SelfHostingKill{Killed:false, Error:""}
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -1,4 +1,4 @@
+        	            	 (api.SelfHostingKill) {
+        	            	- Killed: (bool) true,
+        	            	- Error: (string) (len=15) "flag unreadable"
+        	            	+ Killed: (bool) false,
+        	            	+ Error: (string) ""
+        	            	 }
+        	Test:       	TestSystemAnswersWhileFlagdHangs
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/api	3.545s
+FAIL
