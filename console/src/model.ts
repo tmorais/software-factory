@@ -89,11 +89,15 @@ export interface Timeline {
   source: string;
 }
 
-export interface KillState {
-  work_class: string;
+/** One kill flag. An `error` means the state is unknown, which is treated as killed (invariant 3). */
+export interface KillFlag {
   killed: boolean;
-  reason?: string;
   error?: string;
+}
+
+export interface KillState extends KillFlag {
+  work_class: string;
+  reason?: string;
 }
 
 export interface Component {
@@ -107,7 +111,7 @@ export interface System {
   temporal_ui?: string;
   kill_switch: KillState[];
   /** Not a work class. Absent means unknown, which is treated as killed (spec 218). */
-  self_hosting_kill?: { killed: boolean; error?: string };
+  self_hosting_kill?: KillFlag;
   components: Component[];
 }
 
