@@ -1,4 +1,4 @@
-"""Runtime-neutral invocation handler for the dependency-upgrade agent.
+"""Runtime-neutral invocation handler for the implementer agent.
 
 Both entrypoints call `handle`:
   - `local.py`  — stdlib HTTP server for the local profile (ADR-0014)
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from strands import Agent
 
-from factory_agents.dependency_upgrader.agent import build_agent, local_worker
+from factory_agents.dependency_upgrader.agent import build_agent, local_worker, system_prompt
 from factory_agents.kit.budget import BudgetExceeded, BudgetGuard, partial_cost
 from factory_agents.kit.http_runtime import BadRequest, ChargedFailure
 from factory_agents.kit.models import ModelConfig, build_model
@@ -65,6 +65,7 @@ def handle(payload: dict) -> dict:
         return _run(payload, agent, cfg, payload["work_order_id"], remaining)
     try:
         wo = WorkOrder.from_dict(payload["work_order"])
+        system_prompt(wo)  # an unknown work_class is the caller's error (400, not retried)
     except (KeyError, TypeError, ValueError) as e:
         raise PayloadError(f"invalid work_order: {e}") from e
 
