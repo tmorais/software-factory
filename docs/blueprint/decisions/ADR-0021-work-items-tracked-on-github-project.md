@@ -18,7 +18,7 @@
 We will track every work item as an issue on the Software Factory project, with Pillar, ADR and Step set. Each PR closes exactly one such issue (`Closes #N`). A separate workflow, `work-item` (`.github/workflows/work-item.yml`), fails any PR whose `closingIssuesReferences` contain no issue of this repo. There is no escape hatch (no `no-issue` label).
 - Status moves to In Progress when work starts and to In Review when the PR opens. Merge moves it to Done.
 - A follow-up found mid-work gets its own issue.
-- Claude Code practice: each work item is delegated to a subagent running Sonnet 5.5 (`model: "sonnet"`) in an isolated worktree when it is self-contained. The coordinating session plans, verifies the PR and never merges. Rules live in AGENTS.md (Work tracking) and CLAUDE.md.
+- Claude Code practice: each work item is delegated to a subagent running Sonnet 5.6 (`model: "claude-sonnet-5-6"`) in an isolated worktree when it is self-contained. The coordinating session plans, verifies the PR and never merges. Rules live in AGENTS.md (Work tracking) and CLAUDE.md.
 
 ## Options considered
 | Option | Pros | Cons | Why not chosen |
@@ -46,3 +46,4 @@ n/a (Proposed).
 ## History
 - 2026-12-13: proposed.
 - 2026-12-13: the wording "the coordinating session ... never merges" is amended by ADR-0022: a reviewer agent merges every PR; the coordinating session still does not merge.
+- 2026-12-23: the implementer model is pinned to Sonnet 5.6 (#315), previously the `sonnet` alias.

@@ -80,7 +80,7 @@ class DoneAgent:
         self.usage = usage
 
     def __call__(self, task):
-        return SimpleNamespace(metrics=SimpleNamespace(accumulated_usage=self.usage))
+        return SimpleNamespace(stop_reason="end_turn", metrics=SimpleNamespace(accumulated_usage=self.usage))
 
 
 def test_local_run_is_charged_the_nominal_price(wired):  # spec: S222-1

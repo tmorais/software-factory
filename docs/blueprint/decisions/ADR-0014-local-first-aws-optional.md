@@ -96,10 +96,17 @@ contracts, and AWS SDKs live only inside `aws` adapters.
    Expect a lower land rate than frontier models; override with `FACTORY_MODEL_ID` for larger coder models.
    Revised 2026-12-11: `qwen3.8:27b` (~17 GB). In the first live end-to-end run gemma4 dropped a trailing newline and its
    Auto-Fix changed nothing (failed closed); qwen3.8:27b landed the same Work Order. `FACTORY_MODEL_PROVIDER=anthropic`
-   stays the frontier option (`claude-sonnet-5-5` default, `claude-opus-5-5`, `claude-haiku-5-5`), priced per model.
+   stays the frontier option, priced per model: plan and review default to `claude-opus-5-6` (requires 30-day data
+   retention), implementing with `anthropic` defaults to `claude-sonnet-5-6`; `claude-opus-5-5`,
+   `claude-sonnet-5-5` and `claude-haiku-5-5` stay selectable.
 
 ## History
 - 2026-12-11: Proposed. Amends ADR-0001, 0002, 0003, 0005, 0006, 0007, 0009, 0010, 0011, 0012, 0013 for the
   `local` profile, and ADR-0008 (merge queue) for both profiles. ADR-0004 unchanged.
 - 2026-12-11: Local Ollama default changed from gemma4:latest to qwen3.8:27b after the first live run.
 - 2026-12-20: Local Temporal persistence is the Temporal CLI's embedded SQLite on a project-scoped named volume, the local equivalent of Postgres-backed Temporal (production stays Aurora PostgreSQL, ADR-0007). Two-way door: local-only, swappable for Postgres without contract changes. Fitness function: restart Temporal during an `awaiting-human` run; the run resumes and lands (spec S49, row 4).
+- 2026-12-23: models split by role (#315). Plan and review (frontier) default to claude-opus-5-6, previously
+  claude-sonnet-5-5: only those stages double in list price per token ($4 / $20 against $2 / $10 per million), and they
+  require 30-day data retention; a zero-retention organization can set claude-opus-5-5 (same price). The `anthropic`
+  default used for implementing is claude-sonnet-5-6 (same price as 5.5). The hybrid implement stage stays local Ollama
+  (ADR-0026). Two-way door.

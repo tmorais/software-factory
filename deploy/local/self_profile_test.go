@@ -149,6 +149,18 @@ func TestSelfProfileOverlayChangesOnlyTheAgentToolchain(t *testing.T) {
 	require.Equal(t, plain, self)
 }
 
+// spec: S315-2
+// spec: S315-6
+func TestFrontierModelDefaultsToOpus(t *testing.T) {
+	for _, overlay := range []bool{false, true} {
+		for want, extra := range map[string][]string{"claude-opus-5-6": nil, "claude-opus-5-5": {"FACTORY_FRONTIER_MODEL_ID=claude-opus-5-5"}} {
+			var cfg struct{ Services map[string]renderedService }
+			require.NoError(t, json.Unmarshal(render(t, overlay, extra...), &cfg))
+			require.Equal(t, want, cfg.Services["frontier"].Environment["FACTORY_MODEL_ID"], "overlay=%v", overlay)
+		}
+	}
+}
+
 // spec: S243-5
 func TestAgentContextSizeReachesTheContainer(t *testing.T) {
 	for _, overlay := range []bool{false, true} {

@@ -29,7 +29,7 @@ PROVIDERS = ("anthropic", "ollama", "bedrock")
 
 # bedrock has no default: inference-profile ids vary by account and region, so FACTORY_MODEL_ID is required.
 DEFAULT_MODEL_ID = {
-    "anthropic": "claude-sonnet-5-5",
+    "anthropic": "claude-sonnet-5-6",
     # ~17 GB. Landed the live sandbox run (2026-12-11); gemma4 dropped a trailing newline and its Auto-Fix
     # changed nothing; llama3.1:8b misread tool output. Override with FACTORY_MODEL_ID.
     "ollama": "qwen3.8:27b",
@@ -46,7 +46,7 @@ _PRICES = {
 }
 
 
-# Per-model list prices (USD per 1M tokens, first-party API). FACTORY_MODEL_ID picks one; the default is Sonnet.
+# Per-model list prices (USD per 1M tokens, first-party API). FACTORY_MODEL_ID picks one; the default is Sonnet 5.6.
 _MODEL_PRICES = {
     "claude-opus-5-6": Price(usd_per_mtok_in=4.0, usd_per_mtok_out=20.0),
     "claude-opus-5-5": Price(usd_per_mtok_in=4.0, usd_per_mtok_out=20.0),
