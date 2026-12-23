@@ -92,6 +92,12 @@ class FakeGH:
         return json.dumps(self.issues[part])
 
 
+@pytest.fixture(autouse=True)
+def baseline(monkeypatch):
+    """Fixtures are dated around this value; the script's own moves with each CI fix."""
+    monkeypatch.setattr(cp, "BASELINE", "2026-12-11T00:00:00Z")
+
+
 @pytest.fixture
 def gh():
     return FakeGH()

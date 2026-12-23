@@ -17,7 +17,7 @@ import io
 import json
 import os
 import re
-import subprocess
+import subprocess  # nosec B404
 import sys
 import tarfile
 import tempfile
@@ -51,7 +51,7 @@ Exporter = Callable[[Path], None]
 
 
 def gh_runner(args: list[str]) -> str:
-    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, timeout=60).stdout
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, timeout=60).stdout  # nosec B603 B607
 
 
 def _ts(s: str) -> datetime:
@@ -218,7 +218,7 @@ def _trend_svg(days: list[tuple[str, dict[str, Any]]]) -> str:
         out.append(f'<line class="grid" x1="50" x2="690" y1="{y(v)}" y2="{y(v)}"/><text x="4" y="{y(v) + 4}">{v} s</text>')
     limit = y(OBJECTIVE_SECONDS)
     out.append(f'<line class="th" x1="50" x2="690" y1="{limit}" y2="{limit}"/>'
-               f'<text x="690" y="{limit - 4}" text-anchor="end">objective {OBJECTIVE_SECONDS} s</text>')
+               f'<text x="52" y="{limit - 4}">objective {OBJECTIVE_SECONDS} s</text>')
     for key, cls in (("p50", "a"), ("p99", "b")):
         points = " ".join(f"{x(i)},{y(s[key])}" for i, (_, s) in enumerate(days))
         out.append(f'<polyline class="{cls}" points="{points}"/>')
@@ -337,8 +337,8 @@ def alert(gh: Runner, repo: str, pr: dict[str, Any], now: datetime) -> int:
 def export_main(dest: Path) -> None:
     """A copy of origin/main, so the agent never sees a developer's checkout."""
     git = ["git", "-C", str(ROOT)]
-    subprocess.run([*git, "fetch", "--quiet", "origin", "main"], check=True, capture_output=True, timeout=120)
-    tar = subprocess.run([*git, "archive", "--format=tar", "origin/main"], check=True, capture_output=True,
+    subprocess.run([*git, "fetch", "--quiet", "origin", "main"], check=True, capture_output=True, timeout=120)  # nosec B603
+    tar = subprocess.run([*git, "archive", "--format=tar", "origin/main"], check=True, capture_output=True,  # nosec B603
                          timeout=120).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
         archive.extractall(dest, filter="data")
@@ -349,7 +349,7 @@ def claude_runner(prompt: str, cwd: Path) -> str:
     env = {k: v for k, v in os.environ.items()
            if k in ("HOME", "PATH", "USER", "LANG", "TMPDIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
            or k.startswith("ANTHROPIC_")}
-    out = subprocess.run(AGENT_ARGS, input=prompt, cwd=cwd, env=env, check=True, capture_output=True, text=True,
+    out = subprocess.run(AGENT_ARGS, input=prompt, cwd=cwd, env=env, check=True, capture_output=True, text=True,  # nosec B603
                          timeout=AGENT_SECONDS).stdout
     reply = json.loads(out)
     if reply.get("is_error") or reply.get("subtype") != "success":
