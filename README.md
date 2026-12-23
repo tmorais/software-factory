@@ -333,8 +333,8 @@ flowchart TB
     classDef planned fill:#56616f,stroke:#ffffff,color:#ffffff,stroke-dasharray:5 4
 ```
 
-The volumes are trust boundaries: the agent writes `workspace`, and only `factoryd` can see `gitdata`, the GitHub
-credential and Postgres.
+The volumes are trust boundaries: the agent writes `workspace`, and only `factoryd` can see `gitdata` and the GitHub
+credential.
 
 `frontier` is used only in the default `hybrid` mode. `FACTORY_AGENT=http` sends the whole task to `agent-upgrader`.
 The optional `otel` profile adds a collector and Jaeger (table below); they are left out of the diagram.
