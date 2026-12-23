@@ -101,3 +101,17 @@ def test_unverifiable_reviewer_holds() -> None:
     assert definition in GATE and definition in RULES
     assert "Claude Sonnet model recorded" in GATE
     assert "record `clean checkout: not verifiable`" in GATE
+    assert "`git -C <workspace> reflog` shows the reviewed head" in GATE
+    assert "record `workspace head: not verifiable`" in GATE
+    assert "shows an earlier dispatch on the same `terminal`, or the transcript shows an earlier task" in GATE
+
+
+# spec: S253-3
+# spec: S253-12
+def test_an_earlier_block_is_not_outvoted() -> None:
+    assert "not only the dispatch you were handed" in GATE
+    assert "of an earlier head when only proof files (rule below) were added on top" in GATE
+    for record in ("run-list --json", "task-list --run <id> --full", ".proofs/security/", "gh pr view N --json comments"):
+        assert record in GATE
+    assert "Hold if any returned `block`, even when another passed, unless the owner accepted" in GATE
+    assert "Hold if these records cannot be read" in GATE

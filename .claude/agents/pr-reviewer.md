@@ -140,8 +140,21 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
    - the report header names this repository, PR, dispatch reference, the reviewed head and `Verdict: pass`, and its
      `Merge base` equals `git merge-base origin/main <head>`. A review of only part of that diff does not count.
 
-   Orca does not record the checkout the worker started from or its state: record `clean checkout: not verifiable` in
-   PROOF.md. A worker workspace that is the PR's own branch worktree holds.
+   Orca records neither the commit the worker's workspace was on at launch nor its state: record
+   `clean checkout: not verifiable` in PROOF.md. Check what can be checked, and hold when:
+   - the worker's workspace (`worker-list`) is the PR's own branch worktree, or `git -C <workspace> rev-parse HEAD` or
+     `git -C <workspace> reflog` shows the reviewed head. This is git, not an Orca record: if the workspace is gone,
+     record `workspace head: not verifiable`;
+   - `worker-list` (every page) shows an earlier dispatch on the same `terminal`, or the transcript shows an earlier
+     task. Neither shows work outside Orca dispatches or dropped from the transcript, so claim no more than that.
+
+   **Other verdicts: look them up yourself**, not only the dispatch you were handed. Find every security review of the
+   current head, and of an earlier head when only proof files (rule below) were added on top: `orca orchestration
+   run-list --json`, then `task-list --run <id> --full --json` for every Run (`spec` names the PR and head, `result`
+   the verdict; use `worker-read` if it states none), the reports under `.proofs/security/` in the main checkout, and
+   `gh pr view N --json comments`. Hold if any returned `block`, even when another passed, unless the owner accepted
+   that finding on GitHub (Owner decisions, below). Hold if these records cannot be read, a review is still running,
+   or a completed one has no verdict you can find.
 
    A pass for an earlier head holds only if it is an ancestor and
    `git diff --no-renames --name-only <passed head> <head>` lists only proof files: `PROOF.md`, `*.log`, `*.xml` or

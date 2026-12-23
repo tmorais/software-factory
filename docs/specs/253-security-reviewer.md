@@ -87,9 +87,18 @@ PR, not by these tests.
 - **Test level:** unit (instructions)
 
 ### S253-11: unverifiable reviewer
-- **Given** a dispatch with no recorded Sonnet model, or whose transcript does not load the definition from `main`
+- **Given** a dispatch with no recorded Sonnet model, a transcript that does not load the definition from `main` or
+  shows an earlier task, an earlier dispatch on the same terminal, or a workspace that was at the reviewed head
 - **When** gate 9 is evaluated
 - **Then** the PR is held; what Orca does not record (the checkout) is stated as not verifiable
+- **Test level:** unit (instructions)
+
+### S253-12: an earlier block is not outvoted
+- **Given** a review of the current head, or of an earlier head with only proof files added since, returned `block`,
+  and the coordinator hands over another review that passed
+- **When** gate 9 is evaluated
+- **Then** the reviewer finds the `block` itself and holds unless the owner accepted the finding on GitHub; it also
+  holds when the review records cannot be read
 - **Test level:** unit (instructions)
 
 ## Non-functional

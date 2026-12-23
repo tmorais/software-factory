@@ -27,7 +27,8 @@ is approved. Factory green-lane runs, which take no reviewer decision, are not c
   nor the `pr-reviewer`. The `pr-reviewer` never does or waives this review.
 - **Evidence:** the coordinator passes the worker's dispatch reference and private report path. The `pr-reviewer`
   checks Orca's worker record (Sonnet model) and transcript (definition loaded from `origin/main`, whole diff read)
-  and the report header: head, and merge base equal to `git merge-base origin/main <head>` (gate 9).
+  and the report header: head, and merge base equal to `git merge-base origin/main <head>` (gate 9). It also looks up
+  every other review of that head itself: any `block` holds unless the owner accepted the finding on GitHub.
 - **Code:** `security` is one of `GATES` in `scripts/factory_review.py`, so a factory approval without it is held.
 - **Scope:** no change type is exempt. A later head needs a new review unless only proof files
   (`PROOF.md`, `*.log`, `*.xml`, `*.json` under `docs/proofs/pr-<N>/`) changed.
@@ -55,16 +56,18 @@ This amends ADR-0022: one more gate, and accepting a blocking finding joins its 
   - It is not a scanner: no dependency, CVE or static analysis guarantees (#255).
   - **Green-lane runs are not covered until #254.** A factory run that policy lands without a reviewer decision
     has no hook for gate 9.
-  - Orca does not record the checkout a worker started from, so "clean checkout of `main`" is not verifiable.
-- **Accepted risk:** "read-only" is an instruction. The agent reads untrusted diffs with a shell and the operator's
-  forge and git credentials, so a successful injection could write, comment, push or merge, or write a false pass.
-  Accepted until #254 because the same is true of the other local agents, and no read-only forge identity exists here.
-  Limits on it: a fresh run per head, the definition from `main`, diff text treated as data with steering reported as
-  a finding, no execution of the change's code, and `protect-main`. These reduce the risk and do not remove it.
+  - Orca does not record the checkout a worker started from, so "clean checkout of `main`" is not verifiable. A reused
+    context is detected only through Orca dispatches and the transcript.
   - Verification of the pass is procedural. Code enforces only that `security` is true in `check_review`, which covers
     `tmorais/software-factory`. For other repositories the coordinator's pass before approval is a rule until the
     factory has its own step (#254).
   - Same model family as the implementer, so blind spots correlate.
+- **Accepted risk:** "read-only" is an instruction. The agent reads untrusted diffs with a shell and the operator's
+  forge and git credentials, so a successful injection could write, comment, push or merge, or write a false pass. The
+  same shell can also read local files and send them out. Accepted because the same is true of the other local agents
+  and no read-only identity exists here; a read-only identity for this agent needs its own issue. Limits on the risk: a
+  fresh run per head, the definition from `main`, diff text treated as data with steering reported as a finding, no
+  execution of the change's code, and `protect-main`. These reduce the risk and do not remove it.
 - **Risks and mitigations:** prompt injection through the diff, mitigated by treating it as data and reporting steering
   attempts, and by running outside the candidate checkout. Public disclosure of an existing flaw, mitigated by the
   private report section.
