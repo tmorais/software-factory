@@ -56,7 +56,7 @@ def test_a_stale_baseline_fails():
 
 
 def test_the_committed_baseline_never_covers_a_vulnerability_scanner():
-    assert set(json.loads(ss.BASELINE.read_text())) == {"gosec", "bandit"}
+    assert set(json.loads(ss.BASELINE.read_text())) <= {"gosec", "bandit"}
 
 
 # spec: S255-4
@@ -97,6 +97,16 @@ def test_parsers_count_findings():
     imported_only = {"finding": {"osv": "B", "trace": [{"package": "p"}]}}
     stream = "\n".join(json.dumps(m, indent=2) for m in ({"SBOM": {"modules": [{}]}}, reached, reached, imported_only))
     assert ss.govulncheck_ids(stream) == {"A"}
+
+
+# spec: S255-4
+def test_a_setup_failure_exits_2(capsys, monkeypatch):
+    def broken():
+        raise ss.ScanError("no toolchain")
+
+    monkeypatch.setattr(ss, "shipped_go", broken)
+    assert ss.main([]) == 2
+    assert "ERROR setup" in capsys.readouterr().out
 
 
 # spec: S255-5

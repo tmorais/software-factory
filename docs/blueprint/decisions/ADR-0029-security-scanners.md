@@ -43,5 +43,5 @@ in one GitHub Actions job and in `make security`, printing only counts.
 
 ## Fitness function
 The `security` job runs `make security ARGS=--self-test`, which fails unless every scanner reports a finding in a
-planted sample, then `make security`. Target: green on `main`. Guardrail: the baseline never rises without an owner
-decision (it loosens a guardrail), and never covers a vulnerability scanner (tested).
+planted sample, then `make security`. Target: green on `main`. Guardrail: the baseline never rises without owner
+approval, and never covers a vulnerability scanner (tested).

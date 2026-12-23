@@ -315,7 +315,11 @@ def main(argv: list | None = None) -> int:
         return 2
     with tempfile.TemporaryDirectory(prefix="security-scan-") as tmp:
         work = Path(tmp)
-        r = Runner(work, args.details)
+        try:
+            r = Runner(work, args.details)
+        except ScanError as e:
+            print(f"ERROR setup: {e}")
+            return 2
         if args.self_test:
             samples = work / "samples"
             samples.mkdir()
