@@ -58,7 +58,7 @@ jobs:
           grep -q -- '--- PASS: TestPostgresStoreContract/CreateThenGet ' pg.log || { echo "Postgres contract suite did not run"; exit 1; }
           grep -q -- '--- PASS: TestPostgresAuditTamperDetected/middle_row_deleted ' pg.log || { echo "Postgres audit chain suite did not run"; exit 1; }
       - run: make test-e2e
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gocache.outputs.cache-hit != 'true'
+      - if: steps.gocache.outputs.cache-hit != 'true'    # TEMPORARY (#309): measure on the PR, reverted before review
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
