@@ -49,7 +49,7 @@ class Workspace:
         posix = PurePosixPath(p.relative_to(self.root).as_posix())
         for pattern in self.forbidden:
             if fnmatch.fnmatch(str(posix), pattern) or posix.match(pattern):
-                raise PolicyViolation(f"path {posix} matches forbidden pattern {pattern}")
+                raise PolicyViolation(f"path {rel} matches forbidden pattern {pattern}")
         return p
 
     def read(self, rel: str) -> str:
@@ -105,10 +105,11 @@ class Workspace:
             data = p.read_bytes().decode("utf-8")  # bytes, so line endings survive
         except UnicodeDecodeError:
             raise ValueError(f"{rel} is not UTF-8 text") from None
-        first = data.find(old)
-        if first < 0 and "\r\n" in data and "\r" not in old + new:
+        crlf = data.count("\r\n")
+        # In a CRLF file, plain newlines mean CRLF; in a mixed one only if old does not match as written.
+        if crlf and "\r" not in old + new and (crlf == data.count("\n") or old not in data):
             old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
-            first = data.find(old)
+        first = data.find(old)
         if first < 0:
             raise ValueError(f"old text not found in {rel}; copy it exactly from the file, without line numbers")
         second = data.find(old, first + 1)  # not str.count: it misses overlapping matches

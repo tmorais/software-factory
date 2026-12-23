@@ -74,6 +74,7 @@ def test_search_never_leaks_forbidden_or_outside_content(root, tmp_path):  # spe
     assert search(query="needle", path="certs") == "no matches"
     for path in ("..", "/etc", "link-dir", "link-file", "secrets/api-token", "link-secret", "AGENTS.md"):
         assert search(query="needle", path=path).startswith("REFUSED"), path
+    assert "api-token" not in search(query="needle", path="link-secret")
     under = search(query="needle", path="link-secrets")  # resolves to secrets/, whose files are forbidden
     assert under == "no matches"
 
@@ -156,6 +157,10 @@ def test_edit_file_replaces_one_exact_occurrence(root):  # spec: S256-5
     assert stat.S_IMODE(p.stat().st_mode) == 0o755
     assert edit(path="run.sh", old="new", new="newer") == "edited run.sh"
     assert p.read_bytes() == b"#!/bin/sh\r\necho newer\r\nexit 0\r\n"
+    assert edit(path="run.sh", old="echo newer", new="echo a\necho b") == "edited run.sh"
+    assert p.read_bytes() == b"#!/bin/sh\r\necho a\r\necho b\r\nexit 0\r\n"
+    assert edit(path="run.sh", old="\nexit 0", new="\nexit 1") == "edited run.sh"
+    assert p.read_bytes() == b"#!/bin/sh\r\necho a\r\necho b\r\nexit 1\r\n"
 
 
 @pytest.mark.parametrize("content,old,new,message", [
