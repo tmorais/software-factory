@@ -17,7 +17,8 @@ No fixed set of tasks shows whether a model, prompt or tool change makes the fac
 - A failed visible check is retried with the factory's Auto-Fix wording, at most 3 times, within the task's budget
   and time limit. Hidden checks run once, on a copy of the final tree, and are never fed back.
 - Output: `results.json` and `results.md`. Per task: result, visible, hidden, attempts, input, output and cached
-  tokens, list-price cost, wall time, diff size (files, lines added, removed). The run records provider, model,
+  tokens, list-price cost (each request priced on its own, `list_usd`), the cost the factory would charge (`cost_usd`,
+  from run totals, so never lower; it drives the budget and the spend cap), wall time, diff size (files, lines added, removed). The run records provider, model,
   image ID and a digest of the task set, so only comparable runs are compared.
 
 ## Scenarios

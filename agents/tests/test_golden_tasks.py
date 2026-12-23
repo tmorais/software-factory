@@ -57,8 +57,8 @@ class Local:
 class FakeModel(Model):
     """Plays `steps`: a list of (tool, input) calls or a final text, one per model turn."""
 
-    def __init__(self, steps):
-        self.steps, self.seen = list(steps), []
+    def __init__(self, steps, input_tokens=1000):
+        self.steps, self.seen, self.input_tokens = list(steps), [], input_tokens
 
     def get_config(self):
         return {}
@@ -82,7 +82,8 @@ class FakeModel(Model):
             stop = "tool_use"
         yield {"contentBlockStop": {}}
         yield {"messageStop": {"stopReason": stop}}
-        yield {"metadata": {"usage": {"inputTokens": 1000, "outputTokens": 100, "totalTokens": 1100},
+        yield {"metadata": {"usage": {"inputTokens": self.input_tokens, "outputTokens": 100,
+                                      "totalTokens": self.input_tokens + 100},
                             "metrics": {"latencyMs": 1}}}
 
 
@@ -246,6 +247,18 @@ def test_budget_exceeded_stops_retries(wired):  # spec: S258-3, S258-5
     _, box, cfg = wired("done")
     row = runner.run_task({**TASKS["py-bugfix-median"], "max_usd": 0.000001}, box, cfg, 300)
     assert (row["result"], row["attempts"], row["cost_usd"]) == ("budget", 1, 0.003)
+
+
+def test_list_price_is_per_request(wired, monkeypatch):  # spec: S258-3
+    monkeypatch.setenv("FACTORY_MODEL_ID", "claude-haiku-5-5")
+    _, box, cfg = wired()
+    model = FakeModel([("list_dir", {"path": "."}), "done"], input_tokens=60_000)
+    monkeypatch.setattr(handler, "build_model", lambda c: model)
+    monkeypatch.setattr(runner, "MAX_FIXES", 0)
+    row = runner.run_task(TASKS["py-bugfix-median"], box, cfg, 300)
+    # Two 60K prompts: each is under Haiku's 100K step, their total is over it.
+    assert row["list_usd"] == pytest.approx((120_000 * 0.10 + 200 * 0.50) / 1e6, abs=1e-4)
+    assert row["cost_usd"] == pytest.approx((120_000 * 0.50 + 200 * 2.50) / 1e6, abs=1e-4)
 
 
 @pytest.mark.parametrize("env,argv", [

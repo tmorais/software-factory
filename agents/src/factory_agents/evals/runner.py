@@ -143,7 +143,7 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
     prompt, tree = original, task["start"]
     tokens = dict.fromkeys(_TOKENS, 0)
     row = {"task": task["id"], "work_class": task["work_class"], "language": task["tree"], "result": "failed",
-           "visible": None, "hidden": None, "attempts": 0, "tokens": tokens, "cost_usd": 0.0,
+           "visible": None, "hidden": None, "attempts": 0, "tokens": tokens, "cost_usd": 0.0, "list_usd": 0.0,
            "cost_estimated": False, "error": None}
 
     def left() -> float:
@@ -166,7 +166,10 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
             else:
                 for key, name in _TOKENS.items():
                     tokens[key] += usage.get(name, 0)
-                row["cost_usd"] += BudgetGuard(max_usd=math.inf, price=cfg.price()).charge_usage(usage)
+                guard = BudgetGuard(max_usd=math.inf, price=cfg.price())
+                # cost_usd is what the factory charges (run totals, never below list); list_usd prices each request.
+                row["cost_usd"] += guard.charge_usage(usage)
+                row["list_usd"] += sum(guard.charge_usage(request) for request in result["requests"])
             if result["status"] == "error":
                 row["result"], row["error"] = "error", result["error"]
                 break
@@ -190,28 +193,31 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
         row["result"], row["error"] = "error", type(e).__name__
     if spending:
         row["cost_usd"], row["cost_estimated"] = max(row["cost_usd"], task["max_usd"]), True
-    row["cost_usd"] = round(row["cost_usd"], 4)
+    if row["cost_estimated"]:  # an unknown spend has no requests to price
+        row["list_usd"] = row["cost_usd"]
+    row["cost_usd"], row["list_usd"] = round(row["cost_usd"], 4), round(row["list_usd"], 4)
     row["wall_s"] = round(time.monotonic() - start, 1)
     row["diff"] = diff_size(task["start"], tree)
     return row
 
 
 def to_markdown(report: dict) -> str:
-    cost = "list price" if report["paid"] else "nominal, nothing billed"
+    kind = "" if report["paid"] else " Nominal prices: nothing billed."
     lines = [f"# Golden tasks: {report['provider']} {report['model']}", "",
-             f"{report['passed']} of {len(report['tasks'])} passed. Cost ${report['cost_usd']:.4f} ({cost}). "
+             f"{report['passed']} of {len(report['tasks'])} passed. List price ${report['list_usd']:.4f}, "
+             f"factory charge ${report['cost_usd']:.4f}.{kind} "
              f"Task set {report['set_sha256'][:12]}, image {report['image'][:19]}.", "",
-             "| Task | Result | Visible | Hidden | Attempts | In | Out | Cached | USD | Seconds | Files | +/- |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Task | Result | Visible | Hidden | Attempts | In | Out | Cached | List USD | Charged USD | Seconds | Files | +/- |",
+             "|" + "---|" * 13]
     mark = {True: "pass", False: "fail", None: "-"}
     for r in report["tasks"]:
         if r["result"] == "skipped":
-            lines.append(f"| {r['task']} | skipped |" + " - |" * 10)
+            lines.append(f"| {r['task']} | skipped |" + " - |" * 11)
             continue
         t, d = r["tokens"], r["diff"]
         lines.append(f"| {r['task']} | {r['result']} | {mark[r['visible']]} | {mark[r['hidden']]} | {r['attempts']} "
                      f"| {t['input']} | {t['output']} | {t['cache_read'] + t['cache_write']} "
-                     f"| {r['cost_usd']:.4f}{' (est.)' if r['cost_estimated'] else ''} | {r['wall_s']} "
+                     f"| {r['list_usd']:.4f} | {r['cost_usd']:.4f}{' (est.)' if r['cost_estimated'] else ''} | {r['wall_s']} "
                      f"| {d['files']} | +{d['added']}/-{d['removed']} |")
     return "\n".join(lines) + "\n"
 
@@ -220,7 +226,7 @@ def run_set(task_set: dict, sandbox, cfg: ModelConfig, *, paid: bool, max_total_
             image: str, timeout_s: float | None = None) -> dict:
     report = {"provider": cfg.provider, "model": cfg.model_id, "max_tokens": cfg.max_tokens,
               "context_tokens": cfg.context_tokens, "paid": paid, "image": image, "set_sha256": task_set["sha256"],
-              "passed": 0, "cost_usd": 0.0, "tasks": []}
+              "passed": 0, "cost_usd": 0.0, "list_usd": 0.0, "tasks": []}
     out.mkdir(parents=True, exist_ok=True)
     capped = False
     for task in task_set["tasks"]:
@@ -232,6 +238,7 @@ def run_set(task_set: dict, sandbox, cfg: ModelConfig, *, paid: bool, max_total_
             row = run_task(task, sandbox, cfg, timeout_s or task["timeout_s"])
             report["tasks"].append(row)
             report["cost_usd"] = round(report["cost_usd"] + row["cost_usd"], 4)
+            report["list_usd"] = round(report["list_usd"] + row["list_usd"], 4)
             report["passed"] += row["result"] == "passed"
             print(f"{row['task']}: {row['result']} ${row['cost_usd']:.4f} {row['wall_s']}s", flush=True)
         # After every task, so an interrupted run keeps what it paid for.

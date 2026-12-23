@@ -21,6 +21,10 @@ CHECK_FAILED = 3
 _PR_SET_DUMPABLE = 4
 
 
+def _counts(usage: dict) -> dict:
+    return {k: int(v) for k, v in usage.items() if isinstance(v, int)}
+
+
 def run_agent(payload: dict) -> dict:
     """Run the factory's handler on payload. Returns status, raw token usage and, on error, only the type name."""
     agents = []
@@ -37,7 +41,7 @@ def run_agent(payload: dict) -> dict:
         return agents[-1]
 
     handler.build_model, handler.build_agent = model, agent
-    result = {"status": "error", "error": None, "usage": {}}
+    result = {"status": "error", "error": None, "usage": {}, "requests": []}
     try:
         result["status"] = handler.handle(payload)["status"].split(":")[0]
     except Exception as e:  # the message may carry model or repository text: keep the type only
@@ -46,8 +50,10 @@ def run_agent(payload: dict) -> dict:
         handler.build_model, handler.build_agent = build_model, build_agent
     if agents:
         try:
-            usage = agents[0].event_loop_metrics.accumulated_usage
-            result["usage"] = {k: int(v) for k, v in usage.items() if isinstance(v, int)}
+            metrics = agents[0].event_loop_metrics
+            result["usage"] = _counts(metrics.accumulated_usage)
+            # One cycle is one model request: list prices can step on the size of each prompt.
+            result["requests"] = [_counts(c.usage) for i in metrics.agent_invocations for c in i.cycles]
         except Exception:
             result["usage"] = None  # unknown spend
     return result
