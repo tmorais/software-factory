@@ -28,7 +28,8 @@ is approved. Factory green-lane runs, which take no reviewer decision, are not c
 - **Evidence:** the coordinator passes the worker's dispatch reference and private report path. The `pr-reviewer`
   checks Orca's worker record (Sonnet model) and transcript (definition loaded from `origin/main`, whole diff read)
   and the report header: head, and merge base equal to `git merge-base origin/main <head>` (gate 9). It also looks up
-  every other review of that head itself: any `block` holds unless the owner accepted the finding on GitHub.
+  every other review of the PR itself: a `block` holds until a later report says it is fixed or the owner accepts it
+  on GitHub, and a second run on the same head cannot clear it.
 - **Code:** `security` is one of `GATES` in `scripts/factory_review.py`, so a factory approval without it is held.
 - **Scope:** no change type is exempt. A later head needs a new review unless only proof files
   (`PROOF.md`, `*.log`, `*.xml`, `*.json` under `docs/proofs/pr-<N>/`) changed.

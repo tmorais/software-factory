@@ -94,11 +94,11 @@ PR, not by these tests.
 - **Test level:** unit (instructions)
 
 ### S253-12: an earlier block is not outvoted
-- **Given** a review of the current head, or of an earlier head with only proof files added since, returned `block`,
-  and the coordinator hands over another review that passed
+- **Given** a review of this PR returned `block` and the coordinator hands over another review that passed
 - **When** gate 9 is evaluated
-- **Then** the reviewer finds the `block` itself and holds unless the owner accepted the finding on GitHub; it also
-  holds when the review records cannot be read
+- **Then** the reviewer finds the `block` itself and holds unless the owner accepted the finding on GitHub, or the
+  block was on an earlier head with non-proof changes since and the passing report says each finding is fixed; it
+  also holds when the review records cannot be read
 - **Test level:** unit (instructions)
 
 ## Non-functional

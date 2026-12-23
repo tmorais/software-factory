@@ -32,7 +32,8 @@ def test_missing_verdict_holds() -> None:
 # spec: S253-2
 def test_stale_verdict_holds() -> None:
     assert "A later head needs a new review" in AGENT
-    assert "A pass for an earlier head holds only if it is an ancestor" in GATE
+    assert "A branch update from `main` makes a new head that needs a new pass; only proof-only commits do not." in GATE
+    assert "An earlier pass holds only if its head is an ancestor" in GATE
     assert "The new head makes the security pass stale" in REVIEW
 
 
@@ -56,7 +57,6 @@ def test_passing_verdict_is_verified_not_claimed() -> None:
 def test_proof_only_head_keeps_pass() -> None:
     assert "git diff --no-renames --name-only <passed head> <head>" in GATE  # a move must show its source
     assert "lists only proof files: `PROOF.md`, `*.log`, `*.xml` or `*.json` under `docs/proofs/pr-<N>/`" in GATE
-    assert "Any other path or file type needs a new review." in GATE
     assert "except when only proof files (`PROOF.md`, `*.log`, `*.xml`, `*.json`)" in AGENT
 
 
@@ -65,7 +65,7 @@ def test_public_repository_rule() -> None:
     assert "goes only under the private heading" in AGENT
     assert "never into a PR comment, issue, commit" in AGENT
     assert "Never print a secret, even partly" in AGENT
-    assert "Never copy anything from \"Pre-existing on main (private)\"" in GATE
+    assert "never anything from \"Pre-existing on main (private)\"" in GATE
 
 
 # spec: S253-8
@@ -101,7 +101,7 @@ def test_unverifiable_reviewer_holds() -> None:
     assert definition in GATE and definition in RULES
     assert "Claude Sonnet model recorded" in GATE
     assert "record `clean checkout: not verifiable`" in GATE
-    assert "`git -C <workspace> reflog` shows the reviewed head" in GATE
+    assert "`git -C <workspace> log -g --format=%H` shows the reviewed head" in GATE
     assert "record `workspace head: not verifiable`" in GATE
     assert "shows an earlier dispatch on the same `terminal`, or the transcript shows an earlier task" in GATE
 
@@ -109,9 +109,13 @@ def test_unverifiable_reviewer_holds() -> None:
 # spec: S253-3
 # spec: S253-12
 def test_an_earlier_block_is_not_outvoted() -> None:
-    assert "not only the dispatch you were handed" in GATE
-    assert "of an earlier head when only proof files (rule below) were added on top" in GATE
+    assert "Look up other verdicts yourself." in GATE
+    assert "every security review of this PR, any head" in GATE
+    assert "following every page of both" in GATE
+    assert "count a comment only from the owner account, or backed by such a task or report" in GATE
     for record in ("run-list --json", "task-list --run <id> --full", ".proofs/security/", "gh pr view N --json comments"):
         assert record in GATE
-    assert "Hold if any returned `block`, even when another passed, unless the owner accepted" in GATE
-    assert "Hold if these records cannot be read" in GATE
+    assert "or on an earlier head with only proof commits since, holds even if another run passed" in GATE
+    assert "holds unless the passing report says each of its findings is fixed" in GATE
+    assert "A failed or abandoned run with no verdict counts as no review." in GATE
+    assert "Hold if the records cannot be read" in GATE

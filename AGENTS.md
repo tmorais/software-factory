@@ -94,7 +94,7 @@ as an Orca worker from a clean checkout of `main`, never inside the candidate ch
 --worktree <selector> --title security-<N> --command "claude --agent security-reviewer --model sonnet" --json`,
 then `orca orchestration worker-start --terminal <handle> --spec-file <spec> --task-title <title>`. The spec tells the
 worker to first run `git show origin/main:.claude/agents/security-reviewer.md` and follow it (gate 9 checks this),
-and names repository, PR, full head SHA, the PR's base branch (never an earlier head) and an absolute report path under `.proofs/security/` in the main checkout
+and names repository, PR, full head SHA, the PR's base branch (never an earlier head), any earlier `block` findings to answer and an absolute report path under `.proofs/security/` in the main checkout
 (never under `.proofs/pr-<N>/`, which gets published). The coordinator passes the dispatch reference and report
 path to the `pr-reviewer`, which checks them (gate 9) and never reviews or waives this itself. For a factory order
 in another repository the coordinator gets the pass before recording the approval. Only the owner accepts a
