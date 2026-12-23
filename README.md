@@ -5,13 +5,16 @@ It follows Uber-style verification loops (agent → PR loop with Auto-Fix → ri
 AI-DLC plan contract, the **Work Order**. Production targets AWS; the whole loop also runs locally on Docker with no
 AWS account ([ADR-0014](docs/blueprint/decisions/ADR-0014-local-first-aws-optional.md)).
 
-The design lives in [`docs/blueprint/`](docs/blueprint/README.md): 15 pillars, 26 ADRs and a generated decision log.
+The design lives in [`docs/blueprint/`](docs/blueprint/README.md): 15 pillars, 27 ADRs and a generated decision log.
 Rules for anyone (human or agent) changing code are in [`AGENTS.md`](AGENTS.md).
 
 - [Status](#status-local-profile-complete-aws-adapters-next)
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
   - [Hybrid development workflow](#hybrid-development-workflow)
+  - [C4 level 1: system context](#1-system-context-c4-level-1)
+  - [C4 level 2: containers](#3-containers-c4-level-2-and-trust-boundaries)
+  - [C4 level 3: components](#7-components-c4-level-3-and-code-map)
 - [Self-hosting & contributing](#self-hosting--contributing)
 - [Where to start reading](#where-to-start-reading)
 - [Glossary](#glossary)
@@ -176,27 +179,40 @@ The pilot stops before push. Delivery still requires the tracked issue, applicab
 spec, CI, independent reviewer and proof described in [AGENTS.md](AGENTS.md).
 Factory-mode Work Orders continue through Temporal and Strands as shown below.
 
-### 1. The big picture: two layers, one contract
+### 1. System context (C4 level 1)
+
+The diagrams follow the [C4 model](https://c4model.com): context, then containers (section 3), then components
+(section 7). Dark blue is a person, blue is part of the factory, teal is stored data and grey is outside the
+boundary being drawn.
+A dashed outline means planned, not built.
 
 AI-DLC owns the *why and what* (intent → approved plan). The factory owns the *how* (run agents, verify, land) and
 never edits the plan. They meet only at the versioned Work Order ([ADR-0001](docs/blueprint/decisions/ADR-0001-aidlc-as-plan-contract.md)).
-Chartered work classes (dependency upgrades, CVE patches, flaky tests) can also arrive from signals without a human plan.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 300}}}%%
 flowchart LR
-    subgraph plan["Plan layer (AI-DLC)"]
-        intent["Intent"] --> approved["Approved plan<br/>units, contracts, verification command"]
-    end
-    signals["Signals<br/>CVE feed, flaky detector"]
-    approved -- "Work Order v0" --> api
-    signals -- "Work Order v0" --> api
-    subgraph factory["Factory control plane (this repo)"]
-        api["Factory API v1"] --> wf["Playbook workflow<br/>(Temporal)"]
-        wf --> ports["Ports: agent, CI, risk,<br/>lander, audit, store, kill switch"]
-    end
-    ports --> gh["GitHub<br/>branch, PR, checks, merge"]
-    ports --> models["Models<br/>Anthropic API, Ollama, Bedrock"]
-    ports --> evidence["Evidence<br/>audit events, traces, cost"]
+    eng["<b>Engineer</b><br/>[Person]<br/>Submits Work Orders, watches runs"]:::person
+    appr["<b>Owner or reviewer</b><br/>[Person or agent]<br/>Decides when policy needs a human"]:::person
+    plan["<b>AI-DLC plan</b><br/>[External system]<br/>Approved spec, units,<br/>verification command"]:::ext
+    signals["<b>Signals</b><br/>[Planned, P10-D04]<br/>CVE feed, flaky detector"]:::planned
+
+    factory["<b>Software factory</b><br/>[Software system]<br/>Runs agents, verifies each change,<br/>scores risk, applies policy and lands"]:::box
+
+    github["<b>GitHub</b><br/>[External system]<br/>Target repos, PRs,<br/>check runs, merges"]:::ext
+    models["<b>Model providers</b><br/>[External system]<br/>Ollama on the host,<br/>Anthropic API"]:::ext
+
+    plan -- "spec to compile" --> eng
+    eng -- "Work Order v0<br/>[JSON over HTTP]" --> factory
+    appr -- "approve or reject<br/>[JSON over HTTP]" --> factory
+    signals -. "Work Order v0" .-> factory
+    factory -- "branch, PR, checks, squash-merge<br/>[git and REST over HTTPS]" --> github
+    factory -- "plan, edit, review<br/>[HTTP(S)]" --> models
+    classDef person fill:#0b3d70,stroke:#7fb2e5,color:#ffffff
+    classDef box fill:#1160b0,stroke:#9cc7f0,color:#ffffff
+    classDef store fill:#0b5c6b,stroke:#7fcfdd,color:#ffffff
+    classDef ext fill:#56616f,stroke:#b4bdc8,color:#ffffff
+    classDef planned fill:#56616f,stroke:#ffffff,color:#ffffff,stroke-dasharray:5 4
 ```
 
 ### 2. Profiles: same ports, two sets of adapters
@@ -241,49 +257,87 @@ flowchart TB
 Details: [`00-build-stack.md`](docs/blueprint/platform/00-build-stack.md) (`aws`) and
 [`01-local-profile.md`](docs/blueprint/platform/01-local-profile.md) (`local`).
 
-### 3. Local stack and trust boundaries
+### 3. Containers (C4 level 2) and trust boundaries
 
-`make up-app` starts these containers. The volumes are the trust boundaries: the agent writes `workspace`, only
-factoryd can see git metadata (`gitdata`), the GitHub token and Postgres (`store` network), and the CI runner has no
-secrets and no network route out.
+`make up-app` starts these containers. Solid arrows point from the caller to the callee. `factoryd`,
+the agents, `ci-runner` and `console` sit only on internal networks. Their ways out are the three egress proxies, and the
+way in to the API, agent and Console is `host-edge` ([ADR-0020](docs/blueprint/decisions/ADR-0020-egress-allow-list-proxy-local.md)).
 
 ```mermaid
-flowchart LR
-    dev(["Engineer / curl"]) -- ":8080" --> factoryd
-    subgraph host["Host"]
-        ollama["Ollama :11434"]
-        subgraph compose["docker compose (deploy/local)"]
-            temporal["temporal :7233<br/>UI :8233"]
-            flagd["flagd :8013<br/>deploy/flags"]
-            factoryd["factoryd<br/>Factory API + worker<br/>holds GitHub App key / GITHUB_TOKEN"]
-            agent["agent-upgrader :8090<br/>Strands, holds model key"]
-            subgraph ci_net["network ci (internal: no egress)"]
-                ci["ci-runner<br/>no secrets"]
-            end
-            subgraph store_net["network store (factoryd only)"]
-                pg["postgres 127.0.0.1:5432<br/>Work Order store"]
-            end
+%%{init: {"flowchart": {"wrappingWidth": 300}}}%%
+flowchart TB
+    user["<b>Engineer, owner or reviewer</b><br/>[Person or agent]"]:::person
+
+    subgraph sys["Software factory, local profile (deploy/local)"]
+        edge["<b>host-edge</b><br/>[Container: socat]<br/>Loopback relay :8080, :8088, :8090"]:::box
+        console["<b>console</b><br/>[Container: TypeScript, Caddy]<br/>Read-only dashboard, GET only"]:::box
+        factoryd["<b>factoryd</b><br/>[Container: Go]<br/>Factory API and Temporal worker"]:::box
+
+        subgraph state["Orchestration and state"]
+            temporal["<b>temporal</b><br/>[Container: Temporal dev server]<br/>Durable workflows, SQLite volume"]:::store
+            flagd["<b>flagd</b><br/>[Container: OpenFeature]<br/>Kill switches"]:::box
+            pg["<b>postgres</b><br/>[Container: PostgreSQL 17]<br/>Work Orders, audit chain, landing lock"]:::store
+            gitdata[("<b>gitdata</b><br/>[Volume]<br/>Git metadata, factoryd only")]:::store
         end
-        vws[("workspace")]
-        vci[("citree")]
-        vgit[("gitdata")]
-        vpg[("pgdata")]
+
+        subgraph exec["Execution"]
+            frontier["<b>frontier</b><br/>[Container: Python, Strands]<br/>Plan and review, no tools"]:::box
+            agent["<b>agent-upgrader</b><br/>[Container: Python, Strands]<br/>Edits the work tree"]:::box
+            ci["<b>ci-runner</b><br/>[Container: Python]<br/>Runs the verification command,<br/>no secrets, no route out"]:::box
+            workspace[("<b>workspace</b><br/>[Volume]<br/>Agent work trees")]:::store
+            citree[("<b>citree</b><br/>[Volume]<br/>Trees under test")]:::store
+        end
+
+        subgraph egress["Egress proxies (Squid, deny by default)"]
+            egf["<b>egress-factoryd</b><br/>GitHub by default"]:::box
+            egr["<b>egress-frontier</b><br/>Anthropic only"]:::box
+            ega["<b>egress-agent</b><br/>Model endpoint by default"]:::box
+        end
     end
-    factoryd --> temporal
-    factoryd --> flagd
-    factoryd --> pg
-    pg --- vpg
+
+    github["<b>GitHub</b><br/>[External system]"]:::ext
+    anthropic["<b>Anthropic API</b><br/>[External system]"]:::ext
+    ollama["<b>Ollama</b><br/>[Host process :11434]"]:::ext
+
+    user -- "HTTP on 127.0.0.1" --> edge
+    edge --> console
+    edge --> factoryd
+    edge -- ":8090" --> agent
+    console -- "GET /v1, SSE" --> factoryd
+    factoryd -- "gRPC" --> temporal
+    factoryd -- "gRPC" --> flagd
+    factoryd -- "SQL" --> pg
+    factoryd --- gitdata
+    factoryd -- "POST /invocations" --> frontier
     factoryd -- "POST /invocations" --> agent
     factoryd -- "POST /invocations" --> ci
-    agent -- "model calls" --> ollama
-    agent --- vws
-    factoryd --- vws
-    factoryd --- vci
-    ci --- vci
-    factoryd --- vgit
-    factoryd -- "fetch, push, PR, check runs" --> github["github.com"]
-    agent -. "if provider=anthropic" .-> anthropic["api.anthropic.com"]
+    factoryd --- workspace
+    factoryd --- citree
+    agent --- workspace
+    ci --- citree
+    factoryd --> egf
+    frontier --> egr
+    agent --> ega
+    egf --> github
+    egr --> anthropic
+    ega --> ollama
+    ega -. "if provider is anthropic" .-> anthropic
+    style sys fill:none,stroke:#8a96a3
+    style state fill:none,stroke:#8a96a3
+    style exec fill:none,stroke:#8a96a3
+    style egress fill:none,stroke:#8a96a3
+    classDef person fill:#0b3d70,stroke:#7fb2e5,color:#ffffff
+    classDef box fill:#1160b0,stroke:#9cc7f0,color:#ffffff
+    classDef store fill:#0b5c6b,stroke:#7fcfdd,color:#ffffff
+    classDef ext fill:#56616f,stroke:#b4bdc8,color:#ffffff
+    classDef planned fill:#56616f,stroke:#ffffff,color:#ffffff,stroke-dasharray:5 4
 ```
+
+The volumes are trust boundaries: the agent writes `workspace`, and only `factoryd` can see `gitdata` and the GitHub
+credential.
+
+`frontier` is used only in the default `hybrid` mode. `FACTORY_AGENT=http` sends the whole task to `agent-upgrader`.
+The optional `otel` profile adds a collector and Jaeger (table below); they are left out of the diagram.
 
 | Container | Image | Can see | Cannot see |
 |---|---|---|---|
@@ -324,7 +378,7 @@ sequenceDiagram
     WF->>AG: RunAgent(Work Order)
     AG->>GH: fresh tree → agent edits → commit → push factory/<id> → open PR
     AG-->>WF: branch, head SHA, PR, cost
-    Note over WF: budget check (failed attempts also charged; A0 stops as shadow-completed)
+    Note over WF: budget check (failed attempts also charged, A0 stops as shadow-completed)
     loop until checks pass or max Auto-Fix attempts
         WF->>CI: RunChecks(exact head SHA)
         CI-->>WF: passed / failures + output tail
@@ -346,9 +400,9 @@ sequenceDiagram
         API->>WF: signal human-decision
     end
     WF->>KS: killed("land")?
-    WF->>LD: Land(PR, pinned SHA; re-verifies if update-branch moved head)
+    WF->>LD: Land(PR, pinned SHA), re-verifies if update-branch moved head
     Note over WF,LD: red head after update-branch loops back to Auto-Fix (same budget/attempts)
-    WF-->>API: status landed (every step emits an audit event; EmitAudit retries until persisted)
+    WF-->>API: status landed (every step emits an audit event, EmitAudit retries until persisted)
 ```
 
 ### 5. Work Order status
@@ -396,33 +450,139 @@ ceilings live; raising one needs Council approval). A Work Order's `autonomy_lev
 | `bugfix` | A3 |
 | `dependency-upgrade`, `cve-patch`, `flaky-test`, `migration` | A4 |
 
-### 7. Code map
+### 7. Components (C4 level 3) and code map
+
+`factoryd` is one binary with two roles: the Factory API and the Temporal worker. The first diagram shows how a request
+reaches the playbook. The second shows the adapters that the playbook calls through its ports.
+[`cmd/factoryd`](cmd/factoryd/main.go) wires all of it and picks each adapter from flags.
+
+**factoryd: request and control path**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 300}}}%%
 flowchart LR
-    main["cmd/factoryd"] --> api["internal/api"]
-    main --> pb["internal/playbook"]
-    main --> ks["internal/killswitch"]
-    main --> ah["internal/agenthttp"]
-    main --> cc["internal/cicontainer"]
-    main --> rk["internal/risk/rules"]
-    main --> pc["internal/policy/cedar"]
-    main --> ld["internal/lander"]
-    main --> pg["pgstore / pgaudit"]
-    main --> otel["internal/telemetry"]
-    console["console/ (TS)"] -- "HTTP + SSE" --> api
-    api --> pb
-    api --> wo["internal/workorder"]
-    pb --> wo
-    pb --> fakes["internal/playbook/fakes"]
-    ah --> forge["internal/forge"]
-    cc --> forge
-    rk --> forge
-    ld --> forge
-    pc --> pol["policies/*.cedar"]
-    wo -. "drift test" .- schema["contracts/workorder/v0"]
-    ah -- "HTTP /invocations" --> agents["agents/ (Python)<br/>dependency_upgrader, ci, kit"]
-    cc -- "HTTP /invocations" --> agents
+    client["<b>Engineer, owner or reviewer</b><br/>[Person or agent]"]:::person
+    console["<b>console</b><br/>[Container]"]:::ext
+
+    subgraph fd["factoryd [Container: Go]"]
+        api["<b>Factory API</b><br/>[internal/api]<br/>Validate, admit, decide,<br/>read model, SSE"]:::box
+        contract["<b>Work Order</b><br/>[internal/workorder]<br/>Types, validation, charter ceilings"]:::box
+        selfrt["<b>Self-hosting check</b><br/>[internal/selfruntime]<br/>Confirms the agent's local model"]:::box
+        queue["<b>Queue view</b><br/>[internal/queueview]<br/>Landing queue of this process"]:::box
+        wf["<b>Playbook</b><br/>[internal/playbook]<br/>Workflow, activities, ports"]:::box
+        pgstore["<b>Work Order store</b><br/>[workorder/pgstore]"]:::box
+        pgaudit["<b>Audit sink</b><br/>[audit/pgaudit]<br/>SHA-256 hash chain"]:::box
+    end
+
+    temporal["<b>temporal</b><br/>[Container]"]:::ext
+    agent["<b>agent-upgrader</b><br/>[Container]"]:::ext
+    pg[("<b>postgres</b><br/>[Container]")]:::store
+
+    client -- "create, decide, read" --> api
+    console -- "read, stream" --> api
+    api -- "validate" --> contract
+    api -- "self target only" --> selfrt
+    selfrt -- "GET /ping" --> agent
+    api --> queue
+    api -- "start, signal, query" --> temporal
+    temporal -- "workflow and activity tasks" --> wf
+    api --> pgstore
+    api -- "timeline, denied decisions" --> pgaudit
+    wf -- "status" --> pgstore
+    wf -- "every step" --> pgaudit
+    pgstore --> pg
+    pgaudit --> pg
+    style fd fill:none,stroke:#8a96a3
+    classDef person fill:#0b3d70,stroke:#7fb2e5,color:#ffffff
+    classDef box fill:#1160b0,stroke:#9cc7f0,color:#ffffff
+    classDef store fill:#0b5c6b,stroke:#7fcfdd,color:#ffffff
+    classDef ext fill:#56616f,stroke:#b4bdc8,color:#ffffff
+    classDef planned fill:#56616f,stroke:#ffffff,color:#ffffff,stroke-dasharray:5 4
+```
+
+**factoryd: playbook adapters**
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 300}}}%%
+flowchart LR
+    subgraph fd["factoryd [Container: Go]"]
+        wf["<b>Playbook</b><br/>[internal/playbook]"]:::box
+        agenthttp["<b>Agent runner</b><br/>[internal/agenthttp]<br/>Plan, implement, verify,<br/>review, pre-push checks"]:::box
+        cic["<b>Container CI</b><br/>[internal/cicontainer]<br/>Exact tree or commit"]:::box
+        risk["<b>Risk rules</b><br/>[internal/risk/rules]<br/>Diff size, paths, tests"]:::box
+        cedar["<b>Policy gate</b><br/>[internal/policy/cedar]<br/>policies/landing.cedar, in process"]:::box
+        lander["<b>Lander</b><br/>[internal/lander]<br/>One landing at a time per repo"]:::box
+        kill["<b>Kill switch</b><br/>[internal/killswitch]<br/>Fails closed"]:::box
+        forge["<b>Forge</b><br/>[internal/forge]<br/>Git wrapper, GitHub client,<br/>App tokens"]:::box
+    end
+
+    workers["<b>agent-upgrader, frontier</b><br/>[Containers]"]:::ext
+    ci["<b>ci-runner</b><br/>[Container]"]:::ext
+    pg[("<b>postgres</b><br/>[Container]")]:::store
+    github["<b>GitHub</b><br/>[External, through egress-factoryd]"]:::ext
+    flagd["<b>flagd</b><br/>[Container]"]:::ext
+
+    wf -- "1 run, Auto-Fix" --> agenthttp
+    wf -- "2 checks" --> cic
+    wf -- "3 score" --> risk
+    wf -- "4 decide" --> cedar
+    wf -- "5 land" --> lander
+    wf -- "before each<br/>world-changing step" --> kill
+    agenthttp --> workers
+    agenthttp -- "hybrid: verify before push" --> cic
+    agenthttp -- "before push and PR" --> kill
+    lander -- "re-verify a moved head" --> cic
+    lander -- "before update and merge" --> kill
+    lander -- "advisory lock" --> pg
+    cic --> ci
+    agenthttp --> forge
+    cic --> forge
+    risk --> forge
+    lander --> forge
+    forge --> github
+    kill --> flagd
+    style fd fill:none,stroke:#8a96a3
+    classDef person fill:#0b3d70,stroke:#7fb2e5,color:#ffffff
+    classDef box fill:#1160b0,stroke:#9cc7f0,color:#ffffff
+    classDef store fill:#0b5c6b,stroke:#7fcfdd,color:#ffffff
+    classDef ext fill:#56616f,stroke:#b4bdc8,color:#ffffff
+    classDef planned fill:#56616f,stroke:#ffffff,color:#ffffff,stroke-dasharray:5 4
+```
+
+**Agent and CI images** ([`agents/`](agents/src/factory_agents/), one Python package, three roles)
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 300}}}%%
+flowchart LR
+    factoryd["<b>factoryd</b><br/>[Container]"]:::ext
+
+    subgraph py["agents/ [Python package]"]
+        http["<b>HTTP runtime</b><br/>[kit/http_runtime]<br/>/ping, /invocations"]:::box
+        impl["<b>Implementer and frontier handler</b><br/>[dependency_upgrader]<br/>Goal per work class, plan, review"]:::box
+        cih["<b>CI handler</b><br/>[ci]<br/>ci-runner only"]:::box
+        budget["<b>Budget guard</b><br/>[kit/budget]<br/>Prices tokens against max_usd"]:::box
+        mods["<b>Model factory</b><br/>[kit/models]<br/>Explicit provider or refuse"]:::box
+        ws["<b>Workspace sandbox</b><br/>[kit/workspace]<br/>Path rules, fixed verification command"]:::box
+    end
+
+    llm["<b>Model endpoint</b><br/>[External, through an egress proxy]"]:::ext
+    vol[("<b>workspace or citree</b><br/>[Volume]")]:::store
+
+    factoryd --> http
+    http --> impl
+    http --> cih
+    impl --> budget
+    impl --> mods
+    impl --> ws
+    cih --> ws
+    mods --> llm
+    ws --> vol
+    style py fill:none,stroke:#8a96a3
+    classDef person fill:#0b3d70,stroke:#7fb2e5,color:#ffffff
+    classDef box fill:#1160b0,stroke:#9cc7f0,color:#ffffff
+    classDef store fill:#0b5c6b,stroke:#7fcfdd,color:#ffffff
+    classDef ext fill:#56616f,stroke:#b4bdc8,color:#ffffff
+    classDef planned fill:#56616f,stroke:#ffffff,color:#ffffff,stroke-dasharray:5 4
 ```
 
 | Path | What |
@@ -454,7 +614,7 @@ flowchart LR
 | `test/e2e/` | Separate Go module: real in-process Temporal server + Compose restart recovery (`make test-temporal-restart`) |
 | `docs/specs/` | Feature specs with scenario IDs `S<issue>-<n>` referenced by tests ([ADR-0024](docs/blueprint/decisions/ADR-0024-spec-driven-features-and-proof-of-work.md)) |
 | `docs/proofs/` & `docs/diary/` | Reviewer-written sanitized proof bundles (`pr-<N>/PROOF.md`) and verification lessons |
-| `docs/blueprint/` | 15 pillars, 26 ADRs, platform docs (`00-build-stack.md`, `01-local-profile.md`, `02-orca-hybrid-pilot.md`), roadmap |
+| `docs/blueprint/` | 15 pillars, 27 ADRs, platform docs (`00-build-stack.md`, `01-local-profile.md`, `02-orca-hybrid-pilot.md`), roadmap |
 
 ## Self-hosting & contributing
 
