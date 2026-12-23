@@ -227,16 +227,6 @@ func TestGitHubChecks(t *testing.T) {
 		{"agent-image absent on a PR head", 1, func(int) []map[string]string {
 			return []map[string]string{completed("go", "success")}
 		}, true, nil},
-		{"skipped run listed before the others", 1, func(call int) []map[string]string {
-			skipped := completed("agent-image", "skipped")
-			switch call {
-			case 1:
-				return []map[string]string{skipped}
-			case 2:
-				return []map[string]string{skipped, {"name": "go", "status": "in_progress"}}
-			}
-			return []map[string]string{skipped, completed("go", "failure")}
-		}, false, []string{"gh:go"}},
 		{"only skipped runs pass after the grace period", 1, func(int) []map[string]string {
 			return []map[string]string{completed("agent-image", "skipped")}
 		}, true, nil},
@@ -258,6 +248,28 @@ func TestGitHubChecks(t *testing.T) {
 			require.Equal(t, tc.failures, res.Failures)
 		})
 	}
+}
+
+// spec: S230-6
+func TestSkippedRunListedBeforeTheOthersDoesNotPass(t *testing.T) {
+	f := newFixture(t)
+	f.workflows = 1
+	f.ci.ChecksAppearGrace, f.ci.ChecksTimeout = time.Minute, time.Minute // no poll may outlast the grace
+	f.runs = func(call int) []map[string]string {
+		skipped := map[string]string{"name": "agent-image", "status": "completed", "conclusion": "skipped"}
+		switch call {
+		case 1:
+			return []map[string]string{skipped}
+		case 2:
+			return []map[string]string{skipped, {"name": "go", "status": "in_progress"}}
+		}
+		return []map[string]string{skipped, {"name": "go", "status": "completed", "conclusion": "failure"}}
+	}
+	sha := f.commit(t, "requests==2.32.3\n")
+	res, err := f.ci.Checks(context.Background(), wo(), sha)
+	require.NoError(t, err)
+	require.False(t, res.Passed)
+	require.Equal(t, []string{"gh:go"}, res.Failures)
 }
 
 func TestWorkflowsButNoRunsFailsClosed(t *testing.T) {
