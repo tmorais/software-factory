@@ -1,2 +1,2 @@
 go vet ./...
-# lint rc=0 2s
+# lint rc=0 3s

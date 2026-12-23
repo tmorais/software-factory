@@ -19,34 +19,34 @@ test-pg: Postgres at 127.0.0.1:55260
 === RUN   TestPostgresStoreContract/List
 === RUN   TestPostgresStoreContract/ListLimitIsBounded
 === RUN   TestPostgresStoreContract/ListSinceSeesStatusChange
---- PASS: TestPostgresStoreContract (0.62s)
-    --- PASS: TestPostgresStoreContract/CreateThenGet (0.03s)
+--- PASS: TestPostgresStoreContract (0.76s)
+    --- PASS: TestPostgresStoreContract/CreateThenGet (0.04s)
     --- PASS: TestPostgresStoreContract/DuplicateCreateConflicts (0.03s)
-    --- PASS: TestPostgresStoreContract/ConcurrentCreateOneWins (0.03s)
-    --- PASS: TestPostgresStoreContract/GetMissing (0.02s)
-    --- PASS: TestPostgresStoreContract/SetStatusMissing (0.02s)
-    --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses (0.12s)
+    --- PASS: TestPostgresStoreContract/ConcurrentCreateOneWins (0.05s)
+    --- PASS: TestPostgresStoreContract/GetMissing (0.03s)
+    --- PASS: TestPostgresStoreContract/SetStatusMissing (0.04s)
+    --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses (0.16s)
         --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses/accepted_keeps_running (0.03s)
-        --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses/accepted_keeps_awaiting-human (0.03s)
+        --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses/accepted_keeps_awaiting-human (0.05s)
         --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses/terminal_is_final (0.03s)
-        --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses/accepted_to_running (0.03s)
-    --- PASS: TestPostgresStoreContract/SetStatus (0.13s)
-        --- PASS: TestPostgresStoreContract/SetStatus/sets_run_id (0.03s)
-        --- PASS: TestPostgresStoreContract/SetStatus/empty_run_id_keeps_previous (0.03s)
+        --- PASS: TestPostgresStoreContract/SetStatusNeverRegresses/accepted_to_running (0.04s)
+    --- PASS: TestPostgresStoreContract/SetStatus (0.18s)
+        --- PASS: TestPostgresStoreContract/SetStatus/sets_run_id (0.04s)
+        --- PASS: TestPostgresStoreContract/SetStatus/empty_run_id_keeps_previous (0.06s)
         --- PASS: TestPostgresStoreContract/SetStatus/non-empty_run_id_overwrites (0.04s)
         --- PASS: TestPostgresStoreContract/SetStatus/status_only (0.04s)
     --- PASS: TestPostgresStoreContract/RecordsAreIndependent (0.04s)
-    --- PASS: TestPostgresStoreContract/List (0.06s)
-    --- PASS: TestPostgresStoreContract/ListLimitIsBounded (0.10s)
+    --- PASS: TestPostgresStoreContract/List (0.07s)
+    --- PASS: TestPostgresStoreContract/ListLimitIsBounded (0.08s)
     --- PASS: TestPostgresStoreContract/ListSinceSeesStatusChange (0.03s)
 === RUN   TestMigrationsIdempotent
 --- PASS: TestMigrationsIdempotent (0.04s)
 === RUN   TestConcurrentOpen
---- PASS: TestConcurrentOpen (0.03s)
+--- PASS: TestConcurrentOpen (0.04s)
 === RUN   TestOpenFailsOnBadDSN
 --- PASS: TestOpenFailsOnBadDSN (0.00s)
 === RUN   TestSelfAdmissionRace
---- PASS: TestSelfAdmissionRace (0.06s)
+--- PASS: TestSelfAdmissionRace (0.07s)
 === RUN   TestSelfRelease
 === RUN   TestSelfRelease/landed
 === RUN   TestSelfRelease/halted
@@ -54,23 +54,23 @@ test-pg: Postgres at 127.0.0.1:55260
 === RUN   TestSelfRelease/rejected
 === RUN   TestSelfRelease/shadow-completed
 === RUN   TestSelfRelease/unrelated_targets_never_contend
---- PASS: TestSelfRelease (0.26s)
-    --- PASS: TestSelfRelease/landed (0.05s)
+--- PASS: TestSelfRelease (0.35s)
+    --- PASS: TestSelfRelease/landed (0.10s)
     --- PASS: TestSelfRelease/halted (0.05s)
-    --- PASS: TestSelfRelease/failed (0.04s)
-    --- PASS: TestSelfRelease/rejected (0.04s)
-    --- PASS: TestSelfRelease/shadow-completed (0.04s)
+    --- PASS: TestSelfRelease/failed (0.06s)
+    --- PASS: TestSelfRelease/rejected (0.05s)
+    --- PASS: TestSelfRelease/shadow-completed (0.06s)
     --- PASS: TestSelfRelease/unrelated_targets_never_contend (0.03s)
 === RUN   TestSelfSlotMigrationRefusesCollisions
---- PASS: TestSelfSlotMigrationRefusesCollisions (0.04s)
+--- PASS: TestSelfSlotMigrationRefusesCollisions (0.05s)
 === RUN   TestSelfRefusalFreesSlot
---- PASS: TestSelfRefusalFreesSlot (0.04s)
+--- PASS: TestSelfRefusalFreesSlot (0.06s)
 === RUN   TestSelfRetryRefusalKeepsSlot
---- PASS: TestSelfRetryRefusalKeepsSlot (0.04s)
+--- PASS: TestSelfRetryRefusalKeepsSlot (0.05s)
 === RUN   TestSelfSlotLocaleIndependent
---- PASS: TestSelfSlotLocaleIndependent (0.12s)
+--- PASS: TestSelfSlotLocaleIndependent (0.29s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	1.550s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	2.037s
 === RUN   TestCanonicalIsStable
 --- PASS: TestCanonicalIsStable (0.00s)
 === RUN   TestLinkHashDefinition
@@ -96,31 +96,31 @@ ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	1.550s
     --- PASS: TestCheckLink/rows_swapped (0.00s)
     --- PASS: TestCheckLink/forged_row_appended (0.00s)
 === RUN   TestPostgresAuditEventsForWorkOrder
---- PASS: TestPostgresAuditEventsForWorkOrder (0.04s)
+--- PASS: TestPostgresAuditEventsForWorkOrder (0.05s)
 === RUN   TestPostgresAuditAppendAndVerify
---- PASS: TestPostgresAuditAppendAndVerify (0.04s)
+--- PASS: TestPostgresAuditAppendAndVerify (0.05s)
 === RUN   TestPostgresAuditIdempotent
---- PASS: TestPostgresAuditIdempotent (0.04s)
+--- PASS: TestPostgresAuditIdempotent (0.06s)
 === RUN   TestPostgresAuditConcurrentAppends
---- PASS: TestPostgresAuditConcurrentAppends (0.16s)
+--- PASS: TestPostgresAuditConcurrentAppends (0.24s)
 === RUN   TestPostgresAuditAppendOnly
---- PASS: TestPostgresAuditAppendOnly (0.04s)
+--- PASS: TestPostgresAuditAppendOnly (0.07s)
 === RUN   TestPostgresAuditTamperDetected
 === RUN   TestPostgresAuditTamperDetected/event_edited
 === RUN   TestPostgresAuditTamperDetected/hash_edited
 === RUN   TestPostgresAuditTamperDetected/row_rewritten_consistently
 === RUN   TestPostgresAuditTamperDetected/middle_row_deleted
 === RUN   TestPostgresAuditTamperDetected/forged_row_appended
---- PASS: TestPostgresAuditTamperDetected (0.28s)
+--- PASS: TestPostgresAuditTamperDetected (0.29s)
     --- PASS: TestPostgresAuditTamperDetected/event_edited (0.06s)
     --- PASS: TestPostgresAuditTamperDetected/hash_edited (0.06s)
-    --- PASS: TestPostgresAuditTamperDetected/row_rewritten_consistently (0.05s)
+    --- PASS: TestPostgresAuditTamperDetected/row_rewritten_consistently (0.07s)
     --- PASS: TestPostgresAuditTamperDetected/middle_row_deleted (0.05s)
-    --- PASS: TestPostgresAuditTamperDetected/forged_row_appended (0.06s)
+    --- PASS: TestPostgresAuditTamperDetected/forged_row_appended (0.05s)
 === RUN   TestPostgresAuditMigrationsIdempotent
---- PASS: TestPostgresAuditMigrationsIdempotent (0.05s)
+--- PASS: TestPostgresAuditMigrationsIdempotent (0.04s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.934s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	1.117s
 === RUN   TestLandHappyPathMergesPinnedSHA
 --- PASS: TestLandHappyPathMergesPinnedSHA (0.00s)
 === RUN   TestLandUpdateBranchNewSHAIsReverifiedThenMerged
@@ -174,10 +174,10 @@ ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.934s
 === RUN   TestPinnedMergeRetry/lost_response_then_retry_reconciles_without_another_PUT_and_reuses_the_slot
 === RUN   TestPinnedMergeRetry/merged_at_another_head_or_without_a_squash_sha_fails
 === RUN   TestPinnedMergeRetry/merged_response_without_a_squash_sha_is_not_success
---- PASS: TestPinnedMergeRetry (0.01s)
+--- PASS: TestPinnedMergeRetry (0.02s)
     --- PASS: TestPinnedMergeRetry/pending_then_pass_pins_every_request (0.01s)
     --- PASS: TestPinnedMergeRetry/push_before_entry_causes_zero_PUTs (0.00s)
-    --- PASS: TestPinnedMergeRetry/head_conflict_ends_HeadMoved_without_trying_the_new_head (0.00s)
+    --- PASS: TestPinnedMergeRetry/head_conflict_ends_HeadMoved_without_trying_the_new_head (0.01s)
     --- PASS: TestPinnedMergeRetry/lost_response_then_retry_reconciles_without_another_PUT_and_reuses_the_slot (0.00s)
     --- PASS: TestPinnedMergeRetry/merged_at_another_head_or_without_a_squash_sha_fails (0.00s)
     --- PASS: TestPinnedMergeRetry/merged_response_without_a_squash_sha_is_not_success (0.00s)
@@ -222,11 +222,11 @@ ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.934s
     --- PASS: TestUpdatedHeadNeedsApproval/late=false (0.00s)
     --- PASS: TestUpdatedHeadNeedsApproval/late=true (0.00s)
 === RUN   TestPGLockerSerializesAcrossPools
---- PASS: TestPGLockerSerializesAcrossPools (0.09s)
+--- PASS: TestPGLockerSerializesAcrossPools (0.10s)
 === RUN   TestLandFeedsQueueView
 --- PASS: TestLandFeedsQueueView (0.30s)
 === RUN   TestLandRemovesWaiterThatTimesOutOrIsCancelled
 --- PASS: TestLandRemovesWaiterThatTimesOutOrIsCancelled (0.03s)
 PASS
-ok  	github.com/tmorais/software-factory/internal/lander	1.351s
-# pg rc=0 4s
+ok  	github.com/tmorais/software-factory/internal/lander	1.393s
+# pg rc=0 5s

@@ -5,4 +5,4 @@ scripts/test-verify-agent-image.sh
 == S230-2: failing go test
 == S230-2: failing python test
 PASS
-# image rc=0 141s
+# image rc=0 131s
