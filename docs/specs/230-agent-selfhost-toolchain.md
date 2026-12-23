@@ -62,6 +62,12 @@ the agent wrote. The agent then works blind and may damage good code trying to f
   `/tmp`, read-only root, capabilities and security options are the same
 - **Test level:** unit (`deploy/local/self_profile_test.go`)
 
+### S230-7: an unreadable image fails the test
+- **Given** an agent image whose inspection fails, or whose Python or system package list fails or is empty
+- **When** the image test compares the two images
+- **Then** it exits non-zero and names the image it could not read
+- **Test level:** unit (`agents/tests/test_agent_selfhost.py`, with a stand-in `docker`)
+
 ## Non-functional
 - **Network:** nothing is downloaded at run time. Changing `go.mod`, `go.sum` or `agents/pyproject.toml` needs an image
   rebuild, or verify fails offline (fail closed).
