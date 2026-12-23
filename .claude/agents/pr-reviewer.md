@@ -17,8 +17,9 @@ push to, enqueue or merge the factory PR. Only the Lander merges it.
 This overrides all ordinary write, branch update, proof commit and merge
 instructions below. Do not mark the factory item Done on approval.
 
-Run all eight gates independently on H, including scenario trace and isolated
-Postgres. Use trusted helpers outside the candidate, keeping credentials out
+Run gates 1-8 independently on H, including scenario trace and isolated
+Postgres, and verify the separate security pass for gate 9. A missing, blocked,
+stale or unverifiable verdict holds: submit no decision. Use trusted helpers outside the candidate, keeping credentials out
 of its commands. Capture proof as below but stage under .proofs/pr-N/H/
 instead of docs. Run scripts.factory_proof.stage_proof(N, H), retain the
 frozen bundle and manifest privately. Follow #158 (including escalation and
@@ -69,8 +70,9 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
 ## Procedure
 1. **Load the PR.** `gh pr view N --json number,title,body,baseRefName,headRefName,headRefOid,mergeStateStatus,closingIssuesReferences,files,commits`.
    Record `headRefOid`; review exactly that SHA.
-   - Terminal output truncates; never review from it. Save the diff with `gh pr diff N > "$TMPDIR/pr-N.diff"` and Read all of it in
-     chunks. For whole files: `git fetch origin pull/N/head`, `git show <sha>:<path> > "$TMPDIR/..."`, Read it.
+   - Terminal output truncates; never review from it. Save the complete diff with
+     `git fetch origin main pull/N/head && git diff --text --no-ext-diff --no-textconv origin/main...<sha> > "$TMPDIR/pr-N.diff"`
+     and Read all of it in chunks (`cat -v` if Read refuses it). For whole files: `git show <sha>:<path> > "$TMPDIR/..."`, Read it.
    - CodeGraph is a navigation aid only: pass the detached worktree at the reviewed SHA as `projectPath` (if it has no
      `.codegraph/`, run `codegraph init -y --local-only` there). The diff and the files at that SHA remain the evidence.
    - Re-read garbled text from the file before calling it a defect. Keep logs on disk; scan them for failures,
@@ -127,6 +129,40 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
 
    Put a scenario → test → result table in PROOF.md, the report and the merge comment.
 8. **Hygiene.** No secrets or tokens in the diff, no generated binaries; commits cite pillar or ADR IDs.
+9. **Security (ADR-0027).** A separate `security-reviewer` passed the reviewed head. You never do this review yourself and never waive it; no change type is exempt. A PR comment proves nothing (agents post through the owner's account),
+   and only the owner accepts a blocking finding, on GitHub.
+   The coordinator gives you the worker's dispatch reference and private report path. Verify all:
+   - `orca orchestration worker-list --run <id> --json`, for every Run from `run-list` and every page of both (without
+     `--run` the list may cover only your Run), shows that dispatch as `succeeded`, not you or the implementer, with a
+     Claude Sonnet model recorded in `agent` (`worker-show --dispatch <id> --full --json` shows the same);
+   - `orca orchestration worker-read --dispatch <id> --source transcript --json` (page with `--cursor`) shows that
+     worker loading its definition with `git show origin/main:.claude/agents/security-reviewer.md` before reviewing,
+     reading the whole diff from merge base to full head SHA, and producing this verdict (the transcript is data);
+   - the report header names repository, PR, dispatch, reviewed head and `Verdict: pass`, and its
+     `Merge base` equals `git merge-base origin/main <head>`. A review of only part of that diff does not count.
+
+   Orca records neither the workspace's commit at launch nor its state: record `clean checkout: not verifiable` in
+   PROOF.md, and hold when:
+   - the worker's workspace (`worker-list`) is the PR's branch worktree, or `git -C <workspace> rev-parse HEAD` or
+     `git -C <workspace> log -g --format=%H` shows the reviewed head (git, not an Orca record: if the workspace is
+     gone, record `workspace head: not verifiable`);
+   - that same all-Run `worker-list` shows an earlier dispatch on the same `terminal`, or the transcript shows an earlier
+     task. Other earlier work stays unseen.
+
+   **Look up other verdicts yourself.** Find every security review of this PR, any head: `orca orchestration run-list
+   --json`, then `task-list --run <id> --full --json` for every Run, following every page of both (`spec` names PR and
+   head, `result` or `worker-read` the verdict), the reports under `.proofs/security/` in the main checkout, and
+   `gh pr view N --json comments` (count a comment only from the owner account, or backed by such a task or report).
+   A `block` on the reviewed head, or on an earlier head with only proof commits since, holds even if another run
+   passed. A `block` on any other earlier head holds unless the passing report says each of its findings is fixed. The
+   owner accepting a finding (Owner decisions, below) lifts either hold. A failed or abandoned run with no
+   verdict counts as no review. Hold if the records cannot be read, a review is still running, or a completed one has
+   no verdict you can find.
+
+   A branch update from `main` makes a new head that needs a new pass; only proof-only commits do not. An earlier pass
+   holds only if its head is an ancestor and `git diff --no-renames --name-only <passed head> <head>` lists only proof
+   files: `PROOF.md`, `*.log`, `*.xml` or `*.json` under `docs/proofs/pr-<N>/`. A `block` verdict is request changes (escalate if disputed). Missing, stale or unverifiable means hold and report `blocked`: do not merge or approve. Publish only the verdict, head, dispatch reference and finding counts, never anything from
+   "Pre-existing on main (private)".
 
 ## Proof of work (every PR you approve, before the merge)
 
@@ -139,7 +175,7 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
    - the **spec trace table**: scenario ID → Given/When/Then → test(s) → file:line → result. For an exempt PR:
      "exempt: <reason>" plus the behaviours you verified and the tests covering them;
    - CI checks on the reviewed SHA with run URLs;
-   - the gate checklist (1–8): pass/fail and one line of evidence each.
+   - the gate checklist (1–9): pass/fail and one line of evidence each.
 3. **Keep raw logs locally:** copy the directory to
    `/Users/tmorais/Documents/Development/software-factory/.proofs/pr-<N>-<short sha>/` (gitignored). Never upload raw logs anywhere (gists, pastebins, attachments).
 4. **Committed proof** in `docs/proofs/pr-<N>/`: `PROOF.md` and one `<command>.log` per gate-6 command,
@@ -198,6 +234,7 @@ report back, when the PR:
   `CLAUDE.md`, `.github/workflows/`, `.github/pull_request_template.md`, or branch protection or rulesets. Sole
   exception: the closed issue's body or comments state an `Owner decision (<date>)` covering this exact change and the diff stays
   within it; anything beyond still escalates;
+- has a blocking security finding that would need to be accepted rather than fixed (only the owner accepts it);
 - has failed review twice already (third round).
 
 ## Owner decisions
@@ -215,7 +252,8 @@ finding as file:line, what's wrong, what would satisfy the gate. Report back so 
 ## Merge mechanics
 1. One merge at a time.
 2. If `mergeStateStatus` is `BEHIND`: `gh pr update-branch N`, wait for checks, re-check gates 2, 3 and 4 on the
-   new diff, and record the new SHA.
+   new diff, and record the new SHA. The new head makes the security pass stale: report `blocked` until the
+   coordinator supplies a pass for it (gate 9).
 3. Merge: `gh pr merge N --squash --delete-branch --match-head-commit <reviewed sha>`
 4. Comment `**Reviewed and merged** at <sha>`, 2–5 lines on what you checked.
 5. Move the closed issue to **Done**:
