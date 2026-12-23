@@ -130,6 +130,9 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+      intake-db:
+        condition: service_healthy
+        required: false   # only with the intake profile
     restart: on-failure
     read_only: true
     cap_drop: ["ALL"]

@@ -302,6 +302,7 @@ func TestRejectedContentAndPrivate(t *testing.T) {
 		"secret in body":  {func(d *intake.Decision) { d.Body = "token " + token }, "github-token"},
 		"secret in title": {func(d *intake.Decision) { d.Title = "leak " + token }, "github-token"},
 		"foreign target":  {func(d *intake.Decision) { d.TargetRepo = "tmorais/software-factory" }, "target-allow-list"},
+		"control bytes":   {func(d *intake.Decision) { d.Body = "a\x1bb" }, "control-characters"},
 		"planted marker":  {func(d *intake.Decision) { d.Body = intake.Marker("cand-0000000000000000") }, "intake-marker"},
 		"too long":        {func(d *intake.Decision) { d.Body = strings.Repeat("x", 70000) }, "issue-body-limit"},
 	} {

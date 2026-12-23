@@ -64,3 +64,22 @@ func WorkOrderDuration() func(ctx context.Context, status, workClass string, d t
 		h.Record(ctx, d.Seconds(), metric.WithAttributes(attribute.String("status", status), attribute.String("work_class", workClass)))
 	}
 }
+
+// IntakeObserver returns the recorder for the feedback inbox (spec 278): factory.intake.signals by
+// source, factory.intake.decisions by action and factory.intake.publish by result. No text is recorded.
+func IntakeObserver() func(ctx context.Context, kind, label string) {
+	m := otel.Meter(Scope)
+	signals, _ := m.Int64Counter("factory.intake.signals", metric.WithDescription("Feedback signals recorded, by source"))
+	decisions, _ := m.Int64Counter("factory.intake.decisions", metric.WithDescription("Owner decisions, by action"))
+	publish, _ := m.Int64Counter("factory.intake.publish", metric.WithDescription("Issue publications, by result"))
+	return func(ctx context.Context, kind, label string) {
+		switch kind {
+		case "signal":
+			signals.Add(ctx, 1, metric.WithAttributes(attribute.String("source", label)))
+		case "decision":
+			decisions.Add(ctx, 1, metric.WithAttributes(attribute.String("action", label)))
+		case "publish":
+			publish.Add(ctx, 1, metric.WithAttributes(attribute.String("result", label)))
+		}
+	}
+}

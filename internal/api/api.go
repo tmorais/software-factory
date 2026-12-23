@@ -94,6 +94,9 @@ type Server struct {
 	JaegerQueryURL string
 	JaegerUIURL    string
 
+	// Intake, when set, serves the owner-only feedback inbox (spec 278); nil = its routes are 404.
+	Intake Inbox
+
 	// Queue, when set, backs GET /v1/queue and the queue field of GET /v1/workorders/{id}.
 	Queue queueview.Reader
 
@@ -128,6 +131,9 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("GET /metrics", s.Metrics)
 	}
 	mux.HandleFunc("POST /v1/workorders/{id}/decision", s.decide)
+	if s.Intake != nil {
+		s.intakeRoutes(mux)
+	}
 	return mux
 }
 

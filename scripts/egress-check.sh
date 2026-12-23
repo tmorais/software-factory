@@ -261,6 +261,40 @@ pub=$($COMPOSE port host-edge 8088 2>/dev/null)
 case "$pub" in 127.0.0.1:*) ok "console: published by host-edge on $pub only" ;; *) bad "console: host-edge publishes '$pub' (want 127.0.0.1:<port>)" ;; esac
 if $COMPOSE ps --format '{{.Ports}}' console 2>/dev/null | grep -q -- "->"; then bad "console: the console service publishes a port itself"; else ok "console: publishes no port itself"; fi
 
+# --- intake profile (opt-in; spec 278, ADR-0028) ---
+# The database image has no shell, so it is probed like Jaeger, from its own network namespace.
+if [ -z "$($COMPOSE --profile intake ps -q intake-db 2>/dev/null)" ]; then
+  say
+  if [ "${EGRESS_CHECK_INTAKE:-}" = 1 ]; then bad "intake-db: not running (make up-intake)"; else
+    say "intake profile: skipped (intake-db is not running; make up-intake)"; fi
+else
+  say
+  say "intake-db"
+  cid=$($COMPOSE --profile intake ps -q intake-db | head -1)
+  out=$(docker run --rm -i --network "container:$cid" --entrypoint python software-factory/ci-runner:local - intake-db <<<"$OTEL_PROBE" 2>&1) || bad "intake-db: probe exited with status $?"
+  results=0
+  while IFS= read -r l; do
+    case "$l" in
+      "PASS intake-db: "*) results=$((results + 1)); ok "${l#PASS }" ;;
+      "FAIL intake-db: "*) results=$((results + 1)); bad "${l#FAIL }" ;;
+      *) bad "intake-db: unexpected probe output: $l" ;;
+    esac
+  done <<<"$out"
+  [ "$results" = 7 ] || bad "intake-db: expected four connection and three DNS results, got $results"
+  if [ -z "$(docker port "$cid")" ]; then ok "intake-db: publishes no port"; else bad "intake-db: publishes a port"; fi
+  # Only factoryd can reach it: one internal network, with exactly these two members.
+  net=$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' "$cid" | xargs)
+  if [ "$(wc -w <<<"$net")" -eq 1 ] && [ "$(docker network inspect -f '{{.Internal}}' "$net")" = true ]; then
+    ok "intake-db: on one internal network ($net)"
+    want=$(printf '%s\n' "$cid" "$($COMPOSE ps -q --no-trunc factoryd)" | cut -c1-12 | sort)
+    got=$(docker network inspect -f '{{range $id, $_ := .Containers}}{{$id}}{{"\n"}}{{end}}' "$net" | sed '/^$/d' | cut -c1-12 | sort)
+    if [ "$got" = "$want" ]; then ok "intake-db: its network holds factoryd and intake-db only"; else bad "intake-db: unexpected members on $net"; fi
+  else
+    bad "intake-db: want exactly one internal network, got '$net'"
+  fi
+  if fd "nc -z -w4 intake-db 18080" >/dev/null; then ok "factoryd: reaches intake-db:18080"; else bad "factoryd: cannot reach intake-db:18080"; fi
+fi
+
 echo
 if [ "$fail" = 0 ]; then say "egress-check: all checks passed"; else say "egress-check: FAILED"; fi
 exit "$fail"

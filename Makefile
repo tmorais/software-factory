@@ -37,6 +37,7 @@ setup-agents: ## Create agents/.venv with Python >= 3.12 and install agents[loca
 
 setup-env: ## Create deploy/local/.env from .env.example (never overwrites)
 	@test -f $(ENV) && echo "$(ENV) exists, leaving it" || (cp deploy/local/.env.example $(ENV) && echo "created $(ENV): review FACTORY_MODEL_PROVIDER")
+	@scripts/intake-key.sh $(ENV)
 
 ollama-pull: ## Pull the Ollama model named in deploy/local/.env (FACTORY_MODEL_ID, default qwen3.8:27b, ~17 GB)
 	@M=$$(sed -n 's/^FACTORY_MODEL_ID=//p' $(ENV) 2>/dev/null | tail -1); ollama pull $${M:-qwen3.8:27b}
@@ -113,10 +114,46 @@ logs: ## Tail logs of the containerized stack
 	$(COMPOSE) --profile app --profile otel logs -f --tail=50
 
 down: ## Stop the local stack (all profiles)
-	$(COMPOSE) --profile app --profile otel down
+	$(COMPOSE) --profile app --profile otel --profile intake down
 
 run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
+
+## --- Feedback intake (spec 278, ADR-0028) ---
+
+up-intake: ## Start the app profile with the feedback inbox on (needs GitHub credentials in deploy/local/.env and the owner token digest)
+	FACTORY_INTAKE=dynamodb $(COMPOSE) --profile app --profile intake up -d --build --wait
+
+# Values reach scripts/intake.py through the environment, unexpanded: user text never enters a shell command.
+intake-add intake-list intake-show intake-decide: export INTAKE_FILE = $(value FILE)
+intake-add intake-list intake-show intake-decide: export INTAKE_TARGET = $(value TARGET)
+intake-add intake-list intake-show intake-decide: export INTAKE_GROUP = $(value GROUP)
+intake-add intake-list intake-show intake-decide: export INTAKE_REF = $(value REF)
+intake-add intake-list intake-show intake-decide: export INTAKE_URL = $(value URL)
+intake-add intake-list intake-show intake-decide: export INTAKE_PRIVATE = $(value PRIVATE)
+intake-add intake-list intake-show intake-decide: export INTAKE_STATE = $(value STATE)
+intake-add intake-list intake-show intake-decide: export INTAKE_LIMIT = $(value LIMIT)
+intake-add intake-list intake-show intake-decide: export INTAKE_CURSOR = $(value CURSOR)
+intake-add intake-list intake-show intake-decide: export INTAKE_ID = $(value ID)
+intake-add intake-list intake-show intake-decide: export INTAKE_ACTION = $(value ACTION)
+intake-add intake-list intake-show intake-decide: export INTAKE_REV = $(value REV)
+intake-add intake-list intake-show intake-decide: export INTAKE_CLASS = $(value CLASS)
+intake-add intake-list intake-show intake-decide: export INTAKE_UNTIL = $(value UNTIL)
+intake-add intake-list intake-show intake-decide: export INTAKE_OF = $(value OF)
+intake-add intake-list intake-show intake-decide: export INTAKE_API = $(value API)
+intake-add intake-list intake-show intake-decide: export INTAKE_KEYCHAIN = $(value KEYCHAIN)
+
+intake-add: ## Record feedback: FILE=f (title on line 1) [GROUP= REF= URL= TARGET= PRIVATE=1 KEYCHAIN=item]
+	@python3 scripts/intake.py add
+
+intake-list: ## List candidates [STATE= LIMIT= CURSOR=]
+	@python3 scripts/intake.py list
+
+intake-show: ## Show a candidate and its evidence: ID=cand-…
+	@python3 scripts/intake.py show
+
+intake-decide: ## Decide: ID= REV= ACTION=approve|decline|needs-info|snooze|duplicate [FILE= CLASS= TARGET= UNTIL= OF=]
+	@python3 scripts/intake.py decide
 
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .

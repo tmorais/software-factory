@@ -538,6 +538,27 @@ stable for a static set. A Work Order updated between two page loads can move ac
   `host-edge` publishes `127.0.0.1:${FACTORY_CONSOLE_PORT:-8088}` (open `http://127.0.0.1:8088/`). `make egress-check` proves the console cannot reach the internet or
   any peer but factoryd, runs as uid 10001 on a read-only root, refuses `POST /v1`, and is published on loopback only by `host-edge`.
 
+## Feedback intake (spec 278, ADR-0028)
+
+A private inbox: you record feedback, decide on it, and only the text you approve becomes a GitHub issue. Off by default.
+
+1. `make setup-env` adds a database key for this machine to `deploy/local/.env`.
+2. Set `FACTORY_DECISION_OWNER_SHA256` (spec 69) and the GitHub App credentials there. The App needs **Issues read/write**
+   on the target repo (`tmorais/factory-sandbox`).
+3. `make up-intake`, then:
+
+```sh
+make intake-add FILE=feedback.md GROUP=export-bug   # title on line 1, text below
+make intake-list STATE=new
+make intake-show ID=cand-…                          # prints the revision
+make intake-decide ID=cand-… REV=1 ACTION=approve CLASS=bugfix FILE=issue.md
+make intake-decide ID=cand-… REV=1 ACTION=decline FILE=reason.txt
+```
+
+The token is typed at a hidden prompt; `KEYCHAIN=<item>` reads it from the macOS Keychain instead. `factory-kill-intake`
+(or the global flag) holds approved candidates unpublished. `make test-intake` runs the store tests against a throwaway
+database, and `make egress-check` checks the database's network when it is running.
+
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.
 - **Gateway:** no central model/tool gateway; the agent holds the API key and enforces its own budget.

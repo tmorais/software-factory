@@ -43,6 +43,14 @@ jobs:
           make test-pg | tee pg.log
           grep -q -- '--- PASS: TestPostgresStoreContract/CreateThenGet ' pg.log || { echo "Postgres contract suite did not run"; exit 1; }
           grep -q -- '--- PASS: TestPostgresAuditTamperDetected/middle_row_deleted ' pg.log || { echo "Postgres audit chain suite did not run"; exit 1; }
+      - name: Intake store contract and restart test (must run, not skip)
+        shell: bash
+        run: |
+          make test-intake | tee intake.log
+          grep -q -- '--- PASS: TestDatabaseStoreContract/ConcurrentReports ' intake.log || { echo "intake database contract did not run"; exit 1; }
+          grep -q -- '--- PASS: TestCandidateSurvivesContainerRecreation ' intake.log || { echo "intake restart test did not run"; exit 1; }
+          grep -q -- '--- PASS: TestKillFlagWithFlagd ' intake.log || { echo "intake flagd test did not run"; exit 1; }
+          ! grep -q -- '--- SKIP' intake.log || { echo "an intake test skipped"; exit 1; }
       - run: make test-e2e
   agents:
     runs-on: ubuntu-latest

@@ -297,11 +297,11 @@ func (s *Service) purge(ctx context.Context, id string) error {
 			}
 		}
 		err := s.each(ctx, evPart(cid), func(it Item) error {
-			var e Evidence
+			var e evidenceDoc
 			if err := json.Unmarshal(it.Doc, &e); err != nil {
 				return err
 			}
-			e.Title, e.Text, e.URL = "", "", ""
+			e.Title, e.Raw, e.URL = "", nil, ""
 			return s.Store.Write(ctx, item(it.Partition, it.ID, it.Version, e))
 		})
 		if err != nil {

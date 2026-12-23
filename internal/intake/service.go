@@ -1,6 +1,7 @@
 package intake
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -92,6 +93,19 @@ type pointer struct {
 	Candidate string `json:"candidate"`
 }
 
+// evidenceDoc is the stored form of Evidence. Text is bytes (base64 in JSON), so its stored size does
+// not depend on its content and stays under the engine's 400 KB item limit.
+type evidenceDoc struct {
+	Evidence
+	Raw []byte `json:"raw,omitempty"`
+}
+
+func (e Evidence) doc() evidenceDoc {
+	raw := []byte(e.Text)
+	e.Text = ""
+	return evidenceDoc{Evidence: e, Raw: raw}
+}
+
 type counter struct {
 	N int `json:"n"`
 }
@@ -119,8 +133,11 @@ func (s *Service) load(ctx context.Context, id string) (record, error) {
 }
 
 func item(partition, id string, version int64, doc any) Item {
-	b, _ := json.Marshal(doc)
-	return Item{Partition: partition, ID: id, Version: version, Doc: b}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // <, > and & would take six bytes each against the item limit
+	_ = enc.Encode(doc)      // the stored types always marshal
+	return Item{Partition: partition, ID: id, Version: version, Doc: bytes.TrimSuffix(b.Bytes(), []byte("\n"))}
 }
 
 func (r record) item() Item { return item(partCands, r.ID, r.version, r) }
@@ -262,7 +279,7 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 		s.event(&r, "intake.signal-recorded", owner, map[string]string{"action": "record", "signal": sig})
 		if !r.Purged { // a purged candidate counts evidence without keeping text
 			writes = append(writes, item(evPart(r.ID), sig, 0, Evidence{Source: in.Source, ExternalID: in.ExternalID,
-				Title: in.Title, Text: in.Text, URL: in.URL, At: now}))
+				Title: in.Title, Text: in.Text, URL: in.URL, At: now}.doc()))
 		}
 		writes = append(writes, item(partSigs, sig, 0, pointer{Candidate: r.ID}), r.item())
 		id, created = r.ID, true
@@ -308,11 +325,12 @@ func (s *Service) Get(ctx context.Context, id string) (Candidate, []Evidence, er
 	out := []Evidence{}
 	for _, cid := range append([]string{id}, r.Merged...) {
 		err := s.each(ctx, evPart(cid), func(it Item) error {
-			var e Evidence
-			if err := json.Unmarshal(it.Doc, &e); err != nil {
+			var d evidenceDoc
+			if err := json.Unmarshal(it.Doc, &d); err != nil {
 				return err
 			}
-			out = append(out, e)
+			d.Text = string(d.Raw)
+			out = append(out, d.Evidence)
 			return nil
 		})
 		if err != nil {
@@ -440,6 +458,10 @@ func (s *Service) publishable(d Decision) error {
 	text := d.Title + "\n" + d.Body
 	if rule := secretscan.Match(text); rule != "" {
 		return RejectedError{Rule: rule}
+	}
+	// An issue has no use for them, and each takes six bytes against the item limit.
+	if strings.ContainsFunc(text, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\r' && c != '\t' }) {
+		return RejectedError{Rule: "control-characters"}
 	}
 	if strings.Contains(text, markerPrefix) {
 		return RejectedError{Rule: "intake-marker"}

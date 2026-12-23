@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -332,6 +333,18 @@ func Run(t *testing.T, newStore func(*testing.T) intake.Store) {
 		e.Record(t, Signal("more", "g0")) // evidence for an existing candidate
 		e.Clock.Advance(24 * time.Hour)
 		e.Record(t, Signal("over", "new-group"))
+	})
+
+	t.Run("LargestTextAndApproval", func(t *testing.T) { // the bounds hold on every engine
+		e := env(t)
+		sig := Signal("e1", "")
+		sig.Text = strings.Repeat("<\x00\x1b&", intake.MaxText/4)
+		id := e.Record(t, sig)
+		_, ev := e.Candidate(t, id)
+		require.Equal(t, sig.Text, ev[0].Text)
+		d := Approval()
+		d.Body = strings.Repeat("<&\"\\", 16000)
+		require.Equal(t, intake.StateApproved, e.Act(t, id, d).State)
 	})
 
 	t.Run("ListByStateAndCursor", func(t *testing.T) {
