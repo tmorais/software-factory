@@ -35,7 +35,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0024 — Spec-driven features, reviewer-run tests and a committed proof of work](../decisions/ADR-0024-spec-driven-features-and-proof-of-work.md) | Proposed | Two-way | A merged feature has no spec trace, a proof is committed with a secret in it, or the proof directory grows enough to slow clones |
 | [ADR-0025 — Self-hosting: the factory builds its own features](../decisions/ADR-0025-self-hosting-factory-builds-itself.md) | Experimental | Two-way | The cutover fitness function below breaches, a defect escapes the reviewer, or anyone proposes extending the delegation beyond this repo, A2 or the `local` profile |
 | [ADR-0026 — Default hybrid routing for factoryd](../decisions/ADR-0026-hybrid-routing.md) | Proposed | Two-way | Any unreviewed push, provider fallback or budget accounting gap |
-| [ADR-0027 — A separate security reviewer gates every change](../decisions/ADR-0027-mandatory-security-review.md) | Accepted | Two-way | A vulnerability the reviewer should have found is found in merged code, or the fitness function fails once |
+| [ADR-0027 — A separate security reviewer gates every change](../decisions/ADR-0027-mandatory-security-review.md) | Proposed | Two-way | A vulnerability the reviewer should have found is found in merged code, or the fitness function fails once |
 
 ## Pillar decisions
 

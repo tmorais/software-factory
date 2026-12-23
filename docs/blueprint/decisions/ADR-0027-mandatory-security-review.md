@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted |
+| Status | Proposed |
 | Door | Two-way (pillar lead); removing or weakening the gate loosens policy and needs the owner |
 | Date | 2026-12-23 |
 | Deciders | Owner (requirement stated in the coordinator session on 2026-12-23), Platform |
@@ -46,8 +46,8 @@ This amends ADR-0022: one more gate, and accepting a blocking finding joins its 
 
 ## Consequences
 - **Positive:** every change gets a written, head-bound security verdict; findings are traceable to a category.
-- **Negative / costs:** one Sonnet run per PR head, and again after every non-proof push or branch update. The six
-  seeded trials in #253 give the order of magnitude for small diffs (see the PR); a real PR costs more.
+- **Negative / costs:** one Sonnet run per PR head, and again after every non-proof push or branch update. In the
+  six seeded trials of #253 a small diff took 28–57 s and about $0.09–0.24; a real PR costs more.
 - **Limits:**
   - A model can miss vulnerabilities and results vary between runs. A pass is evidence, not proof of safety.
   - It is not a scanner: no dependency, CVE or static analysis guarantees (#255).
@@ -70,4 +70,4 @@ clean diff passes.
 Not experimental.
 
 ## History
-- 2026-12-23: accepted; amends ADR-0022 (#253).
+- 2026-12-23: proposed; amends ADR-0022 (#253).

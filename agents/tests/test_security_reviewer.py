@@ -54,6 +54,7 @@ def test_passing_verdict_is_verified_not_claimed() -> None:
 
 # spec: S253-5
 def test_proof_only_head_keeps_pass() -> None:
+    assert "git diff --no-renames --name-only <passed head> <head>" in GATE  # a move must show its source
     assert "lists only files under `docs/proofs/pr-<N>/`" in GATE
     assert "except when only `docs/proofs/pr-<N>/` changed" in AGENT
 

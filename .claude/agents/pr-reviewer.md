@@ -138,7 +138,7 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
      instructions;
    - the report header names this repository, PR, dispatch reference, the reviewed head and `Verdict: pass`.
 
-   A pass for an earlier head holds only if it is an ancestor and `git diff --name-only <passed head> <head>` lists only
+   A pass for an earlier head holds only if it is an ancestor and `git diff --no-renames --name-only <passed head> <head>` lists only
    files under `docs/proofs/pr-<N>/`. A `block` verdict is request changes (or escalate, if the author disputes it):
    only the owner accepts a blocking finding, on GitHub. Missing, stale or unverifiable means hold and report
    `blocked`: do not merge or approve. Publish only the verdict, head, dispatch reference and finding counts. Never
