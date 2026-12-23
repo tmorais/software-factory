@@ -130,8 +130,8 @@ func main() {
 	defer closeAudit()
 
 	kill := killswitch.NewOpenFeatureChecker(openfeature.NewDefaultClient()).WithSelfRepo(envOr("FACTORY_SELF_REPO", ""))
-	hybrid := &agenthttp.Hybrid{FrontierURL: envOr("FRONTIER_URL", "http://localhost:8092"), Kill: kill, CI: &cicontainer.CI{RunnerURL: *ciURL, CIRoot: *ciRoot}}
-	agent, err := buildAgent(log, audit, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot, hybrid)
+	hybrid := &agenthttp.Hybrid{FrontierURL: envOr("FRONTIER_URL", "http://localhost:8092"), CI: &cicontainer.CI{RunnerURL: *ciURL, CIRoot: *ciRoot}}
+	agent, err := buildAgent(log, audit, *agentMode, *agentURL, *githubAPI, *wsRoot, *gitRoot, hybrid, kill)
 	if err != nil {
 		fatal(log, "agent runner", err)
 	}
@@ -268,11 +268,14 @@ func buildAudit(ctx context.Context, log *slog.Logger, mode, dsn string) (playbo
 func defaultAgentMode() string { return envOr("FACTORY_AGENT", "hybrid") }
 
 func realAgent(mode string) bool { return mode == "http" || mode == "hybrid" }
-func buildAgent(log *slog.Logger, audit playbook.AuditSink, mode, url, ghAPI, wsRoot, gitRoot string, hybrid *agenthttp.Hybrid) (playbook.AgentRunner, error) {
+func buildAgent(log *slog.Logger, audit playbook.AuditSink, mode, url, ghAPI, wsRoot, gitRoot string, hybrid *agenthttp.Hybrid, kill agenthttp.KillSwitch) (playbook.AgentRunner, error) {
 	switch mode {
 	case "fake":
 		return &fakes.Agent{CostUSD: 4.5}, nil
 	case "http", "hybrid":
+		if kill == nil {
+			return nil, errors.New("real agent needs a kill switch")
+		}
 		if mode == "http" {
 			hybrid = nil
 		} else if hybrid == nil {
@@ -288,7 +291,7 @@ func buildAgent(log *slog.Logger, audit playbook.AuditSink, mode, url, ghAPI, ws
 		log.Warn("real agent enabled; merge is a fake unless -lander=github (and CI unless -ci=container, risk unless -risk=rules): the PR stays open even when the workflow reports landed",
 			"agent_url", url, "github_api", ghAPI, "github_auth", auth)
 		return &agenthttp.Runner{
-			Hybrid: hybrid, AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
+			Hybrid: hybrid, Kill: kill, AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
 			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log, Audit: audit,
 		}, nil
 	default:
