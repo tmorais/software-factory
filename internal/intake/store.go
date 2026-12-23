@@ -7,24 +7,22 @@ import (
 	"sync"
 )
 
-// Item is one stored document.
+// Item is one stored document, addressed by partition and ID.
 type Item struct {
-	Key string
-	Doc []byte
-	// Version is the version that was read; 0 means the key must not exist. Write stores Version+1.
+	Partition, ID string
+	Doc           []byte
+	// Version is the version that was read; 0 means the item must not exist. Write stores Version+1.
 	Version int64
-	// Index and Order put the item in a listing. Order is unique within its index; empty Index = unlisted.
-	Index, Order string
 }
 
 // Store is a document store with conditional writes. All state rules live in Service, so every
-// implementation behaves alike; intaketest.Run is the contract.
+// implementation behaves alike; intaketest.Run is the contract. Reads see every completed write.
 type Store interface {
-	// Get returns ErrNotFound for a missing key.
-	Get(ctx context.Context, key string) (Item, error)
-	// List returns up to limit items of index, highest Order first, with Order below before
-	// (empty = from the top). Fewer than limit items means there are no more.
-	List(ctx context.Context, index, before string, limit int) ([]Item, error)
+	// Get returns ErrNotFound for a missing item.
+	Get(ctx context.Context, partition, id string) (Item, error)
+	// List returns up to limit items of a partition in ID order, after the ID `after` (empty = from
+	// the start). Fewer than limit items means there are no more.
+	List(ctx context.Context, partition, after string, limit int) ([]Item, error)
 	// Write stores all items atomically, or none with ErrConflict when a version does not match
 	// or the engine reports a transaction conflict.
 	Write(ctx context.Context, items ...Item) error
@@ -33,17 +31,17 @@ type Store interface {
 // Memory is the in-process Store for tests and -intake=memory.
 type Memory struct {
 	mu    sync.Mutex
-	items map[string]Item
+	items map[[2]string]Item
 }
 
 // NewMemory returns an empty store.
-func NewMemory() *Memory { return &Memory{items: map[string]Item{}} }
+func NewMemory() *Memory { return &Memory{items: map[[2]string]Item{}} }
 
 // Get implements Store.
-func (m *Memory) Get(_ context.Context, key string) (Item, error) {
+func (m *Memory) Get(_ context.Context, partition, id string) (Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	it, ok := m.items[key]
+	it, ok := m.items[[2]string{partition, id}]
 	if !ok {
 		return Item{}, ErrNotFound
 	}
@@ -52,17 +50,17 @@ func (m *Memory) Get(_ context.Context, key string) (Item, error) {
 }
 
 // List implements Store.
-func (m *Memory) List(_ context.Context, index, before string, limit int) ([]Item, error) {
+func (m *Memory) List(_ context.Context, partition, after string, limit int) ([]Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []Item
 	for _, it := range m.items {
-		if it.Index == index && (before == "" || it.Order < before) {
+		if it.Partition == partition && (after == "" || it.ID > after) {
 			it.Doc = slices.Clone(it.Doc)
 			out = append(out, it)
 		}
 	}
-	slices.SortFunc(out, func(a, b Item) int { return strings.Compare(b.Order, a.Order) })
+	slices.SortFunc(out, func(a, b Item) int { return strings.Compare(a.ID, b.ID) })
 	return out[:min(limit, len(out))], nil
 }
 
@@ -71,14 +69,14 @@ func (m *Memory) Write(_ context.Context, items ...Item) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, it := range items {
-		if m.items[it.Key].Version != it.Version {
+		if m.items[[2]string{it.Partition, it.ID}].Version != it.Version {
 			return ErrConflict
 		}
 	}
 	for _, it := range items {
 		it.Version++
 		it.Doc = slices.Clone(it.Doc)
-		m.items[it.Key] = it
+		m.items[[2]string{it.Partition, it.ID}] = it
 	}
 	return nil
 }

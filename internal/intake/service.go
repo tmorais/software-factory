@@ -26,8 +26,12 @@ import (
 )
 
 const (
-	owner         = "owner"
-	indexCands    = "candidates"
+	owner = "owner"
+	// Store partitions.
+	partCands     = "candidate"
+	partSigs      = "signal"
+	partPrint     = "fingerprint"
+	partCaps      = "daily-cap"
 	writeAttempts = 100
 )
 
@@ -80,8 +84,8 @@ func order(t time.Time, id string) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000000000Z") + "/" + id
 }
 
-func candKey(id string) string { return "cand/" + id }
-func evIndex(id string) string { return "ev/" + id }
+// evPart is the partition of one candidate's evidence.
+func evPart(id string) string { return "evidence/" + id }
 
 // pointer is the document of a signal or fingerprint key.
 type pointer struct {
@@ -92,9 +96,9 @@ type counter struct {
 	N int `json:"n"`
 }
 
-// get reads the JSON document at key into v and returns its version (0 when absent).
-func (s *Service) get(ctx context.Context, key string, v any) (int64, error) {
-	it, err := s.Store.Get(ctx, key)
+// get reads one JSON document into v and returns its version (0 when absent).
+func (s *Service) get(ctx context.Context, partition, id string, v any) (int64, error) {
+	it, err := s.Store.Get(ctx, partition, id)
 	if errors.Is(err, ErrNotFound) {
 		return 0, nil
 	}
@@ -106,7 +110,7 @@ func (s *Service) get(ctx context.Context, key string, v any) (int64, error) {
 
 func (s *Service) load(ctx context.Context, id string) (record, error) {
 	var r record
-	v, err := s.get(ctx, candKey(id), &r)
+	v, err := s.get(ctx, partCands, id, &r)
 	if err == nil && v == 0 {
 		err = ErrNotFound
 	}
@@ -114,16 +118,12 @@ func (s *Service) load(ctx context.Context, id string) (record, error) {
 	return r, err
 }
 
-func item(key string, version int64, doc any) Item {
+func item(partition, id string, version int64, doc any) Item {
 	b, _ := json.Marshal(doc)
-	return Item{Key: key, Version: version, Doc: b}
+	return Item{Partition: partition, ID: id, Version: version, Doc: b}
 }
 
-func (r record) item() Item {
-	it := item(candKey(r.ID), r.version, r)
-	it.Index, it.Order = indexCands, order(r.UpdatedAt, r.ID)
-	return it
-}
+func (r record) item() Item { return item(partCands, r.ID, r.version, r) }
 
 // retry runs f until it stops losing conditional writes.
 func retry(ctx context.Context, f func() error) error {
@@ -207,14 +207,13 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 		return "", false, err
 	}
 	sig := digest(in.Source, in.ExternalID)
-	sigKey := "sig/" + sig
 	fp := ""
 	if in.GroupKey != "" {
 		fp = digest(in.TargetRepo, in.Source, in.GroupKey)
 	}
 	err = retry(ctx, func() error {
 		var known pointer
-		if v, err := s.get(ctx, sigKey, &known); err != nil {
+		if v, err := s.get(ctx, partSigs, sig, &known); err != nil {
 			return err
 		} else if v != 0 {
 			id, created = known.Candidate, false
@@ -227,7 +226,7 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 		var fpVersion int64
 		if fp != "" {
 			var err error
-			if fpVersion, err = s.get(ctx, "fp/"+fp, &match); err != nil {
+			if fpVersion, err = s.get(ctx, partPrint, fp, &match); err != nil {
 				return err
 			}
 		}
@@ -237,9 +236,9 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 				return err
 			}
 		} else {
-			capKey := "cap/" + in.Source + "/" + now.Format(time.DateOnly)
+			day := in.Source + "/" + now.Format(time.DateOnly)
 			var n counter
-			v, err := s.get(ctx, capKey, &n)
+			v, err := s.get(ctx, partCaps, day, &n)
 			if err != nil {
 				return err
 			}
@@ -248,9 +247,9 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 			}
 			r.Candidate = Candidate{ID: newID("cand-"), State: StateNew, Source: in.Source, TargetRepo: in.TargetRepo,
 				Fingerprint: fp, Title: in.Title, CreatedAt: now}
-			writes = append(writes, item(capKey, v, counter{N: n.N + 1}))
+			writes = append(writes, item(partCaps, day, v, counter{N: n.N + 1}))
 			if fp != "" {
-				writes = append(writes, item("fp/"+fp, 0, pointer{Candidate: r.ID}))
+				writes = append(writes, item(partPrint, fp, 0, pointer{Candidate: r.ID}))
 			}
 		}
 		r.Revision++
@@ -262,12 +261,10 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 		}
 		s.event(&r, "intake.signal-recorded", owner, map[string]string{"action": "record", "signal": sig})
 		if !r.Purged { // a purged candidate counts evidence without keeping text
-			ev := item("ev/"+r.ID+"/"+sig, 0, Evidence{Source: in.Source, ExternalID: in.ExternalID, Title: in.Title,
-				Text: in.Text, URL: in.URL, At: now})
-			ev.Index, ev.Order = evIndex(r.ID), order(now, sig)
-			writes = append(writes, ev)
+			writes = append(writes, item(evPart(r.ID), sig, 0, Evidence{Source: in.Source, ExternalID: in.ExternalID,
+				Title: in.Title, Text: in.Text, URL: in.URL, At: now}))
 		}
-		writes = append(writes, item(sigKey, 0, pointer{Candidate: r.ID}), r.item())
+		writes = append(writes, item(partSigs, sig, 0, pointer{Candidate: r.ID}), r.item())
 		id, created = r.ID, true
 		return s.Store.Write(ctx, writes...)
 	})
@@ -310,7 +307,7 @@ func (s *Service) Get(ctx context.Context, id string) (Candidate, []Evidence, er
 	}
 	out := []Evidence{}
 	for _, cid := range append([]string{id}, r.Merged...) {
-		err := s.each(ctx, evIndex(cid), func(it Item) error {
+		err := s.each(ctx, evPart(cid), func(it Item) error {
 			var e Evidence
 			if err := json.Unmarshal(it.Doc, &e); err != nil {
 				return err
@@ -326,11 +323,11 @@ func (s *Service) Get(ctx context.Context, id string) (Candidate, []Evidence, er
 	return r.Candidate, out, nil
 }
 
-// each visits every item of an index.
-func (s *Service) each(ctx context.Context, index string, f func(Item) error) error {
-	before := ""
+// each visits every item of a partition.
+func (s *Service) each(ctx context.Context, partition string, f func(Item) error) error {
+	after := ""
 	for {
-		items, err := s.Store.List(ctx, index, before, MaxLimit)
+		items, err := s.Store.List(ctx, partition, after, MaxLimit)
 		if err != nil {
 			return err
 		}
@@ -342,8 +339,23 @@ func (s *Service) each(ctx context.Context, index string, f func(Item) error) er
 		if len(items) < MaxLimit {
 			return nil
 		}
-		before = items[len(items)-1].Order
+		after = items[len(items)-1].ID
 	}
+}
+
+// records reads every candidate. The ADR's volume (about 100 signals a week) makes this cheaper
+// than an index that would lag behind writes.
+func (s *Service) records(ctx context.Context) (out []record, err error) {
+	err = s.each(ctx, partCands, func(it Item) error {
+		var r record
+		if err := json.Unmarshal(it.Doc, &r); err != nil {
+			return err
+		}
+		r.version = it.Version
+		out = append(out, r)
+		return nil
+	})
+	return out, err
 }
 
 // List returns candidates, newest update first. next is empty on the last page.
@@ -361,31 +373,23 @@ func (s *Service) List(ctx context.Context, state State, limit int, cursor strin
 	if err != nil {
 		return nil, "", InvalidError("malformed cursor")
 	}
-	before, out := string(raw), []Candidate{}
-	last := ""
-	for {
-		items, err := s.Store.List(ctx, indexCands, before, MaxLimit)
-		if err != nil {
-			return nil, "", err
-		}
-		for _, it := range items {
-			var r record
-			if err := json.Unmarshal(it.Doc, &r); err != nil {
-				return nil, "", err
-			}
-			if state != "" && r.State != state {
-				continue
-			}
-			if len(out) == limit {
-				return out, base64.RawURLEncoding.EncodeToString([]byte(last)), nil
-			}
-			out, last = append(out, r.Candidate), it.Order
-		}
-		if len(items) < MaxLimit {
-			return out, "", nil
-		}
-		before = items[len(items)-1].Order
+	all, err := s.records(ctx)
+	if err != nil {
+		return nil, "", err
 	}
+	key := func(c Candidate) string { return order(c.UpdatedAt, c.ID) }
+	slices.SortFunc(all, func(a, b record) int { return strings.Compare(key(b.Candidate), key(a.Candidate)) })
+	out = []Candidate{}
+	for _, r := range all {
+		if (state != "" && r.State != state) || (len(raw) > 0 && key(r.Candidate) >= string(raw)) {
+			continue
+		}
+		if len(out) == limit {
+			return out, base64.RawURLEncoding.EncodeToString([]byte(key(out[limit-1]))), nil
+		}
+		out = append(out, r.Candidate)
+	}
+	return out, "", nil
 }
 
 // check validates what can be judged without the candidate.

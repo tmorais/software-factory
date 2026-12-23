@@ -134,17 +134,17 @@ func Run(t *testing.T, newStore func(*testing.T) intake.Store) {
 
 	t.Run("ConditionalWrites", func(t *testing.T) {
 		s := newStore(t)
-		_, err := s.Get(ctx, "k/a")
+		a, b := intake.Item{Partition: "k", ID: "a", Doc: []byte(`{"n":1}`)}, intake.Item{Partition: "k", ID: "b", Doc: []byte(`{}`)}
+		_, err := s.Get(ctx, "k", "a")
 		require.ErrorIs(t, err, intake.ErrNotFound)
-		require.NoError(t, s.Write(ctx, intake.Item{Key: "k/a", Doc: []byte(`{"n":1}`)}))
-		it, err := s.Get(ctx, "k/a")
+		require.NoError(t, s.Write(ctx, a))
+		it, err := s.Get(ctx, "k", "a")
 		require.NoError(t, err)
 		require.EqualValues(t, 1, it.Version)
 		require.JSONEq(t, `{"n":1}`, string(it.Doc))
 		// One failed condition cancels the whole write.
-		err = s.Write(ctx, intake.Item{Key: "k/b", Doc: []byte(`{}`)}, intake.Item{Key: "k/a", Doc: []byte(`{}`)})
-		require.ErrorIs(t, err, intake.ErrConflict)
-		_, err = s.Get(ctx, "k/b")
+		require.ErrorIs(t, s.Write(ctx, b, a), intake.ErrConflict)
+		_, err = s.Get(ctx, "k", "b")
 		require.ErrorIs(t, err, intake.ErrNotFound)
 		require.NoError(t, s.Write(ctx, it))
 		require.ErrorIs(t, s.Write(ctx, it), intake.ErrConflict, "the version moved")
@@ -152,19 +152,19 @@ func Run(t *testing.T, newStore func(*testing.T) intake.Store) {
 
 	t.Run("ListOrderAndPaging", func(t *testing.T) {
 		s := newStore(t)
-		for _, o := range []string{"b", "c", "a"} {
-			require.NoError(t, s.Write(ctx, intake.Item{Key: "k/" + o, Doc: []byte(`{}`), Index: "i", Order: o}))
+		for _, id := range []string{"b", "c", "a"} {
+			require.NoError(t, s.Write(ctx, intake.Item{Partition: "p", ID: id, Doc: []byte(`{}`)}))
 		}
-		require.NoError(t, s.Write(ctx, intake.Item{Key: "k/other", Doc: []byte(`{}`), Index: "j", Order: "z"}))
-		page, err := s.List(ctx, "i", "", 2)
+		require.NoError(t, s.Write(ctx, intake.Item{Partition: "other", ID: "z", Doc: []byte(`{}`)}))
+		page, err := s.List(ctx, "p", "", 2) // read right after the writes: no lag is allowed
 		require.NoError(t, err)
 		require.Len(t, page, 2)
-		require.Equal(t, []string{"c", "b"}, []string{page[0].Order, page[1].Order})
+		require.Equal(t, []string{"a", "b"}, []string{page[0].ID, page[1].ID})
 		require.EqualValues(t, 1, page[0].Version)
-		page, err = s.List(ctx, "i", "b", 2)
+		page, err = s.List(ctx, "p", "b", 2)
 		require.NoError(t, err)
 		require.Len(t, page, 1)
-		require.Equal(t, "k/a", page[0].Key)
+		require.Equal(t, "c", page[0].ID)
 	})
 
 	t.Run("RecordSignal", func(t *testing.T) { // spec: S278-1

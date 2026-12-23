@@ -48,6 +48,28 @@ services:
       retries: 20
       start_period: 5s
 
+  # Feedback inbox (spec 278, ADR-0028), opt-in: `make up-intake`. ExtendDB speaks the DynamoDB API over SQLite. It joins
+  # one internal network with factoryd and publishes no port. ${VAR:-}: Compose interpolates inactive profiles too.
+  intake-db:
+    profiles: ["intake"]
+    image: extenddb/extenddb-dev:1.3.0@sha256:cbfd678871d3eb47272e6d5ff01ffeff8011179f6fce6ead1c71462ff96ef477
+    environment:
+      EXTENDDB_DEV_DISABLE_EXAMPLE_CREDENTIAL: "1"
+      EXTENDDB_DEV_ACCESS_KEY_ID: ${FACTORY_INTAKE_DB_KEY_ID:-}
+      EXTENDDB_DEV_SECRET_ACCESS_KEY: ${FACTORY_INTAKE_DB_SECRET:-}
+    networks: [intake]
+    volumes:
+      - intakedata:/var/lib/extenddb
+    healthcheck:
+      test: ["CMD", "extenddb", "healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: on-failure
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
   factoryd:
     profiles: ["app"]
     build:
@@ -60,6 +82,12 @@ services:
       # Self-target decision credentials (spec 69). Only digests reach factoryd.
       FACTORY_DECISION_OWNER_SHA256: ${FACTORY_DECISION_OWNER_SHA256:-}
       FACTORY_DECISION_REVIEWER_SHA256: ${FACTORY_DECISION_REVIEWER_SHA256:-}
+      # Feedback intake (spec 278). Off unless `make up-intake` sets FACTORY_INTAKE=dynamodb.
+      FACTORY_INTAKE: ${FACTORY_INTAKE:-off}
+      FACTORY_INTAKE_DB_URL: http://intake-db:18080
+      FACTORY_INTAKE_DB_KEY_ID: ${FACTORY_INTAKE_DB_KEY_ID:-}
+      FACTORY_INTAKE_DB_SECRET: ${FACTORY_INTAKE_DB_SECRET:-}
+      FACTORY_INTAKE_TARGETS: ${FACTORY_INTAKE_TARGETS:-tmorais/factory-sandbox}
       FLAGD_HOST: flagd
       AGENT_URL: http://agent-upgrader:8080
       FRONTIER_URL: http://frontier:8080
@@ -83,10 +111,10 @@ services:
       HTTPS_PROXY: http://egress-factoryd:3128
       http_proxy: http://egress-factoryd:3128
       https_proxy: http://egress-factoryd:3128
-      NO_PROXY: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
-      no_proxy: temporal,flagd,postgres,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
+      NO_PROXY: temporal,flagd,postgres,intake-db,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
+      no_proxy: temporal,flagd,postgres,intake-db,agent-upgrader,frontier,ci-runner,otel-collector,jaeger,localhost,127.0.0.1
     # Every network factoryd is on is internal: no direct route out. GitHub goes through egress-factoryd (ADR-0020).
-    networks: [control, agent-net, frontier-net, gh-egress, ci, store, obs, console-net]
+    networks: [control, agent-net, frontier-net, gh-egress, ci, store, obs, console-net, intake]
     volumes:
       - workspace:/workspace
       - citree:/ci                              # CI checkouts: factoryd + ci-runner only
@@ -356,6 +384,8 @@ networks:
     internal: true # factoryd, Jaeger, Collector and loopback telemetry relay (specs 42 and 73)
   store:
     internal: true   # postgres + factoryd only; postgres also joins default to publish 127.0.0.1:5432
+  intake:
+    internal: true   # intake-db + factoryd only (spec 278)
   console-net:
     internal: true   # console + factoryd + host-edge: the console reads /v1 only and has no route out
 
@@ -364,4 +394,5 @@ volumes:
   citree:
   gitdata:
   pgdata:
+  intakedata:
   temporaldata:

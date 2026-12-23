@@ -73,19 +73,11 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) Tick(ctx context.Context) error {
 	s.ticking.Lock()
 	defer s.ticking.Unlock()
-	var ids []string
-	var due []record
-	err := s.each(ctx, indexCands, func(it Item) error {
-		var r record
-		if err := json.Unmarshal(it.Doc, &r); err != nil {
-			return err
-		}
-		due = append(due, r)
-		return nil
-	})
+	due, err := s.records(ctx)
 	if err != nil {
 		return err
 	}
+	var ids []string
 	now := s.now()
 	purge := now.Sub(s.lastPurge) >= purgeEvery
 	var errs []error
@@ -304,15 +296,13 @@ func (s *Service) purge(ctx context.Context, id string) error {
 				return err
 			}
 		}
-		err := s.each(ctx, evIndex(cid), func(it Item) error {
+		err := s.each(ctx, evPart(cid), func(it Item) error {
 			var e Evidence
 			if err := json.Unmarshal(it.Doc, &e); err != nil {
 				return err
 			}
 			e.Title, e.Text, e.URL = "", "", ""
-			out := item(it.Key, it.Version, e)
-			out.Index, out.Order = it.Index, it.Order
-			return s.Store.Write(ctx, out)
+			return s.Store.Write(ctx, item(it.Partition, it.ID, it.Version, e))
 		})
 		if err != nil {
 			return err
