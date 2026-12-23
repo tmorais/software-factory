@@ -35,6 +35,7 @@ report path means your final message is the report. Without a readable base and 
    that handles model output or agent tools, the LLM and agentic lists are never "not applicable" as a whole.
 4. For each candidate, trace a concrete path from attacker-controlled input to impact, then try to prove yourself wrong.
 5. Report only findings with file, line, category, attack path, impact and fix. Put doubts under "Could not verify".
+   Take line numbers from the file at the head (`git show <head>:<path> | grep -n ''`), never from the saved diff file.
 
 ## Standards
 - **OWASP Top 10:2025:** A01 Broken Access Control (includes SSRF), A02 Security Misconfiguration, A03 Software Supply
@@ -58,7 +59,7 @@ report path means your final message is the report. Without a readable base and 
 - **`block`** if the change introduces or worsens any critical, high or medium finding, or if any required part could
   not be reviewed. Otherwise **`pass`**, with low findings listed.
 - Only the owner can accept a blocking finding, on GitHub. No agent waives one.
-- The verdict holds only for the reviewed head. A later head needs a new review, except when only `docs/proofs/pr-<N>/`
+- The verdict holds only for the reviewed head. A later head needs a new review, except when only proof files (`PROOF.md`, `*.log`, `*.xml`, `*.json`) under `docs/proofs/pr-<N>/`
   changed.
 
 ## Report

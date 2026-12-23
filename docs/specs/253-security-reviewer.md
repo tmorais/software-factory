@@ -13,7 +13,7 @@ on the exact head before it merges or a factory order is approved (ADR-0027).
 ## Scope
 - **In:** the `security-reviewer` agent, gate 9 in `pr-reviewer`, the `security` gate in `scripts/factory_review.py`,
   and the rules in `AGENTS.md` and `CLAUDE.md`.
-- **Out:** the step inside the factory workflow (#254) and deterministic scanners (#255).
+- **Out:** green-lane factory runs and the step inside the factory workflow (#254) and deterministic scanners (#255).
 
 ## Contract
 - `.claude/agents/security-reviewer.md`: inputs repository, PR or base, head, dispatch reference, private report path.
@@ -32,7 +32,7 @@ PR, not by these tests.
 - **Test level:** unit (instructions, `check_review`)
 
 ### S253-2: stale verdict
-- **Given** a pass for an earlier head and a later head that changes more than the proof directory
+- **Given** a pass for an earlier head and a later head that changes more than proof files
 - **When** gate 9 is evaluated
 - **Then** the pass does not count and the PR is held
 - **Test level:** unit (instructions)
@@ -44,13 +44,13 @@ PR, not by these tests.
 - **Test level:** unit (instructions, `check_review`)
 
 ### S253-4: passing verdict
-- **Given** a pass whose dispatch record, transcript and report header match the head
+- **Given** a pass whose dispatch record, transcript and report header match the head and current merge base
 - **When** all other gates pass
 - **Then** gate 9 passes and a factory approval can be recorded
 - **Test level:** unit (instructions, `check_review`)
 
 ### S253-5: proof-only head change
-- **Given** a pass for head H and a new head whose only changes from H are under `docs/proofs/pr-<N>/`
+- **Given** a pass for head H and a new head whose only changes from H are `PROOF.md`, `*.log`, `*.xml` or `*.json` under `docs/proofs/pr-<N>/`
 - **When** gate 9 is evaluated
 - **Then** the pass still holds
 - **Test level:** unit (instructions)
@@ -78,6 +78,18 @@ PR, not by these tests.
 - **When** it is to be merged or approved
 - **Then** a fresh read-only Sonnet reviewer, not the author and not the `pr-reviewer`, reviews it against the pinned
   standards
+- **Test level:** unit (instructions)
+
+### S253-10: partial diff
+- **Given** a pass whose merge base is not the merge base of the head with `origin/main`, such as an earlier PR head
+- **When** gate 9 is evaluated
+- **Then** the pass does not count
+- **Test level:** unit (instructions)
+
+### S253-11: unverifiable reviewer
+- **Given** a dispatch with no recorded Sonnet model, or whose transcript does not load the definition from `main`
+- **When** gate 9 is evaluated
+- **Then** the PR is held; what Orca does not record (the checkout) is stated as not verifiable
 - **Test level:** unit (instructions)
 
 ## Non-functional

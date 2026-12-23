@@ -55,8 +55,9 @@ def test_passing_verdict_is_verified_not_claimed() -> None:
 # spec: S253-5
 def test_proof_only_head_keeps_pass() -> None:
     assert "git diff --no-renames --name-only <passed head> <head>" in GATE  # a move must show its source
-    assert "lists only files under `docs/proofs/pr-<N>/`" in GATE
-    assert "except when only `docs/proofs/pr-<N>/` changed" in AGENT
+    assert "lists only proof files: `PROOF.md`, `*.log`, `*.xml` or `*.json` under `docs/proofs/pr-<N>/`" in GATE
+    assert "Any other path or file type needs a new review." in GATE
+    assert "except when only proof files (`PROOF.md`, `*.log`, `*.xml`, `*.json`)" in AGENT
 
 
 # spec: S253-7
@@ -85,3 +86,18 @@ def test_every_change_read_only_and_independent() -> None:
     for prefix in ("A{:02d}", "LLM{:02d}", "ASI{:02d}"):
         assert all(prefix.format(n) in AGENT for n in range(1, 11))
     assert "ASVS 5.0.0" in AGENT
+
+
+# spec: S253-10
+def test_partial_diff_does_not_count() -> None:
+    assert "its `Merge base` equals `git merge-base origin/main <head>`" in GATE
+    assert "A review of only part of that diff does not count." in GATE
+    assert "the PR's base branch (never an earlier head)" in RULES
+
+
+# spec: S253-11
+def test_unverifiable_reviewer_holds() -> None:
+    definition = "git show origin/main:.claude/agents/security-reviewer.md"
+    assert definition in GATE and definition in RULES
+    assert "Claude Sonnet model recorded" in GATE
+    assert "record `clean checkout: not verifiable`" in GATE
