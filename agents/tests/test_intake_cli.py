@@ -1,6 +1,7 @@
 """The owner CLI for the feedback inbox (spec 278)."""
 
 import importlib.util
+import io
 import pathlib
 
 import pytest
@@ -48,3 +49,14 @@ def test_token_is_never_read_from_the_environment(monkeypatch):
     monkeypatch.setattr(intake.sys.stdin, "isatty", lambda: False, raising=False)
     with pytest.raises(SystemExit, match="hidden prompt"):
         intake.owner_token({"INTAKE_TOKEN": "x" * 64, "FACTORY_OWNER_TOKEN": "x" * 64})
+
+
+def test_keychain_token_is_read_from_the_pipe(monkeypatch):
+    monkeypatch.setattr(intake.sys, "stdin", io.StringIO("piped-token\n"))
+    assert intake.owner_token({"INTAKE_KEYCHAIN": "item"}) == "piped-token"
+
+
+def test_failed_keychain_read_sends_nothing(monkeypatch):
+    monkeypatch.setattr(intake.sys, "stdin", io.StringIO(""))
+    with pytest.raises(SystemExit, match="Keychain"):
+        intake.owner_token({"INTAKE_KEYCHAIN": "item"})

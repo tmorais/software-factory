@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Owner CLI for the feedback inbox (spec 278): add, list, show, decide.
 
-Run through `make intake-*`. Free text comes from a file. The owner token is typed at a hidden prompt, or read
-from the macOS Keychain item named by INTAKE_KEYCHAIN; it is never taken from arguments, the environment or a
-repo file, and it is only ever sent to a loopback address, without a proxy. Stdlib only.
+Run through `make intake-*`. Free text comes from a file. The owner token is typed at a hidden prompt, or, when
+INTAKE_KEYCHAIN names a macOS Keychain item, piped in on stdin by the make recipe that reads it. It is never taken
+from arguments, the environment or a repo file, and it is only ever sent to a loopback address, without a proxy.
+Stdlib only.
 """
 
 import getpass
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import unicodedata
 import urllib.error
@@ -119,12 +119,12 @@ def request_for(command, env):
 
 
 def owner_token(env):
-    item = arg(env, "KEYCHAIN")
-    if item:
-        found = subprocess.run(["security", "find-generic-password", "-s", item, "-w"], capture_output=True, text=True)
-        if found.returncode != 0:
-            raise SystemExit("cannot read the Keychain item")
-        return found.stdout.strip()
+    if arg(env, "KEYCHAIN"):
+        # A terminal here means nothing is piped in; reading it would echo the token.
+        token = "" if sys.stdin.isatty() else sys.stdin.readline().strip()
+        if not token:
+            raise SystemExit("cannot read the Keychain item (run through make intake-*)")
+        return token
     if not sys.stdin.isatty():
         raise SystemExit("no terminal for the hidden prompt: run it interactively or set KEYCHAIN=<item>")
     return getpass.getpass("Owner token: ").strip()

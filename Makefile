@@ -147,17 +147,21 @@ intake-add intake-list intake-show intake-decide: export INTAKE_OF = $(value OF)
 intake-add intake-list intake-show intake-decide: export INTAKE_API = $(value API)
 intake-add intake-list intake-show intake-decide: export INTAKE_KEYCHAIN = $(value KEYCHAIN)
 
+# With KEYCHAIN=item the token goes from the Keychain straight into the CLI's stdin.
+intake_cli = if [ -n "$$INTAKE_KEYCHAIN" ]; then /usr/bin/security find-generic-password -s "$$INTAKE_KEYCHAIN" -w | python3 scripts/intake.py $(1); \
+	else python3 scripts/intake.py $(1); fi
+
 intake-add: ## Record feedback: FILE=f (title on line 1) [GROUP= REF= URL= TARGET= PRIVATE=1 KEYCHAIN=item]
-	@python3 scripts/intake.py add
+	@$(call intake_cli,add)
 
 intake-list: ## List candidates [STATE= LIMIT= CURSOR=]
-	@python3 scripts/intake.py list
+	@$(call intake_cli,list)
 
 intake-show: ## Show a candidate and its evidence: ID=cand-…
-	@python3 scripts/intake.py show
+	@$(call intake_cli,show)
 
 intake-decide: ## Decide: ID= REV= ACTION=approve|decline|needs-info|snooze|duplicate [FILE= CLASS= TARGET= UNTIL= OF=]
-	@python3 scripts/intake.py decide
+	@$(call intake_cli,decide)
 
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .
