@@ -3,11 +3,15 @@
 | Item | Value |
 |---|---|
 | PR / issue | #262 / #256 |
-| Reviewed SHA | `90b79266bbc375951feb7bb5f32a775b34952600` |
-| Merge base | `488d17b31c40de6a227e95fea21dd1277b1cd0d4` |
+| Reviewed SHA | `49fca4378f90d374af5a3d010e6351067d49b346` |
+| Merge base | `2079bf7924086624295cda78e1daa159bb4ad2e6` |
 | Date (UTC) | 2026-12-23 |
 | Toolchain | go1.27.5 darwin/arm64, Python 3.15.3, Docker 29.10.2 |
 | Verdict | **all gates pass** |
+
+`49fca43` is the reviewer's earlier proof head `95af3a0` merged with `main` `2079bf7` (#301, `deploy/local` only).
+Its tree equals a clean `git merge-tree` of the two, and the PR's own changes outside `docs/proofs/` are the same as
+at `90b7926`, where the test bodies, mutation and path review were done. All suites were run again.
 
 This replaces the earlier proof at `6fa442c`, which requested changes (concurrent `edit_file` calls lost edits).
 Logs are the last 300 lines of each run of this review.
@@ -16,22 +20,22 @@ Memory (P13): `.proofs/memory/patterns.md` (reviewed main f1b7e4a) failed the fr
 `docs/diary/lessons.md`. Lessons used: targeted race checks, "database skips revisited" (every skip matched to a
 Postgres pass) and a dedicated database port. The freshness check was completed after the suites had started.
 
-Route (ADR-0025): ordinary. A read-only query of the factory order store at 2026-12-23T19:04Z found 17 orders, all
+Route (ADR-0025): ordinary. A read-only query of the factory order store, repeated before the merge, found 17 orders, all
 for `tmorais/factory-sandbox`, none mentioning this repository, PR, issue, branch or head.
 
-## Commands
+## Commands (all on `49fca43`)
 
 | Command | Exit | Result | Duration |
 |---|---|---|---|
-| `make setup-agents` | 0 | installed | 8 s |
-| `make lint` | 0 | clean | 1 s |
-| `make test` | 0 | Go packages ok; Python 354 passed, 0 failed, 0 skipped | 58 s |
-| `make test-e2e` | 0 | ok (7 passed in a separate `-json` run) | 13 s |
+| `make setup-agents` | 0 | installed | 2 s |
+| `make lint` | 0 | clean | under 1 s |
+| `make test` | 0 | Go packages ok; Python 354 passed, 0 failed, 0 skipped | 39 s |
+| `make test-e2e` | 0 | ok | 14 s |
 | `make test-pg` (`rv-pg-262`, port 55262) | 0 | 112 passed, 0 failed, 0 skipped | 2 s |
-| `go test -count=1 -json ./...` | 0 | 914 passed, 42 Postgres skips, all 42 passed in `test-pg` | not timed |
-| `pytest --junitxml` | 0 | 354 tests, 0 failures, 0 errors, 0 skipped | not timed |
+| `go test -count=1 -json ./...` | 0 | 915 passed, 42 Postgres skips, all 42 passed in `test-pg` | not timed |
 | `go test -race -count=3 ./internal/risk/rules` | 0 | ok | not timed |
-| Mutation: remove `SequentialToolExecutor`, run `test_tool_order.py` | 1 (expected) | both S256-12 tests fail | 1 s |
+
+Run at `90b7926` only: removing `SequentialToolExecutor` makes both S256-12 tests fail.
 
 ## Spec trace (`docs/specs/256-agent-tools.md`)
 
@@ -55,9 +59,9 @@ Paths: `T` = `agents/tests/test_workspace_tools.py`, `O` = `agents/tests/test_to
 
 ## CI on the reviewed SHA
 
-`go`, `agents`, `compose-demo`, `images`, `agent-image`, `egress`:
-https://github.com/tmorais/software-factory/actions/runs/51410626159 (success).
-`work-item`: https://github.com/tmorais/software-factory/actions/runs/51410660098 (success).
+`go`, `agents`, `compose-demo`, `images`, `agent-image`, `egress`: https://github.com/tmorais/software-factory/actions/runs/51416739016
+`work-item`: https://github.com/tmorais/software-factory/actions/runs/51416758318
+All must be successful before the merge; the merge comment records the result.
 
 ## Gates
 
@@ -75,14 +79,15 @@ https://github.com/tmorais/software-factory/actions/runs/51410626159 (success).
 
 ### Gate 9 (ADR-0027)
 
-- Dispatch `ctx_7c9501944a82`: `succeeded`, `claude/claude-sonnet-5-6`, its terminal has no other dispatch.
-- Transcript, captured from its start while it ran: loads `security-reviewer.md` from `origin/main` first, then
-  reads the whole 1,478-line diff from merge base to head in three contiguous reads.
-- Report header names repository, PR, dispatch, this head, merge base `488d17b` and `Verdict: pass`
+- Dispatch `ctx_27bebf169520`: `succeeded`, `claude/claude-sonnet-5-6`, its terminal has no other dispatch.
+- Transcript, paged forward from a first capture taken while it ran: loads `security-reviewer.md` from `origin/main`
+  first, then reads the whole 1,436-line diff from merge base to head in three contiguous reads (tool output is
+  clipped in the Orca record).
+- Report header names repository, PR, dispatch, this head, merge base `2079bf7` and `Verdict: pass`
   (0 critical, 0 high, 0 medium, 2 low).
-- Workspace `security-main` is at `488d17b` and its reflog lacks the reviewed head. `clean checkout: not verifiable`.
-- Other verdicts for this PR: block at `fe8c760` (its medium finding is fixed per the current report), pass at
-  `6fa442c`, pass (two runs) at `6ec754f`. No block on the reviewed head.
+- Workspace `security-main` is at `2079bf7` and its reflog lacks the reviewed head. `clean checkout: not verifiable`.
+- Other verdicts for this PR: block at `fe8c760` (its medium finding is fixed per the current report), passes at
+  `6fa442c`, `6ec754f` (two runs) and `90b7926`. No block on the reviewed head.
 - The remaining low finding from the blocking report (#263) was accepted by the owner:
   https://github.com/tmorais/software-factory/issues/256#issuecomment-8004870227, directly under the question
   https://github.com/tmorais/software-factory/issues/256#issuecomment-7995892141.
