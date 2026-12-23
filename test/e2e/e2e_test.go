@@ -318,7 +318,9 @@ func TestPreKillPushReplay(t *testing.T) {
 	replay := worker.NewWorkflowReplayer()
 	replay.RegisterWorkflow(playbook.Workflow)
 	for _, step := range []string{"agent", "autofix"} {
-		require.NoError(t, replay.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/pre-kill-push-"+step+".json"), step)
+		t.Run(step, func(t *testing.T) {
+			require.NoError(t, replay.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/pre-kill-push-"+step+".json"))
+		})
 	}
 }
 
