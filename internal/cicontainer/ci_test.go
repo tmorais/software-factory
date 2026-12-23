@@ -220,6 +220,26 @@ func TestGitHubChecks(t *testing.T) {
 			}
 			return []map[string]string{completed("ci", "success"), completed("docs", "skipped")}
 		}, true, nil},
+		// spec: S230-6
+		{"agent-image skipped on a PR head", 1, func(int) []map[string]string {
+			return []map[string]string{completed("go", "success"), completed("agent-image", "skipped")}
+		}, true, nil},
+		{"agent-image absent on a PR head", 1, func(int) []map[string]string {
+			return []map[string]string{completed("go", "success")}
+		}, true, nil},
+		{"skipped run listed before the others", 1, func(call int) []map[string]string {
+			skipped := completed("agent-image", "skipped")
+			switch call {
+			case 1:
+				return []map[string]string{skipped}
+			case 2:
+				return []map[string]string{skipped, {"name": "go", "status": "in_progress"}}
+			}
+			return []map[string]string{skipped, completed("go", "failure")}
+		}, false, []string{"gh:go"}},
+		{"only skipped runs pass after the grace period", 1, func(int) []map[string]string {
+			return []map[string]string{completed("agent-image", "skipped")}
+		}, true, nil},
 		{"one failure", 1, func(int) []map[string]string {
 			return []map[string]string{completed("lint", "success"), completed("unit", "failure")}
 		}, false, []string{"gh:unit"}},

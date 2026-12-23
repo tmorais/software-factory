@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -230,7 +231,9 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 				return nil, forge.NonRetryable("ChecksNotTriggered", fmt.Errorf(
 					"repo %s has active Actions workflows but no check run appeared on %s within %s", repo, sha, grace))
 			}
-		} else if done, failed := forge.Summarize(runs); done {
+		} else if done, failed := forge.Summarize(runs); done && (waited >= grace || slices.ContainsFunc(runs, ran)) {
+			// A skipped job (agent-image on a PR head) completes at once, so skipped runs
+			// alone prove nothing until the appear grace has passed.
 			if updatePR > 0 && len(failed) > 0 {
 				required, err := gh.RequiredFailures(ctx, updatePR, sha, runs)
 				if err != nil {
@@ -252,6 +255,8 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 		}
 	}
 }
+
+func ran(r forge.CheckRun) bool { return r.Conclusion != "skipped" }
 
 func (c *CI) remote(repo string) string {
 	if c.RemoteURL != nil {
