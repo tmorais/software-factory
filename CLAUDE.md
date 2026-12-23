@@ -10,6 +10,12 @@
   findings to the implementer, never merges itself, and asks the owner only about the escalations listed in
   `.claude/agents/pr-reviewer.md` (ADR-0022, ADR-0024).
 
+## Security review before merge or approval (ADR-0027)
+
+Every PR head, however the change was made, needs a pass from a fresh read-only `security-reviewer` Orca worker
+(AGENTS.md, Review and merge) before the `pr-reviewer` merges it or a factory order is approved. Start it first and
+pass its dispatch reference and private report path to the reviewer. No pass, a block, or a stale head means hold.
+
 ## Route before dispatch (ADR-0025, #161)
 
 Before any mutation, compare trusted factory records with live forge repo,

@@ -8,7 +8,7 @@ from typing import Any
 from scripts.factory_proof import Bundle, SUMMARY, verify_publication
 
 REVIEWER = "agent://reviewer/pr-reviewer@software-factory"
-GATES = {"base", "ci", "scope", "invariants", "decisions", "suites", "spec", "hygiene"}
+GATES = {"base", "ci", "scope", "invariants", "decisions", "suites", "spec", "hygiene", "security"}
 SUITES = {"lint", "unit", "e2e", "postgres"}
 Request = Callable[..., tuple[int, dict[str, Any]]]
 Forge = Callable[[str, int], dict[str, Any]]
