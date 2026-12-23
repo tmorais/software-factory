@@ -18,22 +18,26 @@ import (
 type Hybrid struct {
 	FrontierURL string
 	CI          *cicontainer.CI
-	Kill        interface {
-		killswitch.Checker
-		killswitch.TargetChecker
-	}
 }
 
-func (h *Hybrid) check(ctx context.Context, wo workorder.WorkOrder) error {
-	if h.Kill == nil {
-		return forge.NonRetryable("Killed", fmt.Errorf("missing kill switch"))
+// KillSwitch reads every flag that can stop a Work Order: global, class and self-hosting.
+type KillSwitch interface {
+	killswitch.Checker
+	killswitch.TargetChecker
+}
+
+// checkKill is the fail-closed gate inside an agent activity (spec 248, ADR-0012): before each
+// hybrid stage, every push and opening the PR. A missing checker or an unreadable flag is killed.
+func (r *Runner) checkKill(ctx context.Context, wo workorder.WorkOrder) error {
+	if r.Kill == nil {
+		return forge.NonRetryable("KillSwitch", fmt.Errorf("missing kill switch"))
 	}
-	killed, reason, err := h.Kill.Killed(ctx, string(wo.WorkClass))
+	killed, reason, err := r.Kill.Killed(ctx, string(wo.WorkClass))
 	if err == nil && !killed {
-		killed, reason, err = h.Kill.KilledForRepo(ctx, wo.Target.Repo)
+		killed, reason, err = r.Kill.KilledForRepo(ctx, wo.Target.Repo)
 	}
 	if err != nil || killed {
-		return forge.NonRetryable("Killed", fmt.Errorf("hybrid stopped: %s (%v)", reason, err))
+		return forge.NonRetryable("KillSwitch", fmt.Errorf("kill switch on: %s (%v)", reason, err))
 	}
 	return nil
 }
@@ -52,7 +56,7 @@ func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrde
 		if remaining <= total.CostUSD {
 			return "", forge.NonRetryable("BudgetExhausted", fmt.Errorf("no budget for %s", role))
 		}
-		if err := h.check(ctx, wo); err != nil {
+		if err := r.checkKill(ctx, wo); err != nil {
 			return "", err
 		}
 		url := h.FrontierURL
@@ -98,7 +102,7 @@ func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrde
 		return total, err
 	}
 	total.Summary = summary
-	if err = h.check(ctx, wo); err != nil {
+	if err = r.checkKill(ctx, wo); err != nil {
 		return total, err
 	}
 	id, diff, err := r.verify(ctx, g, wo, branch)
@@ -113,7 +117,7 @@ func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrde
 		return total, forge.NonRetryable("ReviewBlocked", fmt.Errorf("frontier did not approve tree %s", id))
 	}
 	total.reviewedTree = id
-	return total, h.check(ctx, wo)
+	return total, nil // commitAndPush checks again before the push
 }
 
 // Freeze the index once. CI gets a separate copy and commitAndPush never

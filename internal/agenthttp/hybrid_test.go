@@ -114,9 +114,10 @@ func TestHybrid(t *testing.T) {
 				require.Equal(t, change, string(data))
 				_ = json.NewEncoder(w).Encode(map[string]any{"passed": tc.name != "failed verification", "exit_code": 0})
 			})
-			f.runner.Hybrid = &Hybrid{FrontierURL: frontier, CI: &cicontainer.CI{CIRoot: t.TempDir(), RunnerURL: ci}, Kill: killswitch.Static{Global: tc.name == "killed"}}
+			f.runner.Hybrid = &Hybrid{FrontierURL: frontier, CI: &cicontainer.CI{CIRoot: t.TempDir(), RunnerURL: ci}}
+			f.runner.Kill = killswitch.Static{Global: tc.name == "killed"}
 			if strings.HasPrefix(tc.name, "stop ") || tc.name == "unreadable" {
-				f.runner.Hybrid.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: len(tc.stages) + 1, unreadable: tc.name == "unreadable"}
+				f.runner.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: len(tc.stages) + 1, unreadable: tc.name == "unreadable"}
 			}
 			res, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo(), SpentUSD: tc.spent})
 			require.Equal(t, tc.stages, stages)
@@ -139,7 +140,7 @@ func TestHybrid(t *testing.T) {
 			require.Equal(t, tc.stages, stages)
 			require.NotEqual(t, res.HeadSHA, fixed.HeadSHA)
 			stages = nil
-			f.runner.Hybrid.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: 2}
+			f.runner.Kill = &hybridTargetSwitch{Static: killswitch.Static{SelfRepo: wo().Target.Repo}, remaining: 2}
 			_, err = f.runner.AutoFix(context.Background(), playbook.AutoFixRequest{Agent: fixed, WorkOrder: wo(), SpentUSD: fixed.CostUSD, Checks: playbook.ChecksResult{Details: "raw log"}})
 			require.ErrorContains(t, err, killswitch.SelfHostingFlag)
 			require.Equal(t, []string{"plan"}, stages)
@@ -185,7 +186,7 @@ func TestHybridScreensBeforeReview(t *testing.T) {
 					reply(rw, "plan", "anthropic/test")
 				}))
 				defer frontier.Close()
-				f.runner.Hybrid = &Hybrid{FrontierURL: frontier.URL, CI: &cicontainer.CI{CIRoot: t.TempDir(), RunnerURL: frontier.URL}, Kill: killswitch.Static{}}
+				f.runner.Hybrid = &Hybrid{FrontierURL: frontier.URL, CI: &cicontainer.CI{CIRoot: t.TempDir(), RunnerURL: frontier.URL}}
 				f.agent = func(rw http.ResponseWriter, p map[string]any) {
 					ws := p["workspace"].(string)
 					switch kind {
