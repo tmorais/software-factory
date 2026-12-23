@@ -17,9 +17,9 @@ output tokens, rewriting one 16 KB file uses most of what it has. It was not giv
 - **Also in:** a risk rule that makes any change to an `AGENTS.md` wait for a person.
 - **Out:** code map, compaction and per-stage context budgets (#209); models, budgets, timeouts and retries (#257);
   the agent runner, the workflow and the CI runner.
-- **Hybrid writer (`local_only=True`):** unchanged: same tool names, whole-file `read_file`, same prompt, no
-  guidance. It has two turns and only `write_file`, so a cut read followed by a rewrite would delete the rest of
-  the file.
+- **Hybrid writer (`local_only=True`):** same tool names, whole-file `read_file`, same prompt and no guidance; only
+  its tool calls now run in order (below). It has two turns and only `write_file`, so a cut read followed by a
+  rewrite would delete the rest of the file.
 
 ## Contract
 All file access is in `factory_agents.kit.workspace.Workspace`. Policy, missing-file and decoding errors come back
@@ -38,6 +38,8 @@ from the tools as `REFUSED:` or `ERROR:` text. Lines are split on newlines; numb
   plain newlines. Files over 5 MB and files that are not UTF-8 are refused.
 - `write_file`: refuses to overwrite a file longer than one read returns (8,000 characters). Without this, a model
   that saw a cut read could drop the rest. The hybrid writer is not affected.
+- **Order:** both agents run the tool calls of one model turn one after another, in the order asked (Strands
+  `SequentialToolExecutor`; its default runs them in parallel).
 - **Guidance:** `AGENTS.md` at the workspace root is read once, when the agent is built, only if it is a regular
   file (not a symlink). The first 65,536 characters are considered. The `##` sections whose heading mentions
   commands, tests, invariants, style or conventions are kept; if none does, the whole text is used. The result is
@@ -124,6 +126,12 @@ characters, or 800 tokens (10% of the input budget, 5% of the context).
 - **Given** an A3 dependency order that may otherwise land without a person
 - **When** its diff also edits `AGENTS.md` and goes through the rules scorer and the Cedar policies
 - **Then** the decision is require-human; without that edit it is still allow-land
+- **Test level:** unit
+
+### S256-12: tool calls from one turn run one after another
+- **Given** a model turn that asks for two changes to the same file
+- **When** the implementer or the hybrid writer runs them
+- **Then** the second starts after the first ends, so two `edit_file` calls that report success are both in the file
 - **Test level:** unit
 
 ## Non-functional

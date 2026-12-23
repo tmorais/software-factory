@@ -6,6 +6,7 @@ import re
 
 from strands import Agent, tool
 from strands.hooks import BeforeModelCallEvent
+from strands.tools.executors import SequentialToolExecutor
 
 from factory_agents.kit.models import ModelConfig, build_model
 from factory_agents.kit.workorder import UnsupportedWorkOrder, WorkOrder
@@ -138,6 +139,8 @@ def build_agent(wo: WorkOrder, ws: Workspace, model=None) -> Agent:
         model=model,
         system_prompt=system_prompt(wo) + guidance_block(ws.read_guidance()),
         tools=build_tools(ws),
+        # Strands runs one turn's tool calls in parallel by default: two edits of a file would lose one.
+        tool_executor=SequentialToolExecutor(),
         name="dependency-upgrader",
         trace_attributes={"factory.work_order_id": wo.id, "factory.work_class": wo.work_class},
     )
@@ -146,7 +149,7 @@ def build_agent(wo: WorkOrder, ws: Workspace, model=None) -> Agent:
 def local_worker(wo: WorkOrder, ws: Workspace, model) -> Agent:
     prompt = system_prompt(wo, local_only=True)
     worker = Agent(model=model, system_prompt=prompt, tools=build_tools(ws, local_only=True),
-                   name="local-implementation", callback_handler=None)
+                   tool_executor=SequentialToolExecutor(), name="local-implementation", callback_handler=None)
     turns = 0
 
     def limit(event: BeforeModelCallEvent) -> None:
