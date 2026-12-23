@@ -14,7 +14,8 @@ import argparse
 import json
 import os
 import re
-import subprocess  # nosec B404 - runs the pinned scanners, argument lists only
+# Runs the pinned scanners with argument lists only, never a shell.
+import subprocess  # nosec B404
 import sys
 import tempfile
 from collections import Counter
