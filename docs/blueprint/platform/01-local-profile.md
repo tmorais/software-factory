@@ -547,7 +547,7 @@ checks the agent never sees. The factory stack is not needed, only its egress pr
 make setup-agents
 # The agent and check image, built from this checkout. Rebuild after any agent change.
 docker build -f deploy/docker/agent.Dockerfile --target agent-selfhost \
-  -t software-factory/agent-upgrader-selfhost:local .
+  -t software-factory/agent-eval:local .
 # The agent container's only way out (ADR-0020). Restart it when you change provider.
 export FACTORY_MODEL_PROVIDER=ollama   # or anthropic
 docker compose -f deploy/local/docker-compose.yml --profile app up -d --build egress-agent
@@ -557,6 +557,7 @@ FACTORY_MODEL_ID=qwen3.8:27b agents/.venv/bin/python -m factory_agents.evals.run
 
 # Hosted model (bills). Use a key that has its own spend limit.
 export FACTORY_MODEL_PROVIDER=anthropic
+docker compose -f deploy/local/docker-compose.yml --profile app up -d --build egress-agent   # now allows Anthropic
 read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
 FACTORY_MODEL_ID=claude-haiku-5-5 agents/.venv/bin/python -m factory_agents.evals.runner --paid --max-total-usd 5
 ```

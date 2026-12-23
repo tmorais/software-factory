@@ -1,7 +1,9 @@
 """Spec 258: golden tasks and their runner. Fake models only: no model calls, no containers."""
+import io
 import json
 import os
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -226,6 +228,26 @@ def test_time_limit_and_spend_cap(tmp_path):  # spec: S258-5
     assert "| skipped |" in (tmp_path / "results.md").read_text()
 
 
+class UnknownSpend(Stuck):
+    def agent(self, payload, tree, timeout_s):
+        return {"status": "completed", "error": None, "usage": None}, tree
+
+    def check(self, tree, command, timeout_s):
+        return False, "failed"
+
+
+def test_unknown_spend_is_charged_in_full():  # spec: S258-5
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic"})
+    row = runner.run_task(TASKS["py-bugfix-median"], UnknownSpend(), cfg, 60)
+    assert (row["attempts"], row["cost_usd"], row["cost_estimated"]) == (1, 1.0, True)
+
+
+def test_budget_exceeded_stops_retries(wired):  # spec: S258-3, S258-5
+    _, box, cfg = wired("done")
+    row = runner.run_task({**TASKS["py-bugfix-median"], "max_usd": 0.000001}, box, cfg, 300)
+    assert (row["result"], row["attempts"], row["cost_usd"]) == ("budget", 1, 0.003)
+
+
 @pytest.mark.parametrize("env,argv", [
     ({"FACTORY_MODEL_PROVIDER": "anthropic", "FACTORY_MODEL_ID": "claude-haiku-5-5"}, []),
     ({"FACTORY_MODEL_PROVIDER": "anthropic"}, ["--paid"]),
@@ -243,3 +265,9 @@ def test_paid_runs_are_explicit(env, argv, monkeypatch, capsys):  # spec: S258-6
 
 def test_returned_tree_is_untrusted():  # spec: S258-2
     assert unpack(pack({"../x": b"1", "/etc/x": b"2", "a/b": b"3"})) == {"a/b": b"3"}
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        link = tarfile.TarInfo("link")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        tar.addfile(link)
+    assert unpack(buf.getvalue()) == {}

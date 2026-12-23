@@ -28,7 +28,7 @@ from factory_agents.kit.models import ModelConfig
 from factory_agents.kit.workorder import SUPPORTED_SCHEMA
 
 REPO = Path(__file__).resolve().parents[4]
-IMAGE = "software-factory/agent-upgrader-selfhost:local"
+IMAGE = "software-factory/agent-eval:local"  # not a tag the factory stack uses
 MAX_FIXES = 3  # playbook.DefaultConfig().MaxAutoFixAttempts
 HIDDEN_TIMEOUT_S = 900
 _MODEL_ENV = ("FACTORY_MODEL_PROVIDER", "FACTORY_MODEL_ID", "FACTORY_MODEL_MAX_TOKENS",
@@ -160,9 +160,10 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
             row["attempts"] += 1
             spending = True
             result, tree = sandbox.agent(payload, tree, seconds)
-            usage = result["usage"]
-            if usage is not None:
-                spending = False
+            usage, spending = result["usage"], False
+            if usage is None:  # unknown spend: charge the whole task budget, which also ends the retries
+                row["cost_usd"], row["cost_estimated"] = max(row["cost_usd"], task["max_usd"]), True
+            else:
                 for key, name in _TOKENS.items():
                     tokens[key] += usage.get(name, 0)
                 row["cost_usd"] += BudgetGuard(max_usd=math.inf, price=cfg.price()).charge_usage(usage)
