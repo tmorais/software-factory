@@ -40,27 +40,39 @@ No fixed set of tasks shows whether a model, prompt or tool change makes the fac
 - **Then** the next attempt gets the visible check output and the remaining budget, on the tree the last one left.
 
 ### S258-5: spend and time limits
-- **Given** a paid run
+- **Given** a paid run; `--max-total-usd` is a finite positive number
 - **Then** a task starts only if spend so far plus its `max_usd` fits the run cap; the rest are `skipped`.
-- A task past its time limit is `timeout`. An attempt with unknown cost is charged the task's remaining budget
-  and marked estimated.
+- A task stopped by its budget, during an attempt or before a retry, is `budget`, not `failed`; `list_usd` and
+  `cost_usd` both show the spend at the stop.
+- The model is not called again once an attempt's spend is over what the task has left.
+- A task past its time limit is `timeout`: its container ends itself and reports the usage it has. A timed-out attempt returns no tree, so the diff is the
+  last finished attempt's. An unknown or
+  timed-out spend is charged the larger of the task's `max_usd` and what is known, and marked estimated.
+- A runner stopped by SIGINT, SIGTERM or SIGHUP removes the running container. One that is killed outright leaves a
+  container that still ends at its own deadline.
 
 ### S258-6: paid runs are explicit
 - **Given** a provider other than local Ollama
 - **Then** the runner refuses to start without `--paid` and `FACTORY_MODEL_ID`.
 
-### S258-7: the API key does not reach checks, logs or results
-- **Given** `ANTHROPIC_API_KEY` in the environment
-- **Then** it is passed to the agent container by name only, never to a check container, and is removed from the
-  agent process environment once the model client holds it, before agent-written code runs.
+### S258-7: the API key stays out of the container configuration and away from agent-written code
+- **Given** `ANTHROPIC_API_KEY` in the runner's environment
+- **Then** it is sent to the agent container on stdin with the request and handed to the model client only.
+- It is not part of any container's configuration, is never sent to a check container, and processes that run
+  agent-written code do not receive it.
+
+### S258-8: the agent's network holds only its proxy
+- **Given** a network that is not internal, or has anything but the proxy attached
+- **Then** the runner refuses to start an agent on it.
 
 ## Non-functional
-- Containers: read-only root, no capabilities, `no-new-privileges`, no bind mounts; trees travel as tar over
-  stdin and stdout. Checks have no network and no model settings. The agent container has only the internal
-  egress network (ADR-0020) and is not dumpable, so agent-written code cannot read its memory or environment.
+- Containers: read-only root, no capabilities, `no-new-privileges`, no healthcheck, no bind mounts; trees travel as
+  tar over stdin and stdout. Checks have no network and no model settings. The agent container is on the evals' own
+  internal network with an egress-allow-listed proxy (ADR-0020).
 - Returned trees are untrusted: only regular files with relative, non-escaping names are kept.
-- `max_usd` is checked by the factory's guard when an attempt ends, not during it, so one attempt can exceed it.
-  The key's own spend limit is the hard stop.
+- The spend limits are approximate. The request in flight when the budget is passed, or when time runs out, is not
+  bounded or (on a timeout) counted; a container that does not answer at all is charged `max_usd` whatever it spent.
+  A check of the network happens before each attempt, not during it. The key's own spend limit is the hard stop.
 - Ollama cost is a nominal list price and does not count toward the run cap.
 - The checks run the agent's code in their own process tree; a deliberately cheating model could forge a pass.
   Read the diffs before relying on a surprising result.

@@ -1,0 +1,29 @@
+# The golden tasks' only way out (spec 258): one egress proxy on its own internal network. The runner requires the
+# network to be internal with only this proxy attached. Same hardening and allow-list as the stack's proxy.
+name: factory-eval
+services:
+  egress:
+    container_name: factory-eval-egress
+    build:
+      context: ../..
+      dockerfile: deploy/docker/egress.Dockerfile
+    image: software-factory/egress-eval:local
+    command: ["proxy"]
+    environment:
+      EGRESS_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    networks: [default, eval]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"   # squid does not fall back to IPv4 from an unreachable AAAA
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  eval:
+    name: factory-eval
+    internal: true

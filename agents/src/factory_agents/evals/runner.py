@@ -14,12 +14,14 @@ import hashlib
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from factory_agents.evals.attempt import CHECK_FAILED
 from factory_agents.evals.trees import pack, read_tree, unpack
@@ -31,6 +33,8 @@ REPO = Path(__file__).resolve().parents[4]
 IMAGE = "software-factory/agent-eval:local"  # not a tag the factory stack uses
 MAX_FIXES = 3  # playbook.DefaultConfig().MaxAutoFixAttempts
 HIDDEN_TIMEOUT_S = 900
+GRACE_S = 30  # how long past its own deadline a container may take to answer
+NETWORK, PROXY = "factory-eval", "http://factory-eval-egress:3128"  # deploy/local/docker-compose.evals.yml
 _MODEL_ENV = ("FACTORY_MODEL_PROVIDER", "FACTORY_MODEL_ID", "FACTORY_MODEL_MAX_TOKENS",
               "FACTORY_MODEL_CONTEXT_TOKENS", "OLLAMA_HOST")
 _PROXY_ENV = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
@@ -48,8 +52,18 @@ class Docker:
     def __init__(self, image: str, network: str, proxy: str, provider: str):
         self.image, self.network, self.proxy, self.provider = image, network, proxy, provider
 
+    def check_network(self) -> None:
+        """The network must be internal, with only the proxy attached."""
+        proxy = urlsplit(self.proxy).hostname
+        proc = subprocess.run(["docker", "network", "inspect", "-f",
+                               "{{.Internal}}{{range .Containers}} {{.Name}}{{end}}", self.network],
+                              capture_output=True, text=True)
+        if proc.returncode != 0 or proc.stdout.split() != ["true", proxy]:
+            raise SystemExit(f"refusing to run: network {self.network!r} must be internal with only {proxy!r} on it "
+                             "(see the golden tasks how-to)")
+
     def command(self, mode: str, name: str) -> list[str]:
-        cmd = ["docker", "run", "--rm", "-i", "--name", name, "--read-only", "--tmpfs", "/tmp",
+        cmd = ["docker", "run", "--rm", "-i", "--name", name, "--no-healthcheck", "--read-only", "--tmpfs", "/tmp",
                "--tmpfs", "/gotmp:exec,nosuid,nodev,size=1g", "--tmpfs", "/workspace:uid=10001,gid=10001,size=256m",
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "--pids-limit", "512",
                "--memory", "4g", "-e", "HOME=/tmp"]
@@ -57,9 +71,8 @@ class Docker:
             cmd += ["--network", self.network]
             for var in _PROXY_ENV:
                 cmd += ["-e", f"{var}={self.proxy}"]
-            names = _MODEL_ENV + (("ANTHROPIC_API_KEY",) if self.provider == "anthropic" else ())
-            for var in names:
-                cmd += ["-e", var]  # by name: docker copies the value, it is never in argv
+            for var in _MODEL_ENV:
+                cmd += ["-e", var]
         else:
             cmd += ["--network", "none"]
         return cmd + ["--entrypoint", "python", self.image, "-m", "factory_agents.evals.attempt", mode]
@@ -77,7 +90,11 @@ class Docker:
                 subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
 
     def agent(self, payload: dict, tree: dict[str, bytes], timeout_s: float) -> tuple[dict, dict[str, bytes]]:
-        proc = self._run("agent", payload, tree, timeout_s)
+        self.check_network()
+        request = {**payload, "timeout_s": timeout_s}
+        if self.provider == "anthropic":  # on stdin only: never in the container's configuration
+            request["api_key"] = os.environ["ANTHROPIC_API_KEY"]
+        proc = self._run("agent", request, tree, timeout_s + GRACE_S)
         if proc.returncode != 0:
             raise SandboxError(f"agent container exited {proc.returncode}")
         files = unpack(proc.stdout)
@@ -86,17 +103,18 @@ class Docker:
 
     def check(self, tree: dict[str, bytes], command: str, timeout_s: float) -> tuple[bool, str]:
         inner = max(1, int(timeout_s))
-        proc = self._run("check", {"command": command, "timeout_s": inner}, tree, inner + 60)
+        proc = self._run("check", {"command": command, "timeout_s": inner}, tree, inner + 2 * GRACE_S)
         if proc.returncode not in (0, CHECK_FAILED):
             raise SandboxError(f"check container exited {proc.returncode}")
         return proc.returncode == 0, proc.stdout.decode("utf-8", "replace")
 
     def image_id(self) -> str:
-        """Fails before anything is spent when the image or the network is missing."""
-        for kind, name in (("network", self.network), ("image", self.image)):
-            proc = subprocess.run(["docker", kind, "inspect", "-f", "{{.Id}}", name], capture_output=True, text=True)
-            if proc.returncode != 0:
-                raise SystemExit(f"docker {kind} {name!r} not found: see the golden tasks how-to")
+        """Fails before anything is spent when the image or the network is not as it should be."""
+        self.check_network()
+        proc = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", self.image], capture_output=True,
+                              text=True)
+        if proc.returncode != 0:
+            raise SystemExit(f"docker image {self.image!r} not found: see the golden tasks how-to")
         return proc.stdout.strip()
 
 
@@ -159,7 +177,9 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
             seconds = left()
             row["attempts"] += 1
             spending = True
-            result, tree = sandbox.agent(payload, tree, seconds)
+            result, after = sandbox.agent(payload, tree, seconds)
+            timed_out = result["status"] == "timeout"  # ended by its own deadline: it sends usage but no tree
+            tree = tree if timed_out else after
             usage, spending = result["usage"], False
             if usage is None:  # unknown spend: charge the whole task budget, which also ends the retries
                 row["cost_usd"], row["cost_estimated"] = max(row["cost_usd"], task["max_usd"]), True
@@ -170,6 +190,10 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
                 # cost_usd is what the factory charges (run totals, never below list); list_usd prices each request.
                 row["cost_usd"] += guard.charge_usage(usage)
                 row["list_usd"] += sum(guard.charge_usage(request) for request in result["requests"])
+            if timed_out:  # the request in flight is not counted: charge at least the whole task budget
+                row["result"] = "timeout"
+                row["cost_usd"], row["cost_estimated"] = max(row["cost_usd"], task["max_usd"]), True
+                break
             if result["status"] == "error":
                 row["result"], row["error"] = "error", result["error"]
                 break
@@ -177,13 +201,16 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
             if result["status"] == "budget-exceeded":
                 row["result"] = "budget"
                 break
-            if row["visible"] or row["attempts"] > MAX_FIXES or row["cost_usd"] >= task["max_usd"]:
+            if row["visible"] or row["attempts"] > MAX_FIXES:
+                break
+            if row["cost_usd"] >= task["max_usd"]:  # retries left, money not: not the same as failing the checks
+                row["result"] = "budget"
                 break
             # agenthttp.Runner.AutoFix wording
             prompt = (f"The checks failed on your change (auto-fix attempt {row['attempts']}). Failing checks: verify.\n"
                       f"Fix the cause without weakening tests. Original task: {original}\n\n"
                       f"Check output (tail):\n{output[-4000:]}")
-        if row["result"] != "error":
+        if row["result"] not in ("error", "timeout"):
             row["hidden"], _ = sandbox.check({**tree, **task["hidden"]}, task["hidden_verify"], HIDDEN_TIMEOUT_S)
             if row["result"] == "failed" and row["visible"] and row["hidden"]:
                 row["result"] = "passed"
@@ -193,8 +220,8 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
         row["result"], row["error"] = "error", type(e).__name__
     if spending:
         row["cost_usd"], row["cost_estimated"] = max(row["cost_usd"], task["max_usd"]), True
-    if row["cost_estimated"]:  # an unknown spend has no requests to price
-        row["list_usd"] = row["cost_usd"]
+    if row["cost_estimated"]:  # part of the spend is unknown and has no requests to price
+        row["list_usd"] = max(row["list_usd"], row["cost_usd"])
     row["cost_usd"], row["list_usd"] = round(row["cost_usd"], 4), round(row["list_usd"], 4)
     row["wall_s"] = round(time.monotonic() - start, 1)
     row["diff"] = diff_size(task["start"], tree)
@@ -247,16 +274,30 @@ def run_set(task_set: dict, sandbox, cfg: ModelConfig, *, paid: bool, max_total_
     return report
 
 
+def positive(text: str) -> float:
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"must be a positive number, not {text}")
+    return value
+
+
+def stop(signum: int, _frame) -> None:
+    """Turn a kill into an exit, so the running container is removed on the way out."""
+    for other in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(other, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tasks-dir", type=Path, default=REPO / "evals")
     ap.add_argument("--task", action="append", help="run only this task ID (repeatable)")
     ap.add_argument("--paid", action="store_true", help="allow a model that bills")
-    ap.add_argument("--max-total-usd", type=float, default=5.0)
-    ap.add_argument("--timeout-s", type=float, help="override each task's time limit")
+    ap.add_argument("--max-total-usd", type=positive, default=5.0)
+    ap.add_argument("--timeout-s", type=positive, help="override each task's time limit")
     ap.add_argument("--image", default=IMAGE)
-    ap.add_argument("--network", default="local_agent-egress")
-    ap.add_argument("--proxy", default="http://egress-agent:3128")
+    ap.add_argument("--network", default=NETWORK)
+    ap.add_argument("--proxy", default=PROXY)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
     # What docker-compose.yml gives the factory's agent. OLLAMA_HOST is seen from inside the container.
@@ -266,6 +307,11 @@ def main(argv: list[str] | None = None) -> int:
     paid = cfg.provider != "ollama" or "cloud" in cfg.model_id.lower()
     if paid and not (args.paid and os.environ.get("FACTORY_MODEL_ID")):
         ap.error(f"{cfg.provider} may bill: pass --paid and set FACTORY_MODEL_ID")
+    if cfg.provider == "anthropic" and not os.environ.get("ANTHROPIC_API_KEY"):
+        ap.error("ANTHROPIC_API_KEY is not set")
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(signum) != signal.SIG_IGN:  # leave nohup alone
+            signal.signal(signum, stop)
     task_set = load_set(args.tasks_dir)
     if args.task:
         unknown = set(args.task) - {t["id"] for t in task_set["tasks"]}

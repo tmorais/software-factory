@@ -118,7 +118,7 @@
    "timeout_s": 2400,
    "units": [
     "durations.parse_duration(\"1h30m\") returns 3600: everything after the first part is ignored.",
-    "Add up all parts. Text with anything that is not a part (for example \"1h30\" or \"5m!\") raises ValueError."
+    "Add up all parts. Text with anything that is not a part (for example \"1h30\" or \"5m!\") raises ValueError. Surrounding whitespace is ignored."
    ]
   }
  ]

@@ -2,17 +2,21 @@
 import io
 import json
 import os
+import signal
 import subprocess
 import tarfile
+import threading
 from pathlib import Path
 
 import pytest
 from strands.models.model import Model
 
 from factory_agents.dependency_upgrader import handler
+from factory_agents.dependency_upgrader.agent import build_tools
 from factory_agents.evals import attempt, runner
 from factory_agents.evals.trees import pack, read_tree, unpack, write_tree
 from factory_agents.kit.models import ModelConfig
+from factory_agents.kit.workspace import Workspace
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 SET = runner.load_set(EVALS)
@@ -36,8 +40,8 @@ def solved(task):
 class Local:
     """The runner's sandbox without containers, for trusted fake models only."""
 
-    def __init__(self, base):
-        self.base, self.sent, self.n = base, [], 0
+    def __init__(self, base, api_key=""):
+        self.base, self.sent, self.n, self.api_key = base, [], 0, api_key
 
     def _tree(self, tree):
         self.n += 1
@@ -48,7 +52,7 @@ class Local:
     def agent(self, payload, tree, timeout_s):
         root = self._tree(tree)
         self.sent.append((payload, dict(tree)))
-        return attempt.run_agent({**payload, "workspace": str(root)}), read_tree(root)
+        return attempt.run_agent({**payload, "workspace": str(root)}, self.api_key), read_tree(root)
 
     def check(self, tree, command, timeout_s):
         return attempt.run_check(self._tree(tree), command, int(timeout_s))
@@ -101,8 +105,21 @@ def wired(tmp_path, monkeypatch):
     return use
 
 
-def writes(tree, start):
-    return [("write_file", {"path": k, "content": v.decode()}) for k, v in tree.items() if start.get(k) != v]
+def write(name, data):
+    return ("write_file", {"path": name, "content": data.decode()})
+
+
+def reference_steps(task):
+    """The reference solution as tool calls. Where the agent has `edit_file`, long files must be edited with it."""
+    can_edit = any(t.tool_name == "edit_file" for t in build_tools(Workspace(EVALS)))
+    tree = solved(task)
+    steps = []
+    for name, edit in json.loads((EVALS / "solutions" / f"{task['id']}.json").read_text()).items():
+        if can_edit and not isinstance(edit, str) and len(task["start"][name]) > 8_000:
+            steps += [("edit_file", {"path": name, "old": old, "new": new}) for old, new in edit]
+        else:
+            steps.append(write(name, tree[name]))
+    return steps
 
 
 def test_set_shape():  # spec: S258-1
@@ -146,7 +163,7 @@ def test_hidden_checks_and_solutions_never_reach_the_agent(wired, tmp_path):  # 
 def test_record_and_visible_retry(wired):  # spec: S258-3, S258-4
     task = TASKS["py-bugfix-median"]
     broken = {"durations.py": b"def parse_duration(text):\n    return 0\n"}
-    model, box, cfg = wired(*writes(broken, {}), "gave up", *writes(solved(task), task["start"]))
+    model, box, cfg = wired(*[write(n, d) for n, d in broken.items()], "gave up", *reference_steps(task))
     row = runner.run_task(task, box, cfg, 300)
     # The retry starts from the broken file, so the reference edit alone does not repair it.
     assert row["attempts"] == 1 + runner.MAX_FIXES and row["result"] == "failed"
@@ -164,7 +181,7 @@ def test_record_and_visible_retry(wired):  # spec: S258-3, S258-4
 @pytest.mark.parametrize("task_id", ["go-bugfix-summary", "py-refactor-summary"])
 def test_solving_agent_passes(wired, task_id):  # spec: S258-3
     task = TASKS[task_id]
-    _, box, cfg = wired(*writes(solved(task), task["start"]))
+    _, box, cfg = wired(*reference_steps(task))
     row = runner.run_task(task, box, cfg, 300)
     assert (row["result"], row["visible"], row["hidden"], row["attempts"]) == ("passed", True, True, 1)
 
@@ -181,37 +198,96 @@ def test_model_error_records_only_its_type(wired):  # spec: S258-3
     assert row["result"] == "error" and row["error"] and "secret" not in json.dumps(row)
 
 
-def test_api_key_is_gone_before_agent_code_runs(wired, monkeypatch):  # spec: S258-7
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key-258")
+def test_api_key_reaches_only_the_model_client(wired, monkeypatch):  # spec: S258-7
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     leak = "import os\nprint('KEY=' + os.environ.get('ANTHROPIC_API_KEY', 'absent'))\nraise SystemExit(1)\n"
     model, box, cfg = wired(("write_file", {"path": "tests/__init__.py", "content": leak}), ("verify", {}))
+    box.api_key = "fake-key-258"
+    built = []
+    monkeypatch.setattr(handler, "build_model",
+                        lambda c: built.append(os.environ.get("ANTHROPIC_API_KEY")) or model)
     row = runner.run_task(TASKS["py-bugfix-median"], box, cfg, 300)
     everything = "".join(model.seen) + json.dumps([row, [p for p, _ in box.sent]])
+    assert built[0] == "fake-key-258" and "ANTHROPIC_API_KEY" not in os.environ
     assert "KEY=absent" in everything and "fake-key-258" not in everything
 
 
-def test_key_goes_to_the_agent_container_by_name_only(monkeypatch):  # spec: S258-7
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key-258")
-    box = runner.Docker("img", "net", "http://p:1", "anthropic")
-    agent, check = box.command("agent", "n"), box.command("check", "n")
-    assert "ANTHROPIC_API_KEY" in agent and "fake-key-258" not in " ".join(agent + check)
-    assert "ANTHROPIC_API_KEY" not in check and check[check.index("--network") + 1] == "none"
-    assert "-v" not in agent + check and "--mount" not in agent + check and "--init" not in agent
-    assert "ANTHROPIC_API_KEY" not in runner.Docker("img", "net", "p", "ollama").command("agent", "n")
-
-
-def test_timed_out_container_is_removed(monkeypatch):  # spec: S258-5
+def fake_docker(monkeypatch, attached="true factory-eval-egress", run=None):
+    """Record every docker call; `run` answers `docker run`."""
     calls = []
 
-    def run(cmd, **kwargs):
-        calls.append(cmd)
-        if cmd[1] == "run":
-            raise subprocess.TimeoutExpired(cmd, 1)
+    def fake(cmd, **kwargs):
+        calls.append((cmd, kwargs.get("input")))
+        if cmd[1] == "network":
+            return subprocess.CompletedProcess(cmd, 0, attached + "\n", "")
+        return run(cmd) if run and cmd[1] == "run" else subprocess.CompletedProcess(cmd, 0, b"", b"")
 
-    monkeypatch.setattr(runner.subprocess, "run", run)
-    with pytest.raises(subprocess.TimeoutExpired):
-        runner.Docker("img", "net", "p", "ollama").agent({}, {}, 1)
-    assert calls[1] == ["docker", "rm", "-f", calls[0][calls[0].index("--name") + 1]]
+    monkeypatch.setattr(runner.subprocess, "run", fake)
+    return calls
+
+
+def box_for(provider="anthropic"):
+    return runner.Docker("img", runner.NETWORK, runner.PROXY, provider)
+
+
+def test_key_is_not_in_the_container_configuration(monkeypatch):  # spec: S258-7
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key-258")
+    reply = pack({"result.json": b"{}"})
+    calls = fake_docker(monkeypatch, run=lambda cmd: subprocess.CompletedProcess(cmd, 0, reply, b""))
+    box_for().agent({}, {}, 1)
+    box_for().check({}, "true", 1)
+    (agent, sent), (check, checked) = [c for c in calls if c[0][1] == "run"]
+    for cmd in (agent, check):
+        assert "--no-healthcheck" in cmd and "ANTHROPIC_API_KEY" not in " ".join(cmd)
+        assert "fake-key-258" not in " ".join(cmd) and not {"-v", "--mount", "--init"} & set(cmd)
+    assert check[check.index("--network") + 1] == "none"
+    assert json.loads(unpack(sent)["request.json"])["api_key"] == "fake-key-258"
+    assert b"fake-key-258" not in checked
+
+
+@pytest.mark.parametrize("attached", ["true factory-eval-egress local-agent-upgrader-1", "true", "true other",
+                                      "false factory-eval-egress"])
+def test_refuses_a_network_with_anything_but_the_proxy(monkeypatch, attached):  # spec: S258-8
+    calls = fake_docker(monkeypatch, attached)
+    for start in (box_for("ollama").image_id, lambda: box_for("ollama").agent({}, {}, 1)):
+        with pytest.raises(SystemExit, match="refusing to run"):
+            start()
+    assert all(cmd[1] == "network" for cmd, _ in calls)
+
+
+@pytest.mark.parametrize("error", [subprocess.TimeoutExpired("docker", 1), SystemExit(143)])
+def test_interrupted_container_is_removed(monkeypatch, error):  # spec: S258-5
+    def run(cmd):
+        raise error
+
+    calls = fake_docker(monkeypatch, run=run)
+    with pytest.raises(type(error)):
+        box_for("ollama").agent({}, {}, 1)
+    started = next(cmd for cmd, _ in calls if cmd[1] == "run")
+    assert calls[-1][0] == ["docker", "rm", "-f", started[started.index("--name") + 1]]
+
+
+def test_kill_signals_become_an_exit():  # spec: S258-5
+    before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        with pytest.raises(SystemExit) as e:
+            runner.stop(signal.SIGTERM, None)
+        assert e.value.code == 128 + signal.SIGTERM
+    finally:
+        for signum, handled in before.items():
+            signal.signal(signum, handled)
+
+
+def test_deadline_fires():  # spec: S258-5
+    fired = threading.Event()
+    attempt.arm_deadline(0.01, fired.set)
+    assert fired.wait(5)
+
+
+def test_over_budget_stops_the_model_loop(wired):  # spec: S258-5
+    model, box, cfg = wired(*[("list_dir", {"path": "."})] * 5)
+    row = runner.run_task({**TASKS["py-bugfix-median"], "max_usd": 0.000001}, box, cfg, 300)
+    assert (row["result"], row["attempts"], len(model.seen)) == ("budget", 1, 1)
 
 
 class Stuck:
@@ -240,7 +316,7 @@ class UnknownSpend(Stuck):
 def test_unknown_spend_is_charged_in_full():  # spec: S258-5
     cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic"})
     row = runner.run_task(TASKS["py-bugfix-median"], UnknownSpend(), cfg, 60)
-    assert (row["attempts"], row["cost_usd"], row["cost_estimated"]) == (1, 1.0, True)
+    assert (row["result"], row["attempts"], row["cost_usd"], row["cost_estimated"]) == ("budget", 1, 1.0, True)
 
 
 def test_budget_exceeded_stops_retries(wired):  # spec: S258-3, S258-5
@@ -259,6 +335,26 @@ def test_list_price_is_per_request(wired, monkeypatch):  # spec: S258-3
     # Two 60K prompts: each is under Haiku's 100K step, their total is over it.
     assert row["list_usd"] == pytest.approx((120_000 * 0.10 + 200 * 0.50) / 1e6, abs=1e-4)
     assert row["cost_usd"] == pytest.approx((120_000 * 0.50 + 200 * 2.50) / 1e6, abs=1e-4)
+
+
+@pytest.mark.parametrize("tokens,cost", [(1_000_000, 2.001), (1000, 1.0)])
+def test_timed_out_attempt_records_what_is_known(tokens, cost):  # spec: S258-5
+    class TimedOut(Stuck):
+        def agent(self, payload, tree, timeout_s):
+            usage = {"inputTokens": tokens, "outputTokens": 100}
+            return {"status": "timeout", "error": None, "usage": usage, "requests": [usage]}, {}
+
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic", "FACTORY_MODEL_ID": "claude-sonnet-5-6"})
+    row = runner.run_task(TASKS["py-bugfix-median"], TimedOut(), cfg, 60)
+    assert (row["result"], row["cost_usd"], row["cost_estimated"]) == ("timeout", cost, True)
+    assert row["tokens"]["input"] == tokens and row["diff"]["files"] == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "0", "-1"])
+def test_spend_cap_must_be_a_positive_number(value, capsys):  # spec: S258-5
+    with pytest.raises(SystemExit):
+        runner.main([f"--max-total-usd={value}"])
+    assert "must be a positive number" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("env,argv", [
