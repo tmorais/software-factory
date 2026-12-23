@@ -274,6 +274,7 @@ In order. Each step should be demoable on its own.
 | Lines changed (additions + deletions) | >= 200 / >= 800 | medium / high |
 | Path matches the Work Order's `forbidden_paths` (checked on the new and the previous name; matching is as lax as the agent's `fnmatch`, never stricter) | any | high |
 | CI config (`.github/**`, `.buildkite/**`, `.gitlab-ci.yml`, `Jenkinsfile`), factory policy (`.factory/**`, `CODEOWNERS`), secrets (`.env*`, `*.pem`, `*.key`) | any | high |
+| Agent instructions (`AGENTS.md` in any folder): the agent puts this file in its system prompt (spec 256) | any | high |
 | Auth/security dirs, Dockerfiles and Compose files, Terraform/Helm/k8s | any | medium |
 | Migration dirs (exempt for `migration` work) | any | medium |
 | Dependency manifests and lockfiles (exempt for `dependency-upgrade`, `cve-patch`) | any | medium |
