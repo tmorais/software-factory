@@ -83,9 +83,10 @@ test-pg: ## Postgres store contract, audit chain and lander lock tests against P
 	@echo "test-pg: Postgres at $(PG_HOSTPORT)"
 	@FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 
-lint: ## gofmt + go vet
+lint: ## gofmt + go vet + workflow actions pinned to commit SHAs
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
 	go vet ./...
+	scripts/check-action-pins.sh
 
 up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d

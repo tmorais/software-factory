@@ -387,17 +387,19 @@ GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmora
 ## How step 13 works
 
 Decision: ADR-0014 fitness function ("AWS is optional"), invariant 9. CI proves the `local` profile needs nothing from AWS.
-No new tool, so no new ADR: the guards are a Go test, a pytest and two shell scripts, all in the repo.
+No new tool, so no new ADR: the guards are a Go test, a pytest and three shell scripts, all in the repo.
 
 | Guard | Where | What it checks |
 |---|---|---|
 | Go import guard | `internal/archtest/aws_imports_test.go` (in `make test-go`) | `go list -test -deps ./...`: no package outside an `aws` path element reaches `github.com/aws/aws-sdk-go-v2/...`, directly or transitively |
 | Python import guard | `agents/tests/test_aws_imports.py` (in `make test-agents`) | `ast` walk of `agents/src`: `boto3`, `botocore`, `aioboto3`, `bedrock_agentcore`, `strands.models.bedrock` appear only in `dependency_upgrader/app.py` (AgentCore entrypoint) and `kit/models.py` (explicit `bedrock` provider branch) |
 | No credentials | `scripts/ci-no-aws-credentials.sh` | fails on any `AWS_*` variable (except `AWS_EC2_METADATA_DISABLED`, which CI sets) or a `~/.aws` directory |
-| AWS blocked | `scripts/ci-block-aws.sh` | sinkholes `<service>.<region>.amazonaws.com` (about 25 services x 12 regions plus global STS/IAM/S3) in `/etc/hosts`, then asserts `sts.amazonaws.com` and `bedrock-runtime.us-east-1.amazonaws.com` fail and GitHub, PyPI and the Go proxy still answer |
+| AWS blocked | `scripts/ci-block-aws.sh` | sinkholes `<service>.<region>.amazonaws.com` (about 25 services x 12 regions plus global STS/IAM/S3) in `/etc/hosts`, then asserts `sts.amazonaws.com` and `bedrock-runtime.us-east-1.amazonaws.com` fail and GitHub, PyPI and the Go proxy still answer; for containers and image builds, rejects DNS queries for any `*.amazonaws.com` name with iptables (`DOCKER-USER`, plus root's non-loopback queries in `OUTPUT` for user-defined networks) |
+| AWS blocked in containers | `scripts/ci-check-aws-containers.sh` | from a container on the default and on a user-defined network and from an image build with the current builder: `sts.amazonaws.com` and `bedrock-runtime.us-east-1.amazonaws.com` fail, `github.com` answers |
 | Compose demo | job `compose-demo` | `.env.example` (provider `ollama`, everything else fake), `make up-app`, `make demo-create`, poll until `status=landed`, `make audit-verify` |
 
-The `go`, `agents` and `compose-demo` jobs run the credential check and the block first. The workflow sets
+Every job in `ci.yml` runs the credential check and the block first; the jobs that run containers or build images
+then run `ci-check-aws-containers.sh`. The workflow sets
 `AWS_EC2_METADATA_DISABLED=true` and nothing else AWS.
 
 **Why a Go test instead of depguard.** `go list -deps` also catches transitive imports (a helper that re-exports the SDK), needs no
@@ -417,7 +419,7 @@ cd agents && python -m pytest -q tests/test_aws_imports.py
 scripts/ci-no-aws-credentials.sh        # fails if your shell has AWS_* set or ~/.aws exists
 cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-create   # then poll demo-get; make audit-verify
 ```
-`ci-block-aws.sh` edits `/etc/hosts` and refuses to run unless `CI=true`.
+`ci-block-aws.sh` edits `/etc/hosts` and iptables and refuses to run unless `CI=true`.
 
 **Proven to fail** (not committed): a `_ "github.com/aws/aws-sdk-go-v2/aws"` import in `internal/api` made
 `TestAWSSDKOnlyInAWSAdapters` fail naming `internal/api` and `cmd/factoryd`; `import boto3` appended to `kit/budget.py` failed
