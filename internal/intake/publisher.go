@@ -181,11 +181,6 @@ func (s *Service) publish(ctx context.Context, id string) error {
 	}
 	defer func() {
 		ctx := context.WithoutCancel(ctx)
-		if !s.allowed(a.TargetRepo) { // the list may have changed since the approval
-			s.Log.WarnContext(ctx, "intake target is no longer allowed; the candidate stays approved", "candidate", id, "target", a.TargetRepo)
-			s.observe(ctx, "publish", "target-not-allowed")
-			return nil
-		}
 		if _, err := s.update(ctx, id, func(r *record) (bool, error) {
 			if r.LeaseID != lease {
 				return false, nil
@@ -214,6 +209,11 @@ func (s *Service) publish(ctx context.Context, id string) error {
 	}
 	if !found {
 		if s.killed(ctx) { // checked again right before the world changes (invariant 3)
+			return nil
+		}
+		if !s.allowed(a.TargetRepo) { // the list may have changed since the approval
+			s.Log.WarnContext(ctx, "intake target is no longer allowed; the candidate stays approved", "candidate", id, "target", a.TargetRepo)
+			s.observe(ctx, "publish", "target-not-allowed")
 			return nil
 		}
 		if _, err := s.update(ctx, id, func(r *record) (bool, error) {
