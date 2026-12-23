@@ -311,6 +311,17 @@ None.
 	}
 }
 
+// spec: S248-8
+// Histories recorded at f1b7e4a, where a killed agent or Auto-Fix step ended the Work Order
+// failed. Host, worker and execution identities and activity inputs were removed.
+func TestPreKillPushReplay(t *testing.T) {
+	replay := worker.NewWorkflowReplayer()
+	replay.RegisterWorkflow(playbook.Workflow)
+	for _, step := range []string{"agent", "autofix"} {
+		require.NoError(t, replay.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/pre-kill-push-"+step+".json"), step)
+	}
+}
+
 type countedAgent struct {
 	fakes.Agent
 	calls atomic.Int32

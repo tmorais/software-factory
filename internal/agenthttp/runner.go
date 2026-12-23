@@ -38,6 +38,7 @@ import (
 // Runner implements playbook.AgentRunner against an HTTP agent and GitHub.
 type Runner struct {
 	Hybrid        *Hybrid
+	Kill          KillSwitch        // checked before every push and before opening a PR; nil fails closed
 	AgentURL      string            // e.g. http://agent-upgrader:8080
 	Tokens        forge.TokenSource // GitHub credential: contents + pull requests write on the target repo (PAT or App installation)
 	GitHubAPI     string            // default https://api.github.com
@@ -120,6 +121,9 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	res := playbook.AgentResult{Branch: branch, HeadSHA: sha, CostUSD: ar.CostUSD, Summary: ar.Summary}
 	if req.Shadow { // A0: push to shadow branch, never open a PR
 		return res, nil
+	}
+	if err := r.checkKill(ctx, wo); err != nil {
+		return playbook.AgentResult{}, charged(err, ar, true)
 	}
 	res.PRNumber, err = r.gh().EnsurePR(ctx, wo.Target.Repo, branch, wo.Target.BaseBranch,
 		fmt.Sprintf("[factory] %s: %s", wo.WorkClass, firstLine(task)), prBody(wo, ar, link))
@@ -321,6 +325,9 @@ func (r *Runner) commitAndPush(ctx context.Context, wo workorder.WorkOrder, g fo
 	force := "--force"
 	if expected != "" {
 		force = "--force-with-lease=refs/heads/" + branch + ":" + expected
+	}
+	if err := r.checkKill(ctx, wo); err != nil {
+		return "", err
 	}
 	if _, err := g.Run(ctx, "push", "--quiet", force, g.Remote, sha+":refs/heads/"+branch); err != nil {
 		return "", err

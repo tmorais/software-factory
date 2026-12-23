@@ -143,6 +143,20 @@ const (
 	unknownAttemptFraction = 0.25
 )
 
+// haltedDuring audits a kill switch that stopped an activity part way and returns the reason,
+// naming the step and the flag. Only the flag name leaves the activity error.
+func (r *run) haltedDuring(step string, failure *temporal.ApplicationError) string {
+	flag := "unknown"
+	for _, key := range []string{killswitch.GlobalFlag, killswitch.SelfHostingFlag, killswitch.ClassFlag(string(r.wo.WorkClass))} {
+		if strings.Contains(failure.Message(), key) {
+			flag = key
+			break
+		}
+	}
+	r.audit(step+".halted", map[string]string{"step": step, "flag": flag})
+	return "halted during " + step + ": " + flag
+}
+
 // agentStep runs one agent activity (agent or Auto-Fix). Every failed attempt is charged and
 // audited under its attempt id; retryable failures run again up to maxAgentAttempts. A non-empty
 // returned status is the terminal outcome to finish with.
@@ -171,6 +185,11 @@ func (r *run) agentStep(step, label string, act, req any) (AgentResult, workorde
 		attrs["cost_known"] = fmt.Sprint(c.Known)
 		over := r.spend(c.CostUSD)
 		r.audit("agent.attempt.failed", attrs)
+		// The adapter refused to push or open the PR (spec 248). This wins over the budget reason.
+		var failure *temporal.ApplicationError
+		if errors.As(err, &failure) && failure.Type() == "KillSwitch" {
+			return out, workorder.StatusHalted, r.haltedDuring(label, failure)
+		}
 		if over {
 			return out, workorder.StatusHalted, r.overBudgetReason()
 		}
@@ -364,15 +383,7 @@ func (r *run) execute() (State, error) {
 			var failure *temporal.ApplicationError
 			errors.As(err, &failure)
 			if approvedHead && failure != nil && failure.Type() == "KillSwitch" {
-				flag := "unknown"
-				for _, key := range []string{killswitch.GlobalFlag, killswitch.SelfHostingFlag, killswitch.ClassFlag(string(r.wo.WorkClass))} {
-					if strings.Contains(failure.Message(), key) {
-						flag = key
-						break
-					}
-				}
-				r.audit("land.halted", map[string]string{"step": "land", "flag": flag})
-				return r.finish(workorder.StatusHalted, "halted during land: "+flag)
+				return r.finish(workorder.StatusHalted, r.haltedDuring("land", failure))
 			}
 			var red ChecksResult
 			if recoverRed && failure != nil && failure.Type() == ChecksRedAfterUpdate &&
