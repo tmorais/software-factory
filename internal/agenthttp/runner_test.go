@@ -17,6 +17,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/tmorais/software-factory/internal/forge"
+	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/wocompile"
 	"github.com/tmorais/software-factory/internal/workorder"
@@ -108,6 +109,7 @@ func newFixture(t *testing.T) *fixture {
 
 	f.runner = &Runner{
 		AgentURL: agentSrv.URL, Tokens: forge.StaticToken("test-token-123"), GitHubAPI: ghSrv.URL,
+		Kill:          killswitch.Static{},
 		WorkspaceRoot: filepath.Join(root, "workspace"), GitRoot: filepath.Join(root, "gitdata"),
 		RemoteURL: func(string) string { return f.remote },
 		Heartbeat: func(context.Context) {},
