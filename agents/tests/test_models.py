@@ -1,6 +1,7 @@
 """Model provider selection (ADR-0014). No model calls: constructors only."""
 import pytest
 
+from factory_agents.kit.budget import BudgetGuard, partial_cost
 from factory_agents.kit.models import (
     _MODEL_PRICES,
     _PRICES,
@@ -78,8 +79,55 @@ def test_5_6_models_have_list_prices(model_id, want):  # spec: S271-1
 
 def test_unknown_anthropic_fallback_is_not_below_any_listed_price():  # spec: S271-2
     fallback = _PRICES["anthropic"]
-    assert fallback.usd_per_mtok_in >= max(p.usd_per_mtok_in for p in _MODEL_PRICES.values())
-    assert fallback.usd_per_mtok_out >= max(p.usd_per_mtok_out for p in _MODEL_PRICES.values())
+    listed = list(_MODEL_PRICES.values())
+    listed += [p.long_prompt[1] for p in listed if p.long_prompt]
+    assert fallback.usd_per_mtok_in >= max(p.usd_per_mtok_in for p in listed)
+    assert fallback.usd_per_mtok_out >= max(p.usd_per_mtok_out for p in listed)
+
+
+def _anthropic_guard(model_id):
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic", "FACTORY_MODEL_ID": model_id})
+    return BudgetGuard(max_usd=100.0, price=cfg.price())
+
+
+def _partial(guard, usage):
+    from types import SimpleNamespace
+
+    return partial_cost(SimpleNamespace(event_loop_metrics=SimpleNamespace(accumulated_usage=usage)), guard)
+
+
+# A finished run and a failed one (partial_cost) must price the same usage the same way.
+_charges = pytest.mark.parametrize("charge", [BudgetGuard.charge_usage, _partial], ids=["completed", "failed"])
+
+
+@_charges
+@pytest.mark.parametrize(
+    ("tokens_in", "rate_in", "rate_out"),
+    [(100_000, 0.10, 0.50), (100_001, 0.50, 2.50)],
+)
+def test_haiku_long_prompt_step(charge, tokens_in, rate_in, rate_out):  # spec: S271-3, S271-4
+    guard = _anthropic_guard("claude-haiku-5-5")
+    cost = charge(guard, {"inputTokens": tokens_in, "outputTokens": 1_000_000})
+    assert cost == pytest.approx(tokens_in * rate_in / 1_000_000 + rate_out)
+    assert guard.spent_usd == cost
+
+
+@_charges
+@pytest.mark.parametrize("key", ["cacheReadInputTokens", "cacheWriteInputTokens"])
+def test_haiku_step_counts_cached_prompt_tokens(charge, key):  # spec: S271-5
+    usage = {"inputTokens": 60_000, "outputTokens": 1_000_000, key: 40_001}
+    assert charge(_anthropic_guard("claude-haiku-5-5"), usage) == pytest.approx(60_000 * 0.50 / 1_000_000 + 2.50)
+    usage[key] = 40_000
+    assert charge(_anthropic_guard("claude-haiku-5-5"), usage) == pytest.approx(60_000 * 0.10 / 1_000_000 + 0.50)
+
+
+@pytest.mark.parametrize(
+    ("model_id", "want"),
+    [("claude-opus-5-6", 24.0), ("claude-sonnet-5-6", 12.0), ("claude-opus-5-5", 24.0), ("claude-sonnet-5-5", 12.0)],
+)
+def test_models_without_a_step_ignore_prompt_length(model_id, want):  # spec: S271-6
+    usage = {"inputTokens": 1_000_000, "outputTokens": 1_000_000}
+    assert _anthropic_guard(model_id).charge_usage(usage) == pytest.approx(want)
 
 
 def test_build_ollama_model():

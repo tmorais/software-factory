@@ -1,0 +1,47 @@
+== old port line (expected to fail)
+--- FAIL: TestComposePortBindingsAreConsistent (0.00s)
+    telemetry_test.go:103: 
+        	Error Trace:	/private/tmp/rv301/scratch/deploy/local/telemetry_test.go:103
+        	Error:      	Should be true
+        	Test:       	TestComposePortBindingsAreConsistent
+        	Messages:   	docker-compose.yml: flagd publishes "8013:8013" without 127.0.0.1
+FAIL
+FAIL	github.com/tmorais/software-factory/deploy/local	0.216s
+FAIL
+exit=1
+== new port line
+ok  	github.com/tmorais/software-factory/deploy/local	0.062s
+exit=0
+== temporary probe port in deploy/local/docker-compose.evals.yml (expected to fail)
+--- FAIL: TestComposePortBindingsAreConsistent (0.00s)
+    telemetry_test.go:103: 
+        	Error Trace:	/private/tmp/rv301/scratch/deploy/local/telemetry_test.go:103
+        	Error:      	Should be true
+        	Test:       	TestComposePortBindingsAreConsistent
+        	Messages:   	docker-compose.evals.yml: zz-probe publishes "9999:9999" without 127.0.0.1
+FAIL
+FAIL	github.com/tmorais/software-factory/deploy/local	0.070s
+FAIL
+exit=1
+== temporary probe port in deploy/local/docker-compose.github-app.yml (expected to fail)
+--- FAIL: TestComposePortBindingsAreConsistent (0.00s)
+    telemetry_test.go:103: 
+        	Error Trace:	/private/tmp/rv301/scratch/deploy/local/telemetry_test.go:103
+        	Error:      	Should be true
+        	Test:       	TestComposePortBindingsAreConsistent
+        	Messages:   	docker-compose.github-app.yml: zz-probe publishes "9999:9999" without 127.0.0.1
+FAIL
+FAIL	github.com/tmorais/software-factory/deploy/local	0.074s
+FAIL
+exit=1
+== temporary probe port in deploy/local/docker-compose.selfhost.yml (expected to fail)
+--- FAIL: TestComposePortBindingsAreConsistent (0.00s)
+    telemetry_test.go:103: 
+        	Error Trace:	/private/tmp/rv301/scratch/deploy/local/telemetry_test.go:103
+        	Error:      	Should be true
+        	Test:       	TestComposePortBindingsAreConsistent
+        	Messages:   	docker-compose.selfhost.yml: zz-probe publishes "9999:9999" without 127.0.0.1
+FAIL
+FAIL	github.com/tmorais/software-factory/deploy/local	0.068s
+FAIL
+exit=1
