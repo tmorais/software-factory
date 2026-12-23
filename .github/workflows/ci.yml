@@ -137,6 +137,18 @@ jobs:
           docker rm -f console-ci
           docker image inspect software-factory/console:local --format 'console image bytes: {{.Size}}'
 
+  agent-image:
+    # spec: S230-6. The self-hosting agent image runs `make verify` as compose runs it: no secrets, no model, no AWS.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
+      - run: make test-verify-agent-image
+
   egress:
     # Egress allow-list (local-profile step 12, ADR-0020): denials only, no secrets, no Ollama.
     runs-on: ubuntu-latest
