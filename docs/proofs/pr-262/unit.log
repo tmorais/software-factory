@@ -1,37 +1,35 @@
 go test ./...
 ?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
-ok  	github.com/tmorais/software-factory/cmd/factoryd	4.406s
-ok  	github.com/tmorais/software-factory/cmd/wocompile	2.531s
-ok  	github.com/tmorais/software-factory/deploy/local	1.354s
-ok  	github.com/tmorais/software-factory/internal/agenthttp	18.900s
-ok  	github.com/tmorais/software-factory/internal/api	3.487s
-ok  	github.com/tmorais/software-factory/internal/archtest	0.606s
-ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.165s
-ok  	github.com/tmorais/software-factory/internal/cicontainer	5.764s
-ok  	github.com/tmorais/software-factory/internal/forge	1.958s
-ok  	github.com/tmorais/software-factory/internal/killswitch	9.846s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.642s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	3.379s
+ok  	github.com/tmorais/software-factory/deploy/local	1.480s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	21.289s
+ok  	github.com/tmorais/software-factory/internal/api	3.718s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.774s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.549s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	5.995s
+ok  	github.com/tmorais/software-factory/internal/forge	2.221s
+ok  	github.com/tmorais/software-factory/internal/killswitch	9.811s
 ?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
 ?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
-ok  	github.com/tmorais/software-factory/internal/lander	1.181s
+ok  	github.com/tmorais/software-factory/internal/lander	1.503s
 ok  	github.com/tmorais/software-factory/internal/playbook	0.452s
 ?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
-ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.301s
-ok  	github.com/tmorais/software-factory/internal/queueview	0.202s
-ok  	github.com/tmorais/software-factory/internal/risk/rules	0.364s
-ok  	github.com/tmorais/software-factory/internal/selfruntime	0.272s
-ok  	github.com/tmorais/software-factory/internal/telemetry	0.316s
-ok  	github.com/tmorais/software-factory/internal/wocompile	0.280s
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.527s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.186s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.566s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.213s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.288s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.203s
 ok  	github.com/tmorais/software-factory/internal/workorder	0.196s
-ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.158s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.284s
 ?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
 ?   	github.com/tmorais/software-factory/policies	[no test files]
-ok  	github.com/tmorais/software-factory/scripts	2.603s
-cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv262-wt/agents/.venv/bin/python -m pytest -q
-........................................................................ [ 25%]
-........................................................................ [ 51%]
-........................................................................ [ 77%]
-..............................................................           [100%]
-278 passed in 17.88s
-exit=0
---- all FAIL/SKIP/panic lines ---
-none
+ok  	github.com/tmorais/software-factory/scripts	2.879s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/wt262/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 20%]
+........................................................................ [ 40%]
+........................................................................ [ 61%]
+........................................................................ [ 81%]
+..................................................................       [100%]
+354 passed in 34.20s

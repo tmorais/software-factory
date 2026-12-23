@@ -1,92 +1,102 @@
-# Proof of work: PR #262 (closes #256): changes requested
+# Proof of work: PR #262 (closes #256): approved
 
 | Item | Value |
 |---|---|
-| Reviewed SHA | `6fa442ce72167dd531cb85e5dee6a4f5f06cd99f` |
-| Merge base | `f1b7e4afd1dc48da0a2b960680551bfb5fffd084` |
-| Date | 2026-12-23 (UTC) |
-| Toolchain | go1.27.5 darwin/arm64, Python 3.15.3 (test venv: 3.14), Docker 29.10.2 |
-| Verdict | **changes requested** (not merged) |
+| PR / issue | #262 / #256 |
+| Reviewed SHA | `90b79266bbc375951feb7bb5f32a775b34952600` |
+| Merge base | `488d17b31c40de6a227e95fea21dd1277b1cd0d4` |
+| Date (UTC) | 2026-12-23 |
+| Toolchain | go1.27.5 darwin/arm64, Python 3.15.3, Docker 29.10.2 |
+| Verdict | **all gates pass** |
 
-Memory (P13): source `.proofs/memory/patterns.md`, reviewed main f1b7e4a, fresh. Lessons used: record each suite's
-exit status separately; take Go counts from a separate `go test -count=1 -json` run.
+This replaces the earlier proof at `6fa442c`, which requested changes (concurrent `edit_file` calls lost edits).
+Logs are the last 300 lines of each run of this review.
 
-Route (ADR-0025): ordinary. Live head and branch match the dispatch, the PR closes only #256, and a read-only query of
-the factory order table found 12 orders, all for `tmorais/factory-sandbox`, none mentioning this repo, PR or issue.
+Memory (P13): `.proofs/memory/patterns.md` (reviewed main f1b7e4a) failed the freshness check, so the source is
+`docs/diary/lessons.md`. Lessons used: targeted race checks, "database skips revisited" (every skip matched to a
+Postgres pass) and a dedicated database port. The freshness check was completed after the suites had started.
 
-## Blocking finding: concurrent `edit_file` calls silently lose edits
-
-`agents/src/factory_agents/kit/workspace.py` `Workspace.edit` reads the file, then rewrites it, with no lock.
-`build_agent` (`agents/src/factory_agents/dependency_upgrader/agent.py`) keeps the Strands default
-`ConcurrentToolExecutor`, which runs sync tools of one turn in threads. Two edits to one file in one turn both
-return `edited <path>` while only one survives: 164 of 200 trials through `build_agent` with a stub model (173 of 200
-with a bare `Agent`). Concurrent reads of the
-half-written file also give false `old text not found`. See `race.log`.
-
-What satisfies the gate: pass `tool_executor=SequentialToolExecutor()` in `build_agent` (recommended: 0 of 200 lost
-in the same probe with a bare `Agent`; it also stops `write_file` or `verify` running alongside an edit). A lock
-instead would have to cover `edit_file`, `write_file` and `verify`. Add a regression test that drives two `edit_file`
-calls in one turn through `build_agent`, and state the behaviour in spec 256.
+Route (ADR-0025): ordinary. A read-only query of the factory order store at 2026-12-23T19:04Z found 17 orders, all
+for `tmorais/factory-sandbox`, none mentioning this repository, PR, issue, branch or head.
 
 ## Commands
 
 | Command | Exit | Result | Duration |
 |---|---|---|---|
-| `make setup-agents` | 0 | installed | not timed |
-| `make lint` | 0 | pass | 2 s |
-| `make test` | 0 | Python 278 passed, 0 skipped; Go packages ok | 40 s |
-| `make test-e2e` | 0 | `test/e2e` ok | 13 s |
-| `make test-pg` (`rv-pg-262`, port 55262) | 0 | 112 pass, 0 fail, 0 skip | 4 s |
-| `go test -count=1 -json ./...` (counts) | 0 | 899 pass, 0 fail, 42 skip (30 `pgstore`, 11 `pgaudit`, 1 `lander`: no Postgres DSN here; all 42 passed in `make test-pg`) | not timed |
-| `pytest -q --junitxml` (counts) | 0 | 278 tests, 0 failures, 0 errors, 0 skipped | 17 s |
+| `make setup-agents` | 0 | installed | 8 s |
+| `make lint` | 0 | clean | 1 s |
+| `make test` | 0 | Go packages ok; Python 354 passed, 0 failed, 0 skipped | 58 s |
+| `make test-e2e` | 0 | ok (7 passed in a separate `-json` run) | 13 s |
+| `make test-pg` (`rv-pg-262`, port 55262) | 0 | 112 passed, 0 failed, 0 skipped | 2 s |
+| `go test -count=1 -json ./...` | 0 | 914 passed, 42 Postgres skips, all 42 passed in `test-pg` | not timed |
+| `pytest --junitxml` | 0 | 354 tests, 0 failures, 0 errors, 0 skipped | not timed |
+| `go test -race -count=3 ./internal/risk/rules` | 0 | ok | not timed |
+| Mutation: remove `SequentialToolExecutor`, run `test_tool_order.py` | 1 (expected) | both S256-12 tests fail | 1 s |
 
-Logs are trimmed to the last 300 lines plus every FAIL, SKIP or panic line.
+## Spec trace (`docs/specs/256-agent-tools.md`)
 
-Not run: behaviour with a real model (no inference test is part of this review); `sf-rehearsal` stack not started.
+Paths: `T` = `agents/tests/test_workspace_tools.py`, `O` = `agents/tests/test_tool_order.py`,
+`R` = `internal/risk/rules`.
 
-## Spec trace (docs/specs/256-agent-tools.md)
-
-`T` is `agents/tests/test_workspace_tools.py`.
-
-| Scenario | Then (short) | Test | Result |
+| Scenario | Given / When / Then | Test(s) | Result |
 |---|---|---|---|
-| S256-1 | path and line; only regular text files | `test_search_reports_file_and_line` (T:45) | pass |
-| S256-2 | no forbidden or outside content; direct paths refused | `test_search_never_leaks_forbidden_or_outside_content` (T:62) | pass |
-| S256-3 | bounded output with a note | `test_search_output_and_work_are_bounded` (T:82) | pass |
-| S256-4 | requested lines, continue note, refusals | `test_read_file_ranges` (T:112), `test_read_file_cuts_large_files_and_says_how_to_continue` (T:131) | pass |
-| S256-5 | only that text changes; CRLF and mode kept | `test_edit_file_replaces_one_exact_occurrence` (T:151) | pass for single calls; **fails for concurrent calls** (finding) |
-| S256-6 | failed edit changes nothing | `test_edit_file_failure_changes_nothing` (T:174), `test_edit_file_refuses_forbidden_and_escaping_paths` (T:181) | pass |
-| S256-7 | long file not rewritten whole | `test_write_file_refuses_to_rewrite_a_large_file` (T:192) | pass |
-| S256-8 | bounded, labelled guidance | `test_agent_prompt_carries_bounded_repository_guidance` (T:211), `test_guidance_for_this_repository_is_small` (T:228), `test_unusable_guidance_adds_nothing` (T:236) | pass |
-| S256-9 | tool lists per mode | `test_tool_lists_per_mode` (T:249) | pass |
-| S256-10 | AGENTS.md change is high | `TestAgentInstructionsAreHighRisk` (`internal/risk/rules/rules_test.go:221`) | pass |
-| S256-11 | require-human through scorer and Cedar; else allow-land | `TestAgentInstructionEditIsNotAutoLanded` (`internal/risk/rules/gate_test.go:22`) | pass |
+| S256-1 | mixed files / search / path and line, only regular text files | `test_search_reports_file_and_line` T:45 | pass |
+| S256-2 | forbidden files, symlinks / search / no leak, direct paths refused | `test_search_never_leaks_forbidden_or_outside_content` T:62 | pass |
+| S256-3 | over the limits / search / bounded, says what was cut | `test_search_output_and_work_are_bounded` T:82 | pass |
+| S256-4 | a file / ranged read / requested lines, continuation note, refusals | `test_read_file_ranges` T:112, `test_read_file_cuts_large_files_and_says_how_to_continue` T:131 | pass |
+| S256-5 | `old` occurs once / edit / only that text, CRLF and mode kept | `test_edit_file_replaces_one_exact_occurrence` T:151 | pass |
+| S256-6 | edit cannot apply / edit / error, bytes unchanged | `test_edit_file_failure_changes_nothing` T:174, `test_edit_file_refuses_forbidden_and_escaping_paths` T:181 | pass |
+| S256-7 | long file / `write_file` / refused and unchanged | `test_write_file_refuses_to_rewrite_a_large_file` T:192 | pass |
+| S256-8 | `AGENTS.md` / build / bounded, labelled, cannot close the block | `test_agent_prompt_carries_bounded_repository_guidance` T:211, `test_guidance_for_this_repository_is_small` T:228, `test_unusable_guidance_adds_nothing` T:236 | pass |
+| S256-9 | a Work Order / build each mode / tool lists and prompt | `test_tool_lists_per_mode` T:249 | pass |
+| S256-10 | `AGENTS.md` change / rules scorer / `high` for every class | `TestAgentInstructionsAreHighRisk` R/rules_test.go:222 | pass |
+| S256-11 | A3 dependency order / edits `AGENTS.md` / require-human | `TestAgentInstructionEditIsNotAutoLanded` R/gate_test.go:23 | pass |
+| S256-12 | two changes in one turn / run / in order, both kept | `test_two_edits_in_one_turn_are_both_kept` O:73, `test_hybrid_writer_writes_do_not_overlap` O:83 | pass |
 
 ## CI on the reviewed SHA
 
-`go`, `agents`, `images`, `egress`, `compose-demo`:
-https://github.com/tmorais/software-factory/actions/runs/51318644208 ; `work-item`:
-https://github.com/tmorais/software-factory/actions/runs/51319371952 . All success.
+`go`, `agents`, `compose-demo`, `images`, `agent-image`, `egress`:
+https://github.com/tmorais/software-factory/actions/runs/51410626159 (success).
+`work-item`: https://github.com/tmorais/software-factory/actions/runs/51410660098 (success).
 
 ## Gates
 
-| # | Gate | Result | Evidence |
-|---|---|---|---|
-| 1 | Base and link | pass | base `main`; closes only #256; project item has Pillar P03, ADR-0010, Step agent-tools, Spec `docs/specs/256-agent-tools.md` |
-| 2 | CI | pass | all check runs above succeeded on the reviewed SHA |
-| 3 | Scope | pass | 10 files, all for #256 and its security fix (risk rule) |
-| 4 | Invariants | pass | file access stays in `kit/workspace.py`; charter, policies, kill switch, budget, workflow untouched; spec 231 test text changes follow a spec change |
-| 5 | Decision hygiene | pass | no new dependency or technology; decision log untouched |
-| 6 | Suites run by reviewer | pass | table above |
-| 7 | Spec match | **fail** | S256-5 does not hold for concurrent calls, and no test or spec line covers them |
-| 8 | Hygiene | pass | no secrets or binaries in the diff; commits cite pillar and ADR |
+| Gate | Result | Evidence |
+|---|---|---|
+| 1 Base and link | pass | base `main`, closes only #256; project Pillar P03, ADR-0010, Step `agent-tools`, Spec matches the PR body |
+| 2 CI | pass | all checks green on the reviewed SHA |
+| 3 Scope | pass | tools and guidance from the issue; the risk rule, ordered tool calls and long-file refusal are stated in the spec and close review findings or data loss |
+| 4 Invariants | pass | file access stays in `kit/workspace.py`; no workflow, charter, contract, budget, kill-switch or policy change; `test_class_prompt.py` changes only for the one new prompt rule, recorded in spec 231 |
+| 5 Decisions | pass | no new technology (`SequentialToolExecutor` ships with Strands); decision-log generator leaves the tree clean |
+| 6 Suites | pass | table above |
+| 7 Spec match | pass | table above; test bodies read against each Then clause |
+| 8 Hygiene | pass | no secret pattern or binary in the diff; commits cite pillar or ADR IDs |
+| 9 Security | pass | below |
 
-## Other notes (not blocking)
+### Gate 9 (ADR-0027)
 
-- Security review at this SHA: pass. Its two low findings do not block: Auto-Fix reading guidance from the agent
-  branch is a documented limit and the change still needs a person with the rules scorer; the case-sensitive rule
-  matters only for an agent run on a case-insensitive filesystem.
-- Forbidden and escaping paths: `search`, `read_file` and `edit_file` resolve through `Workspace._resolve`; search
-  does not follow links. `write_file` refusing long files leaves `edit_file` for them.
-- The A3 order test uses the real rules scorer and the Cedar policies, with an allow-land control.
-- Escalation: none. The new risk rule only tightens policy.
+- Dispatch `ctx_7c9501944a82`: `succeeded`, `claude/claude-sonnet-5-6`, its terminal has no other dispatch.
+- Transcript, captured from its start while it ran: loads `security-reviewer.md` from `origin/main` first, then
+  reads the whole 1,478-line diff from merge base to head in three contiguous reads.
+- Report header names repository, PR, dispatch, this head, merge base `488d17b` and `Verdict: pass`
+  (0 critical, 0 high, 0 medium, 2 low).
+- Workspace `security-main` is at `488d17b` and its reflog lacks the reviewed head. `clean checkout: not verifiable`.
+- Other verdicts for this PR: block at `fe8c760` (its medium finding is fixed per the current report), pass at
+  `6fa442c`, pass (two runs) at `6ec754f`. No block on the reviewed head.
+- The remaining low finding from the blocking report (#263) was accepted by the owner:
+  https://github.com/tmorais/software-factory/issues/256#issuecomment-8004870227, directly under the question
+  https://github.com/tmorais/software-factory/issues/256#issuecomment-7995892141.
+
+## Checks on the points of concern
+
+- `search`, ranged `read_file` and `edit_file` resolve through the same forbidden and escape check as before;
+  search never opens a symlink and drops forbidden files silently.
+- Output is bounded: 40 matches and 4,000 characters for search, 8,000 characters per read, 4,000 of guidance.
+- `write_file` refusing long files leaves new files and short files writable; long files change through `edit_file`.
+- Guidance is labelled as unable to override the rules, and cannot close its block.
+- #263 and #264 do not block. #263 is accepted by the owner; #264 needs a case-insensitive checkout, not the
+  shipped Linux volume.
+- Escalation: none. The risk rule only tightens policy and no guardrail file changes. One earlier review round
+  requested changes; the hold at `6ec754f` was for the owner's answer, not a failed review.
+
+Not run: a real model, and a live Compose stack of the reviewer's own (CI `compose-demo` is green).
