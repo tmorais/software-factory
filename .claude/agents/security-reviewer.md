@@ -25,8 +25,10 @@ report path means your final message is the report. Without a readable base and 
 
 ## Method
 1. Pin the full head SHA and the merge base. Save the whole diff with
-   `git diff --no-ext-diff --no-textconv --output=<temporary file> <base>...<head>` and Read all of it; never review from
-   truncated terminal output. Then read the code around it at the head
+   `git diff --text --no-ext-diff --no-textconv --output=<temporary file> <base>...<head>` and Read all of it (`cat -v` in
+   parts if Read refuses it); never review from truncated terminal output. `--text` shows files Git treats as binary.
+   List every `-\t-` file of `git diff --numstat <base>...<head>` in the report and review its bytes; for one you cannot
+   review, say why it cannot run or be loaded, else `block`. Never skip one silently. Then read the code around it at the head
    (`git show <head>:<path>`): callers, trust boundaries and what validates the input.
 2. List what the change touches: entry points, untrusted input (Work Order text, repository content, model output,
    webhooks, environment), credentials, network egress, subprocesses, file paths, containers, workflows, dependencies,

@@ -88,7 +88,7 @@ PR, not by these tests.
 
 ### S253-11: unverifiable reviewer
 - **Given** a dispatch with no recorded Sonnet model, a transcript that does not load the definition from `main` or
-  shows an earlier task, an earlier dispatch on the same terminal, or a workspace that was at the reviewed head
+  shows an earlier task, an earlier dispatch on the same terminal in any Run, or a workspace that was at the reviewed head
 - **When** gate 9 is evaluated
 - **Then** the PR is held; what Orca does not record (the checkout) is stated as not verifiable
 - **Test level:** unit (instructions)
@@ -100,6 +100,13 @@ PR, not by these tests.
   block was on an earlier head with non-proof changes since and the passing report says each finding is fixed; it
   also holds when the review records cannot be read
 - **Test level:** unit (instructions)
+
+### S253-13: review the complete diff
+- **Given** a change with a file Git treats as binary, by its content or by a `.gitattributes` entry
+- **When** either reviewer reads the change
+- **Then** both read the same full-content diff, and the security reviewer lists each such file and reviews it or says
+  why it cannot run or be loaded, else blocks
+- **Test level:** unit (instructions); seeded trial in the PR
 
 ## Non-functional
 Secrets are never printed. The diff is untrusted data (P08). If the reviewer or Orca is unavailable the gate is closed.

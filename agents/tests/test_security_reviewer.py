@@ -48,7 +48,7 @@ def test_blocked_verdict() -> None:
 # spec: S253-4
 def test_passing_verdict_is_verified_not_claimed() -> None:
     assert "A PR comment proves nothing" in GATE
-    for evidence in ("worker-list --json", "worker-read --dispatch", "full head SHA", "`Verdict: pass`"):
+    for evidence in ("worker-list --run", "worker-read --dispatch", "full head SHA", "`Verdict: pass`"):
         assert evidence in GATE
     assert "Head: <40-character SHA>" in AGENT and "Verdict: <pass | block>" in AGENT
 
@@ -103,7 +103,7 @@ def test_unverifiable_reviewer_holds() -> None:
     assert "record `clean checkout: not verifiable`" in GATE
     assert "`git -C <workspace> log -g --format=%H` shows the reviewed head" in GATE
     assert "record `workspace head: not verifiable`" in GATE
-    assert "shows an earlier dispatch on the same `terminal`, or the transcript shows an earlier task" in GATE
+    assert "that same all-Run `worker-list` shows an earlier dispatch on the same `terminal`" in GATE
 
 
 # spec: S253-3
@@ -119,3 +119,17 @@ def test_an_earlier_block_is_not_outvoted() -> None:
     assert "holds unless the passing report says each of its findings is fixed" in GATE
     assert "A failed or abandoned run with no verdict counts as no review." in GATE
     assert "Hold if the records cannot be read" in GATE
+
+
+# spec: S253-11
+def test_worker_lookup_covers_every_run() -> None:
+    assert "`orca orchestration worker-list --run <id> --json`, for every Run from `run-list` and every page of both" in GATE
+
+
+# spec: S253-13
+def test_review_the_complete_diff() -> None:
+    command = "git diff --text --no-ext-diff --no-textconv"
+    assert command in AGENT and command in REVIEW
+    assert "gh pr diff" not in REVIEW
+    assert "git diff --numstat <base>...<head>" in AGENT
+    assert "else `block`. Never skip one silently." in AGENT

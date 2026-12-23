@@ -70,8 +70,9 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
 ## Procedure
 1. **Load the PR.** `gh pr view N --json number,title,body,baseRefName,headRefName,headRefOid,mergeStateStatus,closingIssuesReferences,files,commits`.
    Record `headRefOid`; review exactly that SHA.
-   - Terminal output truncates; never review from it. Save the diff with `gh pr diff N > "$TMPDIR/pr-N.diff"` and Read all of it in
-     chunks. For whole files: `git fetch origin pull/N/head`, `git show <sha>:<path> > "$TMPDIR/..."`, Read it.
+   - Terminal output truncates; never review from it. Save the complete diff with
+     `git fetch origin main pull/N/head && git diff --text --no-ext-diff --no-textconv origin/main...<sha> > "$TMPDIR/pr-N.diff"`
+     and Read all of it in chunks (`cat -v` if Read refuses it). For whole files: `git show <sha>:<path> > "$TMPDIR/..."`, Read it.
    - CodeGraph is a navigation aid only: pass the detached worktree at the reviewed SHA as `projectPath` (if it has no
      `.codegraph/`, run `codegraph init -y --local-only` there). The diff and the files at that SHA remain the evidence.
    - Re-read garbled text from the file before calling it a defect. Keep logs on disk; scan them for failures,
@@ -131,7 +132,8 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
 9. **Security (ADR-0027).** A separate `security-reviewer` passed the reviewed head. You never do this review yourself and never waive it; no change type is exempt. A PR comment proves nothing (agents post through the owner's account),
    and only the owner accepts a blocking finding, on GitHub.
    The coordinator gives you the worker's dispatch reference and private report path. Verify all:
-   - `orca orchestration worker-list --json` shows that dispatch as `succeeded`, not you or the implementer, with a
+   - `orca orchestration worker-list --run <id> --json`, for every Run from `run-list` and every page of both (without
+     `--run` the list may cover only your Run), shows that dispatch as `succeeded`, not you or the implementer, with a
      Claude Sonnet model recorded in `agent` (`worker-show --dispatch <id> --full --json` shows the same);
    - `orca orchestration worker-read --dispatch <id> --source transcript --json` (page with `--cursor`) shows that
      worker loading its definition with `git show origin/main:.claude/agents/security-reviewer.md` before reviewing,
@@ -144,7 +146,7 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
    - the worker's workspace (`worker-list`) is the PR's branch worktree, or `git -C <workspace> rev-parse HEAD` or
      `git -C <workspace> log -g --format=%H` shows the reviewed head (git, not an Orca record: if the workspace is
      gone, record `workspace head: not verifiable`);
-   - `worker-list` (every page) shows an earlier dispatch on the same `terminal`, or the transcript shows an earlier
+   - that same all-Run `worker-list` shows an earlier dispatch on the same `terminal`, or the transcript shows an earlier
      task. Other earlier work stays unseen.
 
    **Look up other verdicts yourself.** Find every security review of this PR, any head: `orca orchestration run-list
