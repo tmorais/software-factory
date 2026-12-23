@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Issue | #256 |
-| Pillar / ADR | P03 / ADR-0010, ADR-0014 |
+| Pillar / ADR | P03 / ADR-0010, ADR-0014; P07 / ADR-0003 |
 | Status | Implemented |
 
 ## Problem
@@ -14,8 +14,9 @@ output tokens, rewriting one 16 KB file uses most of what it has. It was not giv
 ## Scope
 - **In:** `search`, ranged reads and `edit_file` for the implementer; bounded repository guidance in its system
   prompt; one prompt rule on using the tools.
+- **Also in:** a risk rule that makes any change to an `AGENTS.md` wait for a person.
 - **Out:** code map, compaction and per-stage context budgets (#209); models, budgets, timeouts and retries (#257);
-  Go code and the CI runner.
+  the agent runner, the workflow and the CI runner.
 - **Hybrid writer (`local_only=True`):** unchanged: same tool names, whole-file `read_file`, same prompt, no
   guidance. It has two turns and only `write_file`, so a cut read followed by a rewrite would delete the rest of
   the file.
@@ -43,6 +44,10 @@ from the tools as `REFUSED:` or `ERROR:` text. Lines are split on newlines; numb
   cut at 4,000 characters with a note. It is added to the system prompt inside `<repository_guidance>` tags, labelled
   as repository content that cannot override the Work Order rules, forbidden paths or verification command.
   It does not change which paths the tools may touch.
+
+- **Review of instruction files:** the rules scorer (`internal/risk/rules`) rates a change to `AGENTS.md`, at the
+  root or in any folder, `high` for every work class, so the landing gate asks for a person. This holds where the
+  rules scorer is used (`-risk=rules`); the fake scorer reads no paths.
 
 ### Why this guidance rule
 `num_ctx` 16,384 includes 8,192 output tokens, so about 8,192 tokens are left for input. This repository's
@@ -109,12 +114,27 @@ characters, or 800 tokens (10% of the input budget, 5% of the context).
 - **Then** the implementer has the new tools and the search-first rule, and the hybrid writer is unchanged
 - **Test level:** unit
 
+### S256-10: an instruction file change is high risk
+- **Given** a diff that adds, edits, removes or renames an `AGENTS.md` in any folder
+- **When** the rules scorer rates it, for any work class
+- **Then** the level is `high`; a file that only looks like it (`AGENTS.md.bak`) is not matched
+- **Test level:** unit
+
+### S256-11: it is not landed without a person
+- **Given** an A3 dependency order that may otherwise land without a person
+- **When** its diff also edits `AGENTS.md` and goes through the rules scorer and the Cedar policies
+- **Then** the decision is require-human; without that edit it is still allow-land
+- **Test level:** unit
+
 ## Non-functional
 P08, invariant 7: no new file access outside `kit/workspace.py`; search is literal, so a hostile query cannot
 backtrack. No new dependency.
 
-**Known limit:** Auto-Fix checks out the agent's own branch, so its guidance comes from that branch. A Work Order
-that does not forbid `AGENTS.md` (self-hosting always does) could be shown the agent's own earlier edit.
+**Known limit:** Auto-Fix checks out the agent's own branch, so the fix run's guidance comes from that branch: if
+the Work Order does not forbid `AGENTS.md` (self-hosting always does), the first run's edit is prompt text for its
+own fix run. With the rules scorer, S256-10 still stops that change from landing without a person. Reading the base copy instead is not
+done here: only factoryd holds the git metadata (the agent sees just the work tree, and Auto-Fix fetches only the
+agent branch), so it needs a new field in the runner-to-agent request and changes on both sides.
 
 ## Open questions
 None.
