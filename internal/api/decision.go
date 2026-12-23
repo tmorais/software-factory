@@ -19,16 +19,34 @@ const reviewer = "agent://reviewer/pr-reviewer@software-factory"
 // DecisionAuth holds only token digests. Empty configuration grants no access.
 type DecisionAuth struct{ OwnerSHA256, ReviewerSHA256 string }
 
-func (a DecisionAuth) principal(r *http.Request, wo workorder.WorkOrder) string {
+// bearer returns the single well-formed bearer token of r.
+func bearer(r *http.Request) (string, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || len(r.Header.Values("Authorization")) != 1 || len(token) < 64 || strings.ContainsAny(token, " ,\t") || a.OwnerSHA256 == a.ReviewerSHA256 {
+	if !ok || len(r.Header.Values("Authorization")) != 1 || len(token) < 64 || strings.ContainsAny(token, " ,\t") {
+		return "", false
+	}
+	return token, true
+}
+
+func digestOf(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return []byte(hex.EncodeToString(sum[:]))
+}
+
+// isOwner reports whether token is the owner's. Equal owner and reviewer digests grant nothing.
+func (a DecisionAuth) isOwner(token string) bool {
+	return a.OwnerSHA256 != a.ReviewerSHA256 && subtle.ConstantTimeCompare(digestOf(token), []byte(a.OwnerSHA256)) == 1
+}
+
+func (a DecisionAuth) principal(r *http.Request, wo workorder.WorkOrder) string {
+	token, ok := bearer(r)
+	if !ok || a.OwnerSHA256 == a.ReviewerSHA256 {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(token))
-	digest := []byte(hex.EncodeToString(sum[:]))
-	if subtle.ConstantTimeCompare(digest, []byte(a.OwnerSHA256)) == 1 {
+	if a.isOwner(token) {
 		return "owner"
 	}
+	digest := digestOf(token)
 	if subtle.ConstantTimeCompare(digest, []byte(a.ReviewerSHA256)) == 1 {
 		switch wo.AutonomyLevel {
 		case workorder.A0, workorder.A1, workorder.A2:

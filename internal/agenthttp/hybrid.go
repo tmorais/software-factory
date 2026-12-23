@@ -11,6 +11,7 @@ import (
 	"github.com/tmorais/software-factory/internal/cicontainer"
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/killswitch"
+	"github.com/tmorais/software-factory/internal/secretscan"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -142,9 +143,9 @@ func (r *Runner) verify(ctx context.Context, g forge.Git, wo workorder.WorkOrder
 		return "", "", forge.NonRetryable("UnreviewablePatch", fmt.Errorf("empty, oversized or binary patch"))
 	}
 	// The frontier sees removals and diff headers as well as additions.
-	for _, rule := range secretRules {
-		if rule.re.MatchString(diff) {
-			return "", "", r.refuse(ctx, wo, branch, &refusal{kind: "secret", findings: []string{"secret pattern " + rule.name + " in outbound patch"}})
+	for _, rule := range secretscan.Rules {
+		if rule.Re.MatchString(diff) {
+			return "", "", r.refuse(ctx, wo, branch, &refusal{kind: "secret", findings: []string{"secret pattern " + rule.Name + " in outbound patch"}})
 		}
 	}
 	dir, err := os.MkdirTemp(h.CI.CIRoot, "hybrid-")

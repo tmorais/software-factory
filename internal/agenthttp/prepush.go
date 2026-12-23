@@ -12,6 +12,7 @@ import (
 	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/risk/rules"
+	"github.com/tmorais/software-factory/internal/secretscan"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -34,23 +35,6 @@ const (
 	// AuditPushRefused is the audit event type of a refusal.
 	AuditPushRefused = "agent.push-refused"
 )
-
-// secretRule mirrors a credential-shaped rule of scripts/sanitize_proof.py (RESIDUE and RULES).
-// Keep the two lists in step: the parity is documented in docs/specs/65-prepush-check.md.
-type secretRule struct {
-	name string
-	re   *regexp.Regexp
-}
-
-var secretRules = []secretRule{
-	{"github-token", regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`)},
-	{"github-pat", regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`)},
-	{"anthropic-key", regexp.MustCompile(`sk-ant-`)},
-	{"api-key", regexp.MustCompile(`(?:^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}`)},
-	{"aws-access-key", regexp.MustCompile(`AKIA[0-9A-Z]{16}`)},
-	{"private-key", regexp.MustCompile(`BEGIN [A-Z ]*PRIVATE KEY`)},
-	{"dsn-credentials", regexp.MustCompile(`\b[a-z][a-z0-9+.-]*://[^\s/@:]+:[^\s/@]+@`)},
-}
 
 // prePush is the check. Zero caps mean the defaults.
 type prePush struct {
@@ -120,9 +104,9 @@ func (c prePush) check(ctx context.Context, g forge.Git) (*refusal, error) {
 	var hits []string
 	for _, p := range paths {
 		// A secret in the path must never become part of an audit finding.
-		for _, rule := range secretRules {
-			if rule.re.MatchString(p) {
-				return &refusal{kind: "secret", findings: []string{"secret pattern " + rule.name + " in staged path"}}, nil
+		for _, rule := range secretscan.Rules {
+			if rule.Re.MatchString(p) {
+				return &refusal{kind: "secret", findings: []string{"secret pattern " + rule.Name + " in staged path"}}, nil
 			}
 		}
 		if pat, ok := rules.MatchForbidden(c.forbidden, p); ok {
@@ -169,9 +153,9 @@ func scanDiff(diff string) []string {
 			if len(text) > maxLineScan {
 				text = text[:maxLineScan]
 			}
-			for _, r := range secretRules {
-				if r.re.MatchString(text) {
-					hits = append(hits, fmt.Sprintf("secret pattern %s at %s:%d", r.name, path, line))
+			for _, r := range secretscan.Rules {
+				if r.Re.MatchString(text) {
+					hits = append(hits, fmt.Sprintf("secret pattern %s at %s:%d", r.Name, path, line))
 				}
 			}
 			line++
