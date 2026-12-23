@@ -25,8 +25,10 @@ the agent wrote. The agent then works blind and may damage good code trying to f
   exec tmpfs `/gotmp` the CI runner has. Nothing else about the service changes.
 - `make test-verify-agent-image` (`scripts/test-verify-agent-image.sh`): builds `agent` and `agent-selfhost` and runs
   the image scenarios. `IMAGE` and `BASE_IMAGE` override the tags it builds.
-- CI job `agent-image` in `.github/workflows/ci.yml` runs that make target on every PR and push to `main`, with no
-  secrets and `contents: read`. It reports but does not block until the owner adds it to the required checks.
+- CI job `agent-image` in `.github/workflows/ci.yml` runs that make target on every push to `main`, not on pull
+  requests (#308), with no secrets and `contents: read`. It is not a required check: a break shows on `main`, where the
+  rule that `main` is green before the next merge applies. Skipped on a pull request, it would satisfy a required check
+  without testing anything.
 
 ## Scenarios
 
@@ -66,8 +68,17 @@ the agent wrote. The agent then works blind and may damage good code trying to f
 
 ### S230-6: CI runs the image scenarios
 - **Given** a pull request or a push to `main`
-- **When** the `agent-image` job runs
-- **Then** it runs S230-1 to S230-4 on a GitHub runner and fails if any of them fails
+- **When** the `ci` workflow runs
+- **Then** on the push to `main`, `agent-image` runs S230-1 to S230-4 on a GitHub runner and fails if any of them
+  fails; on the pull request it is skipped, and the factory's CI wait does not count that as a failure, nor as proof
+  that the other checks ran
+- **Test level:** CI (`.github/workflows/ci.yml`); unit (`internal/cicontainer/ci_test.go`)
+
+### S230-7: only outdated pull request runs are cancelled
+- **Given** a `ci` run still in progress or pending
+- **When** a newer push arrives
+- **Then** on the same pull request the older run is cancelled; a run for a push to `main` is never cancelled or
+  replaced
 - **Test level:** CI (`.github/workflows/ci.yml`)
 
 ## Non-functional

@@ -125,7 +125,7 @@ In order. Each step should be demoable on its own.
   overlay also builds `agent-upgrader` from the `agent-selfhost` target (`ci-runner-selfhost` with the agent's
   entrypoint), tags it `software-factory/agent-upgrader-selfhost:local` and adds the `/gotmp` tmpfs. Networks, proxy
   and environment do not change, and the default profile keeps the plain `agent` image. `make test-verify-agent-image`
-  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it (not a required check).
+  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it on pushes to `main` only (not a required check).
 
 ## How step 6 works
 - `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
