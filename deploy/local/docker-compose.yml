@@ -159,6 +159,7 @@ services:
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}   # empty -> agent refuses to start (fail closed)
       FACTORY_MODEL_ID: ${FACTORY_MODEL_ID:-}
       FACTORY_MODEL_MAX_TOKENS: ${FACTORY_MODEL_MAX_TOKENS:-8192}
+      FACTORY_MODEL_CONTEXT_TOKENS: ${FACTORY_MODEL_CONTEXT_TOKENS:-16384}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_HTTP:-}   # OTLP/HTTP; empty = off. Strands GenAI spans, content redacted

@@ -17,6 +17,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 # The agent's verify tool passes the server's whole environment to `make verify`, so set what compose sets.
 # Keep in step with the agent-upgrader service; values are synthetic (self-hosting.env.example). No HOME.
 ENVS=(FACTORY_MODEL_PROVIDER=ollama FACTORY_MODEL_ID=qwen3.8:27b FACTORY_MODEL_MAX_TOKENS=8192
+  FACTORY_MODEL_CONTEXT_TOKENS=16384
   OLLAMA_HOST=http://host.docker.internal:11434 ANTHROPIC_API_KEY=
   OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 OTEL_SERVICE_NAME=factory-agent
   HTTP_PROXY=http://egress-agent:3128 HTTPS_PROXY=http://egress-agent:3128

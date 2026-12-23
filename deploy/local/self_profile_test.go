@@ -79,6 +79,7 @@ func TestSelfProfileRendersEligibleStack(t *testing.T) {
 	require.Equal(t, "ollama", a["FACTORY_MODEL_PROVIDER"])
 	require.Equal(t, "qwen3.8:27b", a["FACTORY_MODEL_ID"])
 	require.Equal(t, "http://host.docker.internal:11434", a["OLLAMA_HOST"])
+	require.Equal(t, "16384", a["FACTORY_MODEL_CONTEXT_TOKENS"]) // spec: S243-5
 	require.Empty(t, a["ANTHROPIC_API_KEY"])
 	require.Equal(t, "http://otel-collector:4318", a["OTEL_EXPORTER_OTLP_ENDPOINT"])
 	for k := range a {
@@ -146,4 +147,15 @@ func TestSelfProfileOverlayChangesOnlyTheAgentToolchain(t *testing.T) {
 		delete(a, "tmpfs")
 	}
 	require.Equal(t, plain, self)
+}
+
+// spec: S243-5
+func TestAgentContextSizeReachesTheContainer(t *testing.T) {
+	for _, overlay := range []bool{false, true} {
+		for want, extra := range map[string][]string{"16384": nil, "32768": {"FACTORY_MODEL_CONTEXT_TOKENS=32768"}} {
+			var cfg struct{ Services map[string]renderedService }
+			require.NoError(t, json.Unmarshal(render(t, overlay, extra...), &cfg))
+			require.Equal(t, want, cfg.Services["agent-upgrader"].Environment["FACTORY_MODEL_CONTEXT_TOKENS"], "overlay=%v", overlay)
+		}
+	}
 }
