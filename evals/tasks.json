@@ -1,0 +1,125 @@
+{
+ "trees": {
+  "go": {
+   "verify": "go test ./...",
+   "hidden_verify": "go test ./..."
+  },
+  "python": {
+   "verify": "python3 -m unittest discover -s tests -t .",
+   "hidden_verify": "python3 -m unittest discover -s hidden_tests -t ."
+  }
+ },
+ "tasks": [
+  {
+   "id": "go-feature-transfer",
+   "tree": "go",
+   "work_class": "feature",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "In package ledger add `func (l *Ledger) Transfer(from, to string, cents int64, memo string) (debitID, creditID int, err error)`.",
+    "It withdraws from `from` and deposits to `to` atomically: on any error neither account changes and no entry is recorded.",
+    "It returns the same sentinel errors as Withdraw and Deposit, and a new exported error `ErrSameAccount` when from == to."
+   ]
+  },
+  {
+   "id": "go-bugfix-summary",
+   "tree": "go",
+   "work_class": "bugfix",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "Ledger.Summarize is documented to total entries with from <= At < to, but an entry recorded exactly at `to` is counted.",
+    "Fix it so that adjacent periods never count the same entry twice."
+   ]
+  },
+  {
+   "id": "go-refactor-validation",
+   "tree": "go",
+   "work_class": "refactor",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "Deposit and Withdraw in package ledger repeat the same checks. Without changing behaviour or error texts beyond the operation name, move them into two helpers and use both from Deposit and Withdraw.",
+    "`func validateEntry(cents int64, memo string) error` returns ErrBadAmount or ErrBadMemo (bare or wrapped), or nil.",
+    "`func (l *Ledger) openAccount(name string) (*Account, error)`, called with l.mu held, returns ErrUnknownAccount or ErrAccountClosed (bare or wrapped), or the account."
+   ]
+  },
+  {
+   "id": "go-feature-slug-limit",
+   "tree": "go",
+   "work_class": "feature",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "In package slug add `func MakeMax(title string, max int) string`: Make(title) cut to at most max bytes.",
+    "The result never ends with a dash. max <= 0 means no limit."
+   ]
+  },
+  {
+   "id": "go-bugfix-slug-runs",
+   "tree": "go",
+   "work_class": "bugfix",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "slug.Make is documented to replace each run of other characters with one dash, but \"Go -- fast!\" gives several dashes in a row. Fix it."
+   ]
+  },
+  {
+   "id": "py-feature-p75",
+   "tree": "python",
+   "work_class": "feature",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "In flow_baseline.py, every per-metric statistics object that aggregate() builds with n, median and p90 must also have p75 (nearest rank, like p90).",
+    "The cost_usd object gets \"p75\": null. The Markdown summary table gets a p75 column between Median and p90, in every row."
+   ]
+  },
+  {
+   "id": "py-bugfix-median",
+   "tree": "python",
+   "work_class": "bugfix",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "flow_baseline.median() returns the upper middle value for an even number of values.",
+    "It must return the mean of the two middle values, rounded to 2 decimals."
+   ]
+  },
+  {
+   "id": "py-refactor-summary",
+   "tree": "python",
+   "work_class": "refactor",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "render_md() in flow_baseline.py is long. Move its Summary section into `render_summary(report: dict) -> list[str]` and call it from render_md.",
+    "It returns the lines from \"## Summary\" through the last bullet of that section (no trailing empty line). The output of render_md must not change."
+   ]
+  },
+  {
+   "id": "py-feature-format-duration",
+   "tree": "python",
+   "work_class": "feature",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "In durations.py add `format_duration(seconds: int) -> str`, using h, m and s and leaving out zero parts: 3661 gives \"1h1m1s\", 3600 gives \"1h\", 0 gives \"0s\".",
+    "A negative value raises ValueError."
+   ]
+  },
+  {
+   "id": "py-bugfix-duration-parts",
+   "tree": "python",
+   "work_class": "bugfix",
+   "max_usd": 1.0,
+   "timeout_s": 2400,
+   "units": [
+    "durations.parse_duration(\"1h30m\") returns 3600: everything after the first part is ignored.",
+    "Add up all parts. Text with anything that is not a part (for example \"1h30\" or \"5m!\") raises ValueError. Surrounding whitespace is ignored."
+   ]
+  }
+ ]
+}

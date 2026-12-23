@@ -539,6 +539,41 @@ stable for a static set. A Work Order updated between two page loads can move ac
   `host-edge` publishes `127.0.0.1:${FACTORY_CONSOLE_PORT:-8088}` (open `http://127.0.0.1:8088/`). `make egress-check` proves the console cannot reach the internet or
   any peer but factoryd, runs as uid 10001 on a read-only root, refuses `POST /v1`, and is published on loopback only by `host-edge`.
 
+## Golden tasks: comparing models (spec 258)
+
+`evals/` holds 10 small Go and Python tasks. The runner gives each one to the factory's agent handler and then runs
+checks the agent never sees. The factory stack is not needed: the evals have their own internal network with only an
+egress proxy on it, and the runner refuses to start when anything else is attached.
+
+```sh
+make setup-agents
+# The agent and check image, built from this checkout. Rebuild after any agent change.
+docker build -f deploy/docker/agent.Dockerfile --target agent-selfhost \
+  -t software-factory/agent-eval:local .
+# The agent container's only way out (ADR-0020). Run again when you change provider.
+export FACTORY_MODEL_PROVIDER=ollama   # or anthropic
+docker compose -f deploy/local/docker-compose.evals.yml up -d --build
+
+# Local model (nothing billed)
+FACTORY_MODEL_ID=qwen3.8:27b agents/.venv/bin/python -m factory_agents.evals.runner
+
+# Hosted model (bills). Use a key that has its own spend limit.
+export FACTORY_MODEL_PROVIDER=anthropic
+docker compose -f deploy/local/docker-compose.evals.yml up -d --build   # now allows Anthropic
+read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
+FACTORY_MODEL_ID=claude-haiku-5-5 agents/.venv/bin/python -m factory_agents.evals.runner --paid --max-total-usd 5
+```
+
+- Start with one task (`--task py-bugfix-median`) before a full run.
+- Every agent attempt and check runs in its own throwaway container, with no bind mounts and no healthcheck. The
+  key is sent to the agent container on stdin, not as a container setting; checks get no key and no network. There is
+  no option to run on the host.
+- Results go to `.proofs/evals/<time>-<model>/` (`results.json`, `results.md`), updated after each task.
+- Compare runs only when they show the same task set digest and image ID.
+- `--max-total-usd` stops before a task whose `max_usd` no longer fits. Spend limits are approximate: the request in
+  flight is not bounded, and a timed-out request is not counted. Use a key with its own spend limit.
+- Remove the proxy afterwards: `docker compose -f deploy/local/docker-compose.evals.yml down`.
+
 ## Known gaps vs. `aws`
 - **Isolation:** containers, not microVMs. Do not point the local factory at untrusted repos.
 - **Gateway:** no central model/tool gateway; the agent holds the API key and enforces its own budget.
