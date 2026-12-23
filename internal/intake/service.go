@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	mrand "math/rand/v2"
 	"net/url"
 	"regexp"
 	"slices"
@@ -149,10 +148,12 @@ func retry(ctx context.Context, f func() error) error {
 		if err = f(); !errors.Is(err, ErrConflict) {
 			return err
 		}
+		var jitter [1]byte
+		_, _ = rand.Read(jitter[:]) // crypto/rand.Read never fails
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(time.Duration(mrand.IntN(min(i+1, 20))) * time.Millisecond):
+		case <-time.After(time.Duration(int(jitter[0])%min(i+1, 20)) * time.Millisecond):
 		}
 	}
 	return err

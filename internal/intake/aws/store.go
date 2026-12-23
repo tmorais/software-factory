@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -158,9 +159,12 @@ func (s *Store) List(ctx context.Context, partition, after string, limit int) ([
 		in.KeyConditionExpression = awssdk.String("pk = :p AND sk > :s")
 		in.ExpressionAttributeValues[":s"] = str(after)
 	}
+	if limit < 1 || limit > math.MaxInt32 {
+		return nil, fmt.Errorf("intake list: limit %d out of range", limit)
+	}
 	var out []intake.Item
-	for {
-		in.Limit = awssdk.Int32(int32(limit - len(out)))
+	for left := int32(limit); ; {
+		in.Limit = awssdk.Int32(left)
 		page, err := s.db.Query(ctx, in)
 		if err != nil {
 			return nil, fmt.Errorf("intake list: %w", err)
@@ -171,8 +175,9 @@ func (s *Store) List(ctx context.Context, partition, after string, limit int) ([
 				return nil, err
 			}
 			out = append(out, it)
+			left--
 		}
-		if len(out) >= limit || len(page.LastEvaluatedKey) == 0 {
+		if left <= 0 || len(page.LastEvaluatedKey) == 0 {
 			return out, nil
 		}
 		in.ExclusiveStartKey = page.LastEvaluatedKey
