@@ -14,7 +14,8 @@ between runs. P06 lists fast static analysis among the checks and P08 owns suppl
 - **In:** `govulncheck`, `gosec`, `pip-audit`, `bandit` and `npm audit` at pinned versions; one CI job `security`;
   `make security`; a committed count baseline for the two static analyzers.
 - **Out:** making the job a required check (owner only); triage of existing static analysis findings (tracked outside
-  the public repository); secrets scanning; running scanners inside the factory's offline CI container.
+  the public repository); secrets scanning; running scanners inside the factory's offline CI container; the golden-task fixtures under `evals/` (test
+  data with deliberate defects, outside every scanned path).
 
 ## Contract
 - `make security [ARGS=--details]` and `make security ARGS=--self-test` run `scripts/security_scan.py`.
