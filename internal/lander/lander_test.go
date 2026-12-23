@@ -102,6 +102,9 @@ type ghFake struct {
 	mu       sync.Mutex
 	prs      map[string]*ghPR // "owner/repo#n"
 
+	// onCompare runs (locked) before each compare is answered; a non-nil reply replaces the answer.
+	onCompare func() *mergeReply
+
 	mergeDelay time.Duration
 	inMerge    map[string]int
 	maxInMerge map[string]int
@@ -176,6 +179,12 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 	case parts[3] == "compare":
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.onCompare != nil {
+			if rep := f.onCompare(); rep != nil {
+				f.reply(w, rep.code, rep.body)
+				return
+			}
+		}
 		head := strings.SplitN(parts[4], "...", 2)[1]
 		behind := 0
 		for k, p := range f.prs {
@@ -1043,6 +1052,98 @@ func TestRateLimitedMerge(t *testing.T) {
 		typ, _ := errTypeOf(t, err)
 		require.Equal(t, "KillSwitch", typ)
 		require.Len(t, mergeShas(p), 1, "no second PUT")
+		require.False(t, p.merged)
+	})
+}
+
+// spec: S292-11
+func TestBaseIsCheckedAgainAfterARateLimitedMerge(t *testing.T) {
+	// setup rate limits the first merge PUT and runs during inside the wait, holding the fake's lock.
+	setup := func(t *testing.T, repo string, during func(f *ghFake, p *ghPR)) (context.Context, *ghFake, *ghPR, *fakeCI, *Lander) {
+		f := newFake(t)
+		p := f.add(repo, 1, ghPR{head: sha1, updateTo: sha2, mergeQueue: limitedMerge()})
+		ci := &fakeCI{passed: true}
+		l, _ := newLander(f, ci)
+		var once sync.Once
+		l.Wait = func(context.Context, time.Duration) error {
+			once.Do(func() {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				during(f, p)
+			})
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		t.Cleanup(cancel)
+		return ctx, f, p, ci, l
+	}
+	baseMoves := func(_ *ghFake, p *ghPR) { p.behind = 1 }
+
+	t.Run("moved base is updated, reverified and merged once", func(t *testing.T) {
+		ctx, _, p, ci, l := setup(t, "o/r", baseMoves)
+		res, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, []any{sha1, sha2}, mergeShas(p), "the old head is not resent")
+		require.Equal(t, 1, p.updateCalls)
+		require.Equal(t, []string{sha2}, ci.calls)
+		require.Equal(t, sha2, res.LandedSHA)
+	})
+	t.Run("unmoved base is merged once", func(t *testing.T) {
+		compares := 0
+		ctx, _, p, ci, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+			f.onCompare = func() *mergeReply { compares++; return nil }
+		})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, 1, compares, "the base is checked before the resend")
+		require.Equal(t, []any{sha1, sha1}, mergeShas(p))
+		require.Zero(t, p.updateCalls)
+		require.Empty(t, ci.calls)
+	})
+	t.Run("kill switch turned on during the base check", func(t *testing.T) {
+		kill := &flagKill{}
+		ctx, _, p, _, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+			f.onCompare = func() *mergeReply { kill.on.Store(true); return nil }
+		})
+		l.Kill = kill
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.Len(t, mergeShas(p), 1, "no second PUT")
+	})
+	t.Run("rate-limited base check keeps its delay", func(t *testing.T) {
+		ctx, _, p, _, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+			f.onCompare = func() *mergeReply { return &limitedMerge()[0] }
+		})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		requireDelayed(t, err)
+		require.Len(t, mergeShas(p), 1, "no second PUT")
+	})
+	// 422 and 409 on the merge PUT mean something else; from the base check they keep their own type.
+	for _, code := range []int{http.StatusConflict, http.StatusUnprocessableEntity, http.StatusInternalServerError} {
+		t.Run(fmt.Sprintf("base check answers %d", code), func(t *testing.T) {
+			ctx, _, p, _, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+				f.onCompare = func() *mergeReply { return &mergeReply{code, "compare failed"} }
+			})
+			_, err := l.Land(ctx, req("o/r", 1, sha1))
+			var he *forge.HTTPError
+			require.ErrorAs(t, err, &he)
+			require.Equal(t, code, he.Status)
+			require.Contains(t, he.Path, "/compare/")
+			var ae *temporal.ApplicationError
+			if errors.As(err, &ae) {
+				require.Equal(t, "GitHubClientError", ae.Type())
+			}
+			require.Len(t, mergeShas(p), 1, "no second PUT")
+		})
+	}
+	t.Run("self-hosted landing with a moved base needs fresh approval", func(t *testing.T) {
+		ctx, _, p, _, l := setup(t, killswitch.DefaultSelfRepo, baseMoves)
+		l.Kill = killswitch.Static{}
+		_, err := l.Land(ctx, selfReq(1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "HeadMoved", typ)
+		require.Equal(t, []any{sha1}, mergeShas(p))
 		require.False(t, p.merged)
 	})
 }

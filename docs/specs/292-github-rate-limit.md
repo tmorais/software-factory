@@ -55,8 +55,12 @@ the wait and the `*HTTPError` as its cause, so `errors.As` still finds the statu
 - `forge.GitHub.Wait func(ctx, time.Duration) error` — nil means a real timer. `Lander` and `agenthttp.Runner` pass
   their own `Wait` through, for tests.
 - `forge.GitHub.BeforeResend func(ctx) error` — runs after every wait; its error ends the request unchanged. The
-  Lander and the runner set it to their kill check, so no write is sent on a kill check older than the wait
+  runner and the Lander set it to their kill check, so no write is sent on a kill check older than the wait
   (invariant 3).
+- The merge PUT pins the PR head, not the base, so before resending it the Lander also checks the base: a compare,
+  then the kill check, which stays last. A head that is now behind is not resent; `Land` updates and reverifies it
+  as for any moved base (a self-hosted landing then needs fresh approval). If the compare fails or is itself
+  limited for too long, nothing is resent and its error keeps its type and delay.
 - `forge.IsRateLimited(err) bool` — CI keeps a rate limit retryable instead of `RequiredChecksUnknown`.
 
 ## Scenarios
@@ -123,6 +127,13 @@ the wait and the `*HTTPError` as its cause, so `errors.As` still finds the statu
 - **Then** activity heartbeats keep arriving
 - **Test level:** unit
 
+### S292-11: base moves during a merge wait
+- **Given** the merge PUT is rate limited
+- **When** `Land` has waited and is about to resend it
+- **Then** an unmoved base is merged once; a moved base is updated, reverified and merged once on the new head, or
+  refused as `HeadMoved` when self-hosted; a kill switch or a failed base check stops the resend
+- **Test level:** unit
+
 ## Non-functional
 No new dependency, configuration or metric. Error messages hold what they held before (GitHub's error body, never a
 token). Known limits:
@@ -136,6 +147,9 @@ token). Known limits:
   `SlotTimeout` (30 minutes) fails that activity attempt with a retryable error.
 - A wait inside the merge loop counts against `ChecksTimeout` (20 minutes). If the resent merge is then answered
   405 with checks still pending, `Land` ends with `ChecksTimeout`.
+- The 405 pending-checks polling in `merge` has the same property as a rate-limit wait without the new check:
+  the base is compared before the first PUT, not before each later one. This change leaves that polling as it was.
+  A rate-limit wait on a lookup inside it (check runs, required checks) lengthens the interval.
 - The doubling between repeated limits exists only inside `do`. With only the secondary-limit message, Temporal
   retries of ScoreRisk are a flat 60 seconds apart.
 
