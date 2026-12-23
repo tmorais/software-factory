@@ -1,0 +1,5 @@
+PASS  govulncheck: planted sample gave 2 finding(s)
+PASS  gosec: planted sample gave 1 finding(s)
+PASS  pip-audit: planted sample gave 18 finding(s)
+PASS  bandit: planted sample gave 2 finding(s)
+PASS  npm-audit: planted sample gave 1 finding(s)
