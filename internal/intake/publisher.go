@@ -181,6 +181,11 @@ func (s *Service) publish(ctx context.Context, id string) error {
 	}
 	defer func() {
 		ctx := context.WithoutCancel(ctx)
+		if !s.allowed(a.TargetRepo) { // the list may have changed since the approval
+			s.Log.WarnContext(ctx, "intake target is no longer allowed; the candidate stays approved", "candidate", id, "target", a.TargetRepo)
+			s.observe(ctx, "publish", "target-not-allowed")
+			return nil
+		}
 		if _, err := s.update(ctx, id, func(r *record) (bool, error) {
 			if r.LeaseID != lease {
 				return false, nil
@@ -237,7 +242,7 @@ func (s *Service) publish(ctx context.Context, id string) error {
 		now := s.now()
 		r.State, r.Issue, r.ClosedAt, r.UpdatedAt = StatePromoted, n, &now, now
 		r.Attempted, r.NotBefore = time.Time{}, time.Time{}
-		s.event(r, "intake.published", owner, map[string]string{"action": "publish", "sha256": r.Approval.SHA256})
+		s.event(r, "intake.published", "factory", map[string]string{"action": "publish", "sha256": r.Approval.SHA256})
 		return true, nil
 	})
 	if err != nil {
@@ -310,7 +315,11 @@ func (s *Service) purge(ctx context.Context, id string) error {
 	}
 	_, err = s.update(ctx, id, func(r *record) (bool, error) {
 		r.PurgeDone = true
-		s.event(r, "intake.purged", "factory", map[string]string{"action": "purge"})
+		attrs := map[string]string{"action": "purge"}
+		if r.Approval != nil {
+			attrs["sha256"] = r.Approval.SHA256
+		}
+		s.event(r, "intake.purged", "factory", attrs)
 		return true, nil
 	})
 	if err == nil {

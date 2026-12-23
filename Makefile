@@ -1,4 +1,4 @@
-.PHONY: help verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -134,7 +134,7 @@ intake-add intake-list intake-show intake-decide: export INTAKE_PRIVATE = $(valu
 intake-add intake-list intake-show intake-decide: export INTAKE_STATE = $(value STATE)
 intake-add intake-list intake-show intake-decide: export INTAKE_LIMIT = $(value LIMIT)
 intake-add intake-list intake-show intake-decide: export INTAKE_CURSOR = $(value CURSOR)
-intake-add intake-list intake-show intake-decide: export INTAKE_ID = $(value ID)
+intake-add intake-list intake-show intake-decide: export INTAKE_ID = $(if $(filter command line,$(origin ID)),$(value ID))
 intake-add intake-list intake-show intake-decide: export INTAKE_ACTION = $(value ACTION)
 intake-add intake-list intake-show intake-decide: export INTAKE_REV = $(value REV)
 intake-add intake-list intake-show intake-decide: export INTAKE_CLASS = $(value CLASS)

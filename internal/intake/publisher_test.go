@@ -151,6 +151,20 @@ func TestMissingLabelDoesNotFailPublication(t *testing.T) {
 	requireState(t, e, id, intake.StatePromoted, 1)
 }
 
+func TestTargetRemovedAfterApprovalIsNotPublished(t *testing.T) { // spec: S278-11
+	mem := intake.NewMemory()
+	gh := &fakeGitHub{}
+	issues := gh.client(t)
+	first := intaketest.NewEnv(mem, issues)
+	id := approved(t, first)
+	second := intaketest.NewEnv(mem, issues) // restarted with another target list
+	second.Targets = []string{"tmorais/other"}
+	require.NoError(t, second.Tick(context.Background()))
+	_, posts := gh.snapshot()
+	require.Zero(t, posts)
+	requireState(t, second, id, intake.StateApproved, 0)
+}
+
 // crashStore fails the writes that would record the publication, like a process that died.
 type crashStore struct {
 	intake.Store

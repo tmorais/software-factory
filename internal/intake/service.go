@@ -450,9 +450,14 @@ func (s *Service) check(id string, d Decision, now time.Time) (until time.Time, 
 	return until, nil
 }
 
+// allowed reports whether repo may receive issues.
+func (s *Service) allowed(repo string) bool {
+	return slices.ContainsFunc(s.Targets, func(t string) bool { return strings.EqualFold(t, repo) })
+}
+
 // publishable applies the content and target rules to approved text.
 func (s *Service) publishable(d Decision) error {
-	if !slices.ContainsFunc(s.Targets, func(t string) bool { return strings.EqualFold(t, d.TargetRepo) }) {
+	if !s.allowed(d.TargetRepo) {
 		return RejectedError{Rule: "target-allow-list"}
 	}
 	text := d.Title + "\n" + d.Body
