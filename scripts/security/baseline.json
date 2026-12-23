@@ -1,0 +1,4 @@
+{
+  "bandit": {"MEDIUM": 1, "LOW": 8},
+  "gosec": {"HIGH": 7, "MEDIUM": 15}
+}

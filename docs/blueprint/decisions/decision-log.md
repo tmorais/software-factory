@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 26 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 27 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -35,6 +35,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0024 — Spec-driven features, reviewer-run tests and a committed proof of work](../decisions/ADR-0024-spec-driven-features-and-proof-of-work.md) | Proposed | Two-way | A merged feature has no spec trace, a proof is committed with a secret in it, or the proof directory grows enough to slow clones |
 | [ADR-0025 — Self-hosting: the factory builds its own features](../decisions/ADR-0025-self-hosting-factory-builds-itself.md) | Experimental | Two-way | The cutover fitness function below breaches, a defect escapes the reviewer, or anyone proposes extending the delegation beyond this repo, A2 or the `local` profile |
 | [ADR-0026 — Default hybrid routing for factoryd](../decisions/ADR-0026-hybrid-routing.md) | Proposed | Two-way | Any unreviewed push, provider fallback or budget accounting gap |
+| [ADR-0029 — Pinned open-source scanners for dependencies and insecure code](../decisions/ADR-0029-security-scanners.md) | Accepted | Two-way | The job is red on `main` for more than 7 days, a finding escapes because of the count limit below, or CI moves to Buildkite (ADR-0011) |
 
 ## Pillar decisions
 
