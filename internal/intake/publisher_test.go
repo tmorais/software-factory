@@ -331,7 +331,9 @@ func TestRejectedContentAndPrivate(t *testing.T) {
 			d.Revision = c.Revision
 			tc.edit(&d)
 			_, err := e.Decide(ctx, id, d)
-			require.Equal(t, intake.RejectedError{Rule: tc.rule}, err)
+			var rejected intake.RejectedError
+			require.ErrorAs(t, err, &rejected)
+			require.Equal(t, tc.rule, rejected.Rule)
 			require.NotContains(t, err.Error(), token)
 		})
 	}

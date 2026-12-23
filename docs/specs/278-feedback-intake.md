@@ -64,8 +64,11 @@ root filesystem.
 ### Command line
 `make intake-add`, `intake-list`, `intake-show` and `intake-decide`. Free text is passed as a file. The owner token is typed at a
 hidden prompt or read through a macOS Keychain prompt. It is never taken from arguments, the environment or a repo file.
-`intake-show` removes terminal control characters. Every `make` value reaches the CLI as literal text: make expands
-nothing in it. `ACTION=approve` requires `TARGET=`.
+`intake-show` removes terminal control characters. A value given in the documented `NAME=value` form reaches the CLI as
+literal text: make expands nothing in it. Other forms that make reads before it reads any Makefile are out of reach of
+this guarantee. A `MAKECMDGOALS` set on the command line or in the environment is refused. `ACTION=approve` requires
+`TARGET=`, and `intake-decide` refuses a `TARGET` exported in the environment. The owner approves the raw text of the
+file: what a rendered view hides, such as an HTML comment, is published too.
 
 ### Audit events
 `intake.signal-recorded`, `intake.decided`, `intake.denied`, `intake.published`, `intake.purged`, `intake.approval-withdrawn`. Each holds the candidate ID,
@@ -216,22 +219,28 @@ actor, action and SHA-256 of the approved text. None holds feedback text. `work_
 - **Test level:** unit and integration (intake database)
 
 ### S278-23: Values from the command line stay literal
-- **Given** a `make intake-*` value that holds make or shell syntax
+- **Given** a `make intake-*` value in the `NAME=value` form that holds make or shell syntax
 - **When** the target runs
-- **Then** nothing runs and the CLI receives the text as written
+- **Then** nothing runs and the CLI receives the text as written. With `MAKECMDGOALS` set by the user the target is
+  refused
 - **Test level:** unit (the real Makefile)
 
 ### S278-24: Refused requests are bounded in the audit chain
 - **Given** many refused requests from callers without the owner token
 - **When** they arrive within one minute
 - **Then** every request is refused, one `intake.denied` event is recorded per status, and the next recorded one carries
-  the number suppressed. A refusal of the owner's own request is always recorded
+  the number suppressed. A refusal of the owner's own request is always recorded. The record is written even if the
+  client disconnects, within a short timeout
 - **Test level:** unit
 
 ### S278-25: Invisible characters in text to be published
-- **Given** approved text with a Unicode format character, other than a zero-width joiner inside an emoji
+- **Given** approved text with a character the owner would not see as written: a control character (a carriage return
+  outside CRLF included), a format character, a line or paragraph separator, a private-use or unassigned code point, or
+  an invisible character. A zero-width joiner between emoji and U+FE0F after an emoji are accepted
 - **When** the owner approves
-- **Then** the response is 422 and nothing is published. Secret patterns are also matched with such characters removed
+- **Then** the response is 422, names the code point and its position and never the text, and nothing is published.
+  Secret patterns are also matched with invisible characters removed
+- Unassigned means unassigned in the Unicode version the Go toolchain ships, so newer emoji are refused until it moves
 - **Test level:** unit
 
 ### S278-26: A redirect on a write
@@ -247,8 +256,8 @@ actor, action and SHA-256 of the approved text. None holds feedback text. `work_
 - **Test level:** unit and integration (intake database)
 
 ### S278-28: Publish needs an explicit target
-- **Given** `intake-decide ACTION=approve` without `TARGET=`
-- **When** the CLI builds the request
+- **Given** `intake-decide ACTION=approve` without `TARGET=`, or `intake-decide` with `TARGET` only in the environment
+- **When** the target runs
 - **Then** it fails with a clear error and sends nothing
 - **Test level:** unit
 

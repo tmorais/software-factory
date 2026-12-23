@@ -57,6 +57,8 @@ func (s *Server) ownerOnly(next http.HandlerFunc) http.HandlerFunc {
 // denialWindow is how often a caller without the owner token can add to the audit chain, per status.
 const denialWindow = time.Minute
 
+const denialWriteTimeout = 5 * time.Second
+
 // denials bounds those events: the first of a window is recorded, the rest are counted and the count goes
 // into the next one recorded. The zero value is ready.
 type denials struct {
@@ -108,7 +110,10 @@ func (s *Server) denyIntake(w http.ResponseWriter, r *http.Request, status int, 
 		if suppressed > 0 {
 			ev.Attrs["suppressed"] = strconv.Itoa(suppressed)
 		}
-		return s.DecisionAudit.Emit(r.Context(), ev)
+		// The record does not depend on the refused client staying connected.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), denialWriteTimeout)
+		defer cancel()
+		return s.DecisionAudit.Emit(ctx, ev)
 	}
 	var err error
 	if actor == "owner" {

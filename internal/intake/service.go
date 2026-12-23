@@ -493,21 +493,56 @@ func dropInvisible(c rune) rune {
 	return c
 }
 
-// hasFormatRune reports an invisible or bidirectional format character (Unicode Cf). A zero-width joiner
-// between emoji is the one that ordinary text needs.
-func hasFormatRune(text string) bool {
-	r := []rune(text)
-	for i, c := range r {
-		if !unicode.Is(unicode.Cf, c) {
-			continue
-		}
-		if c == '\u200d' && i > 0 && i+1 < len(r) && unicode.Is(unicode.So, r[i+1]) &&
-			(unicode.In(r[i-1], unicode.So, unicode.Sk) || r[i-1] == '\ufe0f') {
-			continue
-		}
-		return true
+// joinsEmoji reports whether the zero-width joiner at i sits between two emoji.
+func joinsEmoji(r []rune, i int) bool {
+	return r[i] == '\u200d' && i > 0 && i+1 < len(r) && unicode.Is(unicode.So, r[i+1]) &&
+		(unicode.In(r[i-1], unicode.So, unicode.Sk) || r[i-1] == '\ufe0f')
+}
+
+// selectsEmoji reports whether the U+FE0F at i follows an emoji, or a keycap's digit or sign.
+func selectsEmoji(r []rune, i int) bool {
+	if i == 0 {
+		return false
 	}
-	return false
+	p := r[i-1]
+	if strings.ContainsRune("0123456789#*", p) {
+		return i+1 < len(r) && r[i+1] == '\u20e3'
+	}
+	// The listed ones are emoji that Unicode does not class as "other symbol".
+	return p != '\u2800' && unicode.Is(unicode.So, p) ||
+		strings.ContainsRune("\u203c\u2049\u2139\u2194\u2934\u2935\u25fb\u25fc\u25fd\u25fe\u3030\u303d", p)
+}
+
+// hiddenRune finds the first character of text that the owner would not see as written: controls (a carriage
+// return outside CRLF included), format characters, line and paragraph separators, private-use and unassigned
+// code points, and invisible ones. It returns the rule and the code point and position, never any text.
+func hiddenRune(field, text string) (rule, at string) {
+	r := []rune(text)
+	line, column := 1, 0
+	for i, c := range r {
+		column++
+		switch {
+		case c == '\n':
+			line, column = line+1, 0
+			continue
+		case c == '\t', c == '\r' && i+1 < len(r) && r[i+1] == '\n', joinsEmoji(r, i), c == '\ufe0f' && selectsEmoji(r, i):
+			continue
+		case unicode.IsControl(c):
+			rule = "control-characters"
+		case unicode.Is(unicode.Cf, c):
+			rule = "format-characters"
+		case !unicode.IsGraphic(c), c == '\u2800',
+			unicode.In(c, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
+			rule = "invisible-characters"
+		default:
+			continue
+		}
+		if field == "body" {
+			field = fmt.Sprintf("body line %d", line)
+		}
+		return rule, fmt.Sprintf("U+%04X at %s column %d", c, field, column)
+	}
+	return "", ""
 }
 
 // publishable applies the content and target rules to approved text.
@@ -522,12 +557,10 @@ func (s *Service) publishable(d Decision) error {
 			return RejectedError{Rule: rule}
 		}
 	}
-	if hasFormatRune(text) {
-		return RejectedError{Rule: "format-characters"}
-	}
-	// An issue has no use for them, and each takes six bytes against the item limit.
-	if strings.ContainsFunc(text, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\r' && c != '\t' }) {
-		return RejectedError{Rule: "control-characters"}
+	for _, f := range [][2]string{{"title", d.Title}, {"body", d.Body}} {
+		if rule, at := hiddenRune(f[0], f[1]); rule != "" {
+			return RejectedError{Rule: rule, At: at}
+		}
 	}
 	if strings.Contains(text, markerPrefix) {
 		return RejectedError{Rule: "intake-marker"}

@@ -78,10 +78,16 @@ type InvalidError string
 
 func (e InvalidError) Error() string { return string(e) }
 
-// RejectedError refuses content or a target. Rule names the check, never the match.
-type RejectedError struct{ Rule string }
+// RejectedError refuses content or a target. Rule names the check, never the match; At, when set, names a
+// code point and where it is.
+type RejectedError struct{ Rule, At string }
 
-func (e RejectedError) Error() string { return "rejected by rule " + e.Rule }
+func (e RejectedError) Error() string {
+	if e.At == "" {
+		return "rejected by rule " + e.Rule
+	}
+	return "rejected by rule " + e.Rule + ": " + e.At
+}
 
 // Signal is one piece of feedback.
 type Signal struct {

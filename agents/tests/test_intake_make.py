@@ -1,4 +1,4 @@
-"""The real `make intake-*` targets must hand every command-line value to the CLI as literal text (spec 278)."""
+"""The real `make intake-*` targets must hand every `NAME=value` to the CLI as literal text (spec 278)."""
 
 import os
 import pathlib
@@ -54,7 +54,7 @@ def test_every_variable_is_listed():
 def test_command_line_values_are_literal_and_run_nothing(tmp_path, target):
     values = {name: payload(tmp_path, name) for name in VARIABLES}
     args = [f"{name}={value}" for name, value in values.items()]
-    args.append(f"EXTRA={payload(tmp_path, 'EXTRA')}")  # a mistyped or unknown name runs nothing either
+    args.append(f"EXTRA={payload(tmp_path, 'EXTRA')}")  # an unknown NAME=value runs nothing either
     seen = run_make(tmp_path, target, args)
     assert ran(tmp_path) == []
     for name, value in values.items():
@@ -93,3 +93,42 @@ def test_targets_stay_phony():
     text = (ROOT / "Makefile").read_text()
     phony = re.search(r"^\.PHONY:(.*)$", text, re.M).group(1).split()
     assert {"verify", "test-verify-image", "test-intake", "up-intake", *TARGETS} <= set(phony)
+
+
+# spec: S278-23
+def test_a_one_letter_name_runs_nothing(tmp_path):
+    run_make(tmp_path, "intake-add", [f"v={payload(tmp_path, 'v')}"])
+    assert ran(tmp_path) == []
+
+
+def run_refused(tmp_path, args=(), env=()):
+    return subprocess.run(
+        ["make", "-C", str(ROOT), *args],
+        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), **dict(env)},
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+    )
+
+
+# spec: S278-23
+@pytest.mark.parametrize("target", TARGETS)
+@pytest.mark.parametrize("where", ["command line", "environment"])
+def test_a_user_set_goal_list_is_refused(tmp_path, target, where):
+    goals = {"MAKECMDGOALS": "other"}
+    args = [target, f"URL={payload(tmp_path, 'URL')}"]
+    if where == "environment":
+        done = run_refused(tmp_path, args, env=goals)
+    else:
+        done = run_refused(tmp_path, [*args, "MAKECMDGOALS=other"])
+    assert done.returncode != 0
+    assert "MAKECMDGOALS" in done.stderr
+    assert ran(tmp_path) == []
+
+
+# spec: S278-28
+def test_an_exported_target_is_refused_for_a_decision(tmp_path):
+    env = {"TARGET": "tmorais/factory-sandbox"}
+    done = run_refused(tmp_path, ["intake-decide", "ID=cand-1", "REV=1", "ACTION=approve"], env=env)
+    assert done.returncode != 0
+    assert "TARGET is set in your environment" in done.stderr
+    seen = run_make(tmp_path, "intake-decide", ["TARGET=o/r"], env=env)  # the command line wins
+    assert seen["INTAKE_TARGET"] == "o/r"

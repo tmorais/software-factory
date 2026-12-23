@@ -1,8 +1,18 @@
 # The intake targets take free text: their command-line variables are taken literally and kept out of MAKEFLAGS.
 # Keep this first, before anything that could expand one.
+# The goal list must be the one make builds from its arguments.
+ifneq ($(filter command environment,$(origin MAKECMDGOALS)),)
+$(error MAKECMDGOALS is set on the command line or in your environment; unset it)
+endif
 ifneq ($(filter intake-%,$(MAKECMDGOALS)),)
-$(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$(eval override $v := $$(value $v))))
+$(foreach intake_guard_var,$(.VARIABLES),$(if $(filter command line,$(origin $(intake_guard_var))),$(eval override $(intake_guard_var) := $$(value $(intake_guard_var)))))
 override MAKEOVERRIDES =
+# A decision never takes its publish target from the environment.
+ifneq ($(filter intake-decide,$(MAKECMDGOALS)),)
+ifneq ($(filter environment,$(origin TARGET)),)
+$(error TARGET is set in your environment; pass TARGET= on the command line, or unset it)
+endif
+endif
 endif
 
 .PHONY: help security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
