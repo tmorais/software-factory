@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -57,7 +59,7 @@ func fakePreflight(t *testing.T, conclusion string) string {
 	}
 	dir := t.TempDir()
 	var runs []map[string]string
-	for _, name := range []string{"go", "agents", "compose-demo", "images", "egress"} {
+	for _, name := range []string{"go", "agents", "compose-demo", "images", "egress", "agent-image"} {
 		runs = append(runs, map[string]string{"name": name, "status": "completed", "conclusion": conclusion})
 	}
 	data, err := json.Marshal(map[string]any{"total_count": len(runs), "check_runs": runs})
@@ -82,6 +84,29 @@ func compileCommand(t *testing.T) *exec.Cmd {
 		cmd.Env = append(os.Environ(), "GOCACHE="+t.TempDir())
 	}
 	return cmd
+}
+
+// spec: S230-9
+func TestMainCheckRequiresAgentImage(t *testing.T) {
+	green := func(name, conclusion string) string {
+		return `{"name":"` + name + `","status":"completed","conclusion":"` + conclusion + `"}`
+	}
+	others := []string{green("go", "success"), green("agents", "success"), green("compose-demo", "success"),
+		green("images", "success"), green("egress", "success")}
+	for _, tc := range []struct{ name, agentImage, want string }{
+		{"red", green("agent-image", "failure"), "main check agent-image is not green"},
+		{"skipped", green("agent-image", "skipped"), "main check agent-image is not green"},
+		{"missing", "", "missing main check agent-image"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := others
+			if tc.agentImage != "" {
+				runs = append(runs[:len(runs):len(runs)], tc.agentImage)
+			}
+			data := fmt.Sprintf(`{"total_count":%d,"check_runs":[%s]}`, len(runs), strings.Join(runs, ","))
+			require.ErrorContains(t, checkMain([]byte(data)), tc.want)
+		})
+	}
 }
 
 // spec: S49-17

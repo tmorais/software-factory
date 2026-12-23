@@ -175,13 +175,53 @@ type CheckRun struct {
 	Conclusion string `json:"conclusion"` // success | failure | neutral | skipped | cancelled | timed_out | action_required | ...
 }
 
+// WorkflowRun is one GitHub Actions workflow run.
+type WorkflowRun struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`     // queued | pending | waiting | requested | in_progress | completed
+	Conclusion string `json:"conclusion"` // action_required: waiting for approval, no jobs yet
+}
+
+// Finished reports whether the run will produce no further check runs.
+func (r WorkflowRun) Finished() bool {
+	return r.Status == "completed" && r.Conclusion != "action_required"
+}
+
+// Succeeded reports whether the run concluded without a failure.
+func (r WorkflowRun) Succeeded() bool {
+	return r.Conclusion == "success" || r.Conclusion == "neutral" || r.Conclusion == "skipped"
+}
+
+// WorkflowRuns lists the Actions workflow runs on sha, for every event.
+func (g GitHub) WorkflowRuns(ctx context.Context, repo, sha string) ([]WorkflowRun, error) {
+	var out struct {
+		Total int           `json:"total_count"`
+		Runs  []WorkflowRun `json:"workflow_runs"`
+	}
+	if err := g.do(ctx, http.MethodGet, "/repos/"+repo+"/actions/runs?head_sha="+url.QueryEscape(sha)+"&per_page=100", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Runs, onePage("workflow runs", sha, out.Total, len(out.Runs))
+}
+
+// onePage rejects a listing longer than one page.
+func onePage(what, sha string, total, got int) error {
+	if total > got {
+		return NonRetryable("ChecksTruncated", fmt.Errorf("%d %s on %s, only %d read", total, what, sha, got))
+	}
+	return nil
+}
+
 // CheckRuns lists the check runs on sha.
 func (g GitHub) CheckRuns(ctx context.Context, repo, sha string) ([]CheckRun, error) {
 	var out struct {
+		Total     int        `json:"total_count"`
 		CheckRuns []CheckRun `json:"check_runs"`
 	}
-	err := g.do(ctx, http.MethodGet, "/repos/"+repo+"/commits/"+sha+"/check-runs?per_page=100", nil, &out)
-	return out.CheckRuns, err
+	if err := g.do(ctx, http.MethodGet, "/repos/"+repo+"/commits/"+sha+"/check-runs?per_page=100", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.CheckRuns, onePage("check runs", sha, out.Total, len(out.CheckRuns))
 }
 
 // Summarize returns (allDone, failedNames). success, neutral and skipped pass.

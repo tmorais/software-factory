@@ -5,7 +5,8 @@
 //     workspace, which the agent controlled and may differ from what was pushed),
 //  2. asks the ci-runner container to run the Work Order's verification_command there
 //     (same code path as the agent's verify tool; the command is fixed, invariant 7),
-//  3. if the repo has GitHub Actions workflows, waits for the check runs on that SHA.
+//  3. if the repo has GitHub Actions workflows, waits until every workflow run for that SHA
+//     has completed, then reads its check runs.
 //
 // The SHA passes only if local verify passed and every check run concluded
 // success/neutral/skipped. A failing check is a result (Passed=false), not an error.
@@ -196,8 +197,10 @@ func (c *CI) run(ctx context.Context, wo workorder.WorkOrder, sha, tree string) 
 }
 
 // githubChecks returns failed check-run names on sha, or nil when the repo has no active Actions
-// workflows. Fail closed: if workflows exist but no run appears within the grace period, the SHA
-// is unverified (Actions outage, backlog, disabled triggers) and the check errors instead of passing.
+// workflows. It waits until every workflow run for the SHA has completed, of any event, and every
+// check run too, and never passes before the appear grace has elapsed. Fail closed: if workflows
+// exist but no check run appears within the grace period, the SHA is unverified (Actions outage,
+// backlog, disabled triggers) and the check errors instead of passing.
 // When local verify already failed (quick), it reads the runs once instead of waiting.
 func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, updatePR int) ([]string, error) {
 	gh := c.gh()
@@ -217,6 +220,13 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 	}
 	start := time.Now()
 	for {
+		// Workflow runs are read first: once all read completed, the check runs read next include their jobs.
+		var workflowRuns []forge.WorkflowRun
+		if !quick {
+			if workflowRuns, err = gh.WorkflowRuns(ctx, repo, sha); err != nil {
+				return nil, err
+			}
+		}
 		runs, err := gh.CheckRuns(ctx, repo, sha)
 		if err != nil {
 			return nil, err
@@ -226,14 +236,27 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 			_, failed := forge.Summarize(runs) // completed failures only; the SHA already failed locally
 			return failed, nil
 		}
-		if len(runs) == 0 {
+		pending := slices.ContainsFunc(workflowRuns, func(r forge.WorkflowRun) bool { return !r.Finished() })
+		done, failed := forge.Summarize(runs)
+		if len(runs) == 0 && !pending {
 			if waited >= grace {
 				return nil, forge.NonRetryable("ChecksNotTriggered", fmt.Errorf(
 					"repo %s has active Actions workflows but no check run appeared on %s within %s", repo, sha, grace))
 			}
-		} else if done, failed := forge.Summarize(runs); done && (waited >= grace || slices.ContainsFunc(runs, ran)) {
-			// A skipped job (agent-image on a PR head) completes at once, so skipped runs
-			// alone prove nothing until the appear grace has passed.
+		} else if done && !pending && waited >= grace {
+			// A run can end badly with no check run to show it (cancelled before its jobs, startup failure).
+			if len(failed) == 0 {
+				for _, r := range workflowRuns {
+					if r.Succeeded() {
+						continue
+					}
+					if updatePR > 0 {
+						return nil, forge.NonRetryable("RequiredChecksUnknown", fmt.Errorf("workflow %s did not succeed on %s", r.Name, sha))
+					}
+					failed = append(failed, "gh:"+r.Name)
+				}
+				return failed, nil
+			}
 			if updatePR > 0 && len(failed) > 0 {
 				required, err := gh.RequiredFailures(ctx, updatePR, sha, runs)
 				if err != nil {
@@ -255,8 +278,6 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 		}
 	}
 }
-
-func ran(r forge.CheckRun) bool { return r.Conclusion != "skipped" }
 
 func (c *CI) remote(repo string) string {
 	if c.RemoteURL != nil {

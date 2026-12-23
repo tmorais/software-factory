@@ -56,7 +56,7 @@ func checkMain(data []byte) error {
 		return fmt.Errorf("incomplete main checks")
 	}
 	// The factory main push jobs in .github/workflows/ci.yml.
-	for _, name := range []string{"go", "agents", "compose-demo", "images", "egress"} {
+	for _, name := range []string{"go", "agents", "compose-demo", "images", "egress", "agent-image"} {
 		found := false
 		for _, run := range result.Runs {
 			if run.Name != name {
