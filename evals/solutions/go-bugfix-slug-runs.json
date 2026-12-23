@@ -1,0 +1,8 @@
+{
+ "slug/slug.go": [
+  [
+   "\t\t} else {\n\t\t\tb.WriteByte('-')\n",
+   "\t\t} else if !strings.HasSuffix(b.String(), \"-\") {\n\t\t\tb.WriteByte('-')\n"
+  ]
+ ]
+}

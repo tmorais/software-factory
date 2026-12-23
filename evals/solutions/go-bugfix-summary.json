@@ -1,0 +1,8 @@
+{
+ "ledger/ledger.go": [
+  [
+   "if e.At.Before(from) || e.At.After(to) {",
+   "if e.At.Before(from) || !e.At.Before(to) {"
+  ]
+ ]
+}

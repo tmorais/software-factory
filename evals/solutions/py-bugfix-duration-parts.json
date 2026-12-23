@@ -1,0 +1,8 @@
+{
+ "durations.py": [
+  [
+   "    match = _PART.match(text.strip())\n    if not match:\n        raise ValueError(f\"not a duration: {text!r}\")\n    return int(match.group(1)) * _UNITS[match.group(2)]\n",
+   "    text = text.strip()\n    if not re.fullmatch(f\"(?:{_PART.pattern})+\", text):\n        raise ValueError(f\"not a duration: {text!r}\")\n    return sum(int(n) * _UNITS[u] for n, u in _PART.findall(text))\n"
+  ]
+ ]
+}

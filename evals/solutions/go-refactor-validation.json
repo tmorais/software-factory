@@ -1,0 +1,16 @@
+{
+ "ledger/ledger.go": [
+  [
+   "\tif cents <= 0 || cents > MaxAmount {\n\t\treturn 0, fmt.Errorf(\"deposit to %q: %w\", name, ErrBadAmount)\n\t}\n\tif len(memo) > MaxMemo || strings.ContainsAny(memo, \"\\n\\r\\t\") {\n\t\treturn 0, fmt.Errorf(\"deposit to %q: %w\", name, ErrBadMemo)\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\ta, ok := l.accounts[name]\n\tif !ok {\n\t\treturn 0, fmt.Errorf(\"deposit to %q: %w\", name, ErrUnknownAccount)\n\t}\n\tif a.Closed {\n\t\treturn 0, fmt.Errorf(\"deposit to %q: %w\", name, ErrAccountClosed)\n\t}\n",
+   "\tif err := validateEntry(cents, memo); err != nil {\n\t\treturn 0, fmt.Errorf(\"deposit to %q: %w\", name, err)\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\ta, err := l.openAccount(name)\n\tif err != nil {\n\t\treturn 0, fmt.Errorf(\"deposit to %q: %w\", name, err)\n\t}\n"
+  ],
+  [
+   "\tif cents <= 0 || cents > MaxAmount {\n\t\treturn 0, fmt.Errorf(\"withdraw from %q: %w\", name, ErrBadAmount)\n\t}\n\tif len(memo) > MaxMemo || strings.ContainsAny(memo, \"\\n\\r\\t\") {\n\t\treturn 0, fmt.Errorf(\"withdraw from %q: %w\", name, ErrBadMemo)\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\ta, ok := l.accounts[name]\n\tif !ok {\n\t\treturn 0, fmt.Errorf(\"withdraw from %q: %w\", name, ErrUnknownAccount)\n\t}\n\tif a.Closed {\n\t\treturn 0, fmt.Errorf(\"withdraw from %q: %w\", name, ErrAccountClosed)\n\t}\n",
+   "\tif err := validateEntry(cents, memo); err != nil {\n\t\treturn 0, fmt.Errorf(\"withdraw from %q: %w\", name, err)\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\ta, err := l.openAccount(name)\n\tif err != nil {\n\t\treturn 0, fmt.Errorf(\"withdraw from %q: %w\", name, err)\n\t}\n"
+  ],
+  [
+   "// record appends an entry",
+   "func validateEntry(cents int64, memo string) error {\n\tif cents <= 0 || cents > MaxAmount {\n\t\treturn ErrBadAmount\n\t}\n\tif len(memo) > MaxMemo || strings.ContainsAny(memo, \"\\n\\r\\t\") {\n\t\treturn ErrBadMemo\n\t}\n\treturn nil\n}\n\nfunc (l *Ledger) openAccount(name string) (*Account, error) {\n\ta, ok := l.accounts[name]\n\tif !ok {\n\t\treturn nil, ErrUnknownAccount\n\t}\n\tif a.Closed {\n\t\treturn nil, ErrAccountClosed\n\t}\n\treturn a, nil\n}\n\n// record appends an entry"
+  ]
+ ]
+}
