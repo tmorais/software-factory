@@ -23,7 +23,8 @@ which was idle. That adds merge queue wait across repos (ADR-0004).
 - If that query fails for any reason, the session is closed, never returned to the pool, because the
   lock may have been granted. An unlock failure closes the session too.
 - Each concurrent landing needs one connection in its factoryd process, so a process can land on at
-  most `pool_max_conns` repos at once. Raise it in `PG_DSN` (`?pool_max_conns=N`).
+  most `pool_max_conns` repos at once. Raise it in `FACTORY_PG_DSN` (`?pool_max_conns=N`). The store
+  and audit pools read the same DSN, so their limit rises too.
 - While holders fill the pool, a further landing keeps waiting within the Lander's `SlotTimeout`
   (default 30m). At that deadline the error names the limit and `pool_max_conns`.
 
