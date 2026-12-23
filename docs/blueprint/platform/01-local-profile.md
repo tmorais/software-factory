@@ -97,7 +97,7 @@ In order. Each step should be demoable on its own.
 - If the repo has active GitHub Actions workflows, the SHA must also pass its check runs (success/neutral/skipped).
   Fail closed: if no run appears within the grace period (default 2 min), the check errors (`ChecksNotTriggered`)
   instead of passing an unverified SHA. Repos whose workflows skip pushes via path filters need an opt-out (not built).
-  The wait ends only when every workflow run for the head has completed (spec 230, S230-8).
+  The wait ends only when every workflow run of this repository for the head has completed (spec 230, S230-8).
   If local verify already failed, GitHub is read once, not waited on. Repos with no active workflows skip this.
 - Verify runs in its own process group; everything it started is killed when it returns or times out, and
   `init: true` reaps orphans in the long-lived containers.

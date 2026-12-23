@@ -57,15 +57,23 @@ func checkMain(data []byte) error {
 	}
 	// The factory main push jobs in .github/workflows/ci.yml.
 	for _, name := range []string{"go", "agents", "compose-demo", "images", "egress", "agent-image"} {
-		found := false
+		found, skipped := false, false
 		for _, run := range result.Runs {
 			if run.Name != name {
+				continue
+			}
+			// agent-image runs only on push; other events on the same commit list it as skipped.
+			if name == "agent-image" && run.Status == "completed" && run.Conclusion == "skipped" {
+				skipped = true
 				continue
 			}
 			if run.Status != "completed" || run.Conclusion != "success" {
 				return fmt.Errorf("main check %s is not green (%s %s)", name, run.Status, run.Conclusion)
 			}
 			found = true
+		}
+		if !found && skipped {
+			return fmt.Errorf("main check %s is not green (completed skipped)", name)
 		}
 		if !found {
 			return fmt.Errorf("missing main check %s", name)

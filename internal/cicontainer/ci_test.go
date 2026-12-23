@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -96,15 +97,24 @@ func newFixture(t *testing.T) *fixture {
 			if f.wfRuns != nil {
 				runs = f.wfRuns(f.runCalls + 1)
 			}
-			total := max(f.wfTotal, len(runs))
-			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": total, "workflow_runs": runs})
+			out := []map[string]any{}
+			for _, run := range pageOf(r, runs) {
+				out = append(out, workflowRunJSON(run))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": max(f.wfTotal, len(runs)), "workflow_runs": out})
 		case strings.HasSuffix(r.URL.Path, "/check-runs"):
-			f.runCalls++
+			if page := r.URL.Query().Get("page"); page == "" || page == "1" {
+				f.runCalls++ // one poll, however many pages it reads
+			}
 			runs := []map[string]string{}
 			if f.runs != nil {
 				runs = f.runs(f.runCalls)
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"check_runs": runs})
+			out := []map[string]any{}
+			for _, run := range pageOf(r, runs) {
+				out = append(out, withSuite(run, "check_suite", func(id int) any { return map[string]int{"id": id} }))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(runs), "check_runs": out})
 		default:
 			http.NotFound(w, r)
 		}
@@ -119,6 +129,46 @@ func newFixture(t *testing.T) *fixture {
 		ChecksAppearGrace: 30 * time.Millisecond, ChecksTimeout: 200 * time.Millisecond, PollEvery: 5 * time.Millisecond,
 	}
 	return f
+}
+
+// pageOf returns the requested page, as GitHub slices its listings.
+func pageOf(r *http.Request, all []map[string]string) []map[string]string {
+	size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	from := min((max(page, 1)-1)*size, len(all))
+	return all[from:min(from+size, len(all))]
+}
+
+// withSuite moves the fake's "suite" number into the field the listing carries it in.
+func withSuite(run map[string]string, field string, value func(int) any) map[string]any {
+	out := map[string]any{}
+	for k, v := range run {
+		out[k] = v
+	}
+	if id, err := strconv.Atoi(run["suite"]); err == nil {
+		out[field] = value(id)
+	}
+	return out
+}
+
+// workflowRunJSON is a run of the target repository (id 1) unless "head" names another
+// repository id or is "null", or "repository" is "none".
+func workflowRunJSON(run map[string]string) map[string]any {
+	out := withSuite(run, "check_suite_id", func(id int) any { return id })
+	delete(out, "repository")
+	if run["repository"] != "none" {
+		out["repository"] = map[string]any{"id": 1, "full_name": "Acme/Renamed"}
+	}
+	switch head := run["head"]; head {
+	case "null":
+		out["head_repository"] = nil
+	case "":
+		out["head_repository"] = map[string]any{"id": 1, "full_name": "acme/sandbox"}
+	default:
+		id, _ := strconv.Atoi(head)
+		out["head_repository"] = map[string]any{"id": id, "full_name": "acme/sandbox"}
+	}
+	return out
 }
 
 // commit writes requirements.txt in the seed repo, pushes main, returns the SHA.
@@ -296,13 +346,17 @@ func TestWaitsForEveryWorkflowRunOfTheHead(t *testing.T) {
 			done := func(call int) bool { return tc.ciJob != "" && call >= 10 }
 			f.wfRuns = func(call int) []map[string]string {
 				if done(call) {
-					return []map[string]string{workItem, run("ci", "completed", tc.ciJob)}
+					ci := run("ci", "completed", tc.ciJob)
+					ci["suite"] = "2"
+					return []map[string]string{workItem, ci}
 				}
 				return []map[string]string{workItem, run("ci", tc.ciStatus, "")}
 			}
 			f.runs = func(call int) []map[string]string {
 				if done(call) {
-					return []map[string]string{workItem, run("go", "completed", tc.ciJob)}
+					job := run("go", "completed", tc.ciJob)
+					job["suite"] = "2"
+					return []map[string]string{workItem, job}
 				}
 				return []map[string]string{run("work-item", "completed", tc.early)}
 			}
@@ -341,13 +395,13 @@ func TestRunListedWithinTheAppearGraceIsWaitedFor(t *testing.T) {
 		if call < 3 {
 			return []map[string]string{workItem}
 		}
-		return []map[string]string{workItem, {"name": "ci", "status": "completed", "conclusion": "failure"}}
+		return []map[string]string{workItem, {"name": "ci", "status": "completed", "conclusion": "failure", "suite": "2"}}
 	}
 	f.runs = func(call int) []map[string]string {
 		if call < 3 {
 			return []map[string]string{workItem}
 		}
-		return []map[string]string{workItem, {"name": "go", "status": "completed", "conclusion": "failure"}}
+		return []map[string]string{workItem, {"name": "go", "status": "completed", "conclusion": "failure", "suite": "2"}}
 	}
 	sha := f.commit(t, "requests==2.32.3\n")
 	res, err := f.ci.Checks(context.Background(), wo(), sha)
@@ -392,7 +446,7 @@ func TestUnreadableWorkflowRunsFailClosed(t *testing.T) {
 	}{
 		{"forbidden", http.StatusForbidden, 0, "GitHubClientError"},
 		{"server error", http.StatusBadGateway, 0, ""},
-		{"more than one page", 0, 101, "ChecksTruncated"},
+		{"fewer runs listed than counted", 0, 101, "ChecksTruncated"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)

@@ -8,7 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// spec: S230-7
+// spec: S230-10
 func TestCIWorkflowRunRules(t *testing.T) {
 	data, err := os.ReadFile("../../.github/workflows/ci.yml")
 	require.NoError(t, err)

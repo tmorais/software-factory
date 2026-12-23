@@ -197,8 +197,8 @@ func (c *CI) run(ctx context.Context, wo workorder.WorkOrder, sha, tree string) 
 }
 
 // githubChecks returns failed check-run names on sha, or nil when the repo has no active Actions
-// workflows. It waits until every workflow run for the SHA has completed, of any event, and every
-// check run too, and never passes before the appear grace has elapsed. Fail closed: if workflows
+// workflows. It waits until every one of this repository's workflow runs for the SHA has
+// completed, of any event, and every check run too, and never passes before the appear grace has elapsed. Fail closed: if workflows
 // exist but no check run appears within the grace period, the SHA is unverified (Actions outage,
 // backlog, disabled triggers) and the check errors instead of passing.
 // When local verify already failed (quick), it reads the runs once instead of waiting.
@@ -244,18 +244,15 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 					"repo %s has active Actions workflows but no check run appeared on %s within %s", repo, sha, grace))
 			}
 		} else if done && !pending && waited >= grace {
-			// A run can end badly with no check run to show it (cancelled before its jobs, startup failure).
-			if len(failed) == 0 {
-				for _, r := range workflowRuns {
-					if r.Succeeded() {
-						continue
-					}
-					if updatePR > 0 {
-						return nil, forge.NonRetryable("RequiredChecksUnknown", fmt.Errorf("workflow %s did not succeed on %s", r.Name, sha))
-					}
-					failed = append(failed, "gh:"+r.Name)
+			// A run can end badly without a check run that shows it (cancelled, startup failure).
+			for _, r := range workflowRuns {
+				if r.Succeeded() || r.FailureShownBy(runs) {
+					continue
 				}
-				return failed, nil
+				if updatePR > 0 {
+					return nil, forge.NonRetryable("RequiredChecksUnknown", fmt.Errorf("workflow %s did not succeed on %s", r.Name, sha))
+				}
+				failed = append(failed, "gh:"+r.Name)
 			}
 			if updatePR > 0 && len(failed) > 0 {
 				required, err := gh.RequiredFailures(ctx, updatePR, sha, runs)

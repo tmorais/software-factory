@@ -109,6 +109,39 @@ func TestMainCheckRequiresAgentImage(t *testing.T) {
 	}
 }
 
+// spec: S230-9
+func TestMainCheckSkippedAgentImage(t *testing.T) {
+	run := func(name, status, conclusion string) string {
+		return `{"name":"` + name + `","status":"` + status + `","conclusion":"` + conclusion + `"}`
+	}
+	others := []string{run("go", "completed", "success"), run("agents", "completed", "success"),
+		run("compose-demo", "completed", "success"), run("images", "completed", "success"), run("egress", "completed", "success")}
+	skipped := run("agent-image", "completed", "skipped")
+	success := run("agent-image", "completed", "success")
+	for _, tc := range []struct {
+		name  string
+		image []string
+		want  string // "" = accepted
+	}{
+		{"skipped beside success", []string{skipped, success}, ""},
+		{"success before skipped", []string{success, skipped}, ""},
+		{"skipped alone", []string{skipped, skipped}, "main check agent-image is not green"},
+		{"skipped beside success and failure", []string{skipped, success, run("agent-image", "completed", "failure")}, "not green (completed failure)"},
+		{"skipped beside success and pending", []string{skipped, success, run("agent-image", "in_progress", "")}, "not green (in_progress"},
+		{"skipped beside success and cancelled", []string{skipped, success, run("agent-image", "completed", "cancelled")}, "not green (completed cancelled)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := append(append([]string{}, others...), tc.image...)
+			err := checkMain([]byte(fmt.Sprintf(`{"total_count":%d,"check_runs":[%s]}`, len(runs), strings.Join(runs, ","))))
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
 // spec: S49-17
 // spec: S114-17
 // spec: S70-13

@@ -73,7 +73,7 @@ the agent wrote. The agent then works blind and may damage good code trying to f
   fails; on the pull request it is skipped, and the factory's CI wait does not count that as a failure
 - **Test level:** CI (`.github/workflows/ci.yml`); unit (`internal/cicontainer/ci_test.go`)
 
-### S230-7: only outdated pull request runs are cancelled
+### S230-10: only outdated pull request runs are cancelled
 - **Given** a `ci` run still in progress or pending
 - **When** a newer push arrives
 - **Then** on the same pull request the older run is cancelled; a run for a push to `main` is never cancelled or
@@ -83,17 +83,24 @@ the agent wrote. The agent then works blind and may damage good code trying to f
 ### S230-8: the factory waits for every workflow run of the head
 - **Given** a factory order whose repository has active Actions workflows
 - **When** the CI wait reads the head
-- **Then** it passes only once every workflow run for the head, of any event, has completed and every check run passed;
-  a run that is queued, pending or waiting for approval counts as not completed. It never passes before the appear
-  grace (2 minutes) has elapsed. It fails closed if the runs cannot be
-  read, do not fit in one page, or are still not completed at the timeout. A head with no workflow run (checks from
-  other apps only) is judged on its check runs. A completed run that did not
-  succeed counts as failed, with or without check runs
-- **Test level:** unit (`internal/cicontainer/ci_test.go`)
+- **Then** it counts only this repository's workflow runs for the head, of any event: runs whose head repository has the
+  same id as the run's repository. It passes only once every such run and every check run has completed; a run that
+  is queued, pending or waiting for approval counts as not completed. It never passes before the appear grace
+  (2 minutes) has elapsed. A head with no such run is judged on its check runs. With
+  no check run and no unfinished run after the grace, the wait is an error. When local verify has already failed, the
+  head fails and workflow runs are not read
+- **And** it fails closed if a listing cannot be read, fills all 10 pages of 100, returns fewer items than it
+  counts, or a run names no repository, and if runs or checks are still not completed at the timeout
+- **And** a completed run that did not succeed fails the head, unless it concluded `failure` and a check run of its own
+  check suite did not pass; then its check runs decide. On the first check, the failures name every failed check run and
+  every other such run. On the check of an updated head, such a run is an error; otherwise only failed required check
+  runs fail the head, and a failed check run that cannot be confirmed is an error
+- **Test level:** unit (`internal/cicontainer/ci_test.go`, `internal/cicontainer/runs_test.go`)
 
 ### S230-9: a red `agent-image` on `main` stops new orders
 - **Given** the `wocompile` preflight
-- **When** `agent-image` on `main` is missing or not successful
+- **When** `agent-image` on `main` is missing, pending, failed, or only skipped (a skipped run beside a successful one is
+  accepted)
 - **Then** no Work Order is emitted
 - **Test level:** unit (`cmd/wocompile/main_test.go`)
 
