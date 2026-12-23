@@ -1,0 +1,5 @@
+cd test/e2e && go test -count=1 ./...
+ok  	github.com/tmorais/software-factory/test/e2e	6.881s
+exit=0
+--- all FAIL/SKIP/panic lines ---
+none

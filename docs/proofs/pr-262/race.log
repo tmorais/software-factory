@@ -1,0 +1,42 @@
+Race probe: real strands Agent, stub model, two edit_file calls in one turn (probe at 6fa442ce, outside the repo).
+Through build_agent: trials=200 both_reported_edited_but_one_lost=164
+Bare Agent, default executor:   trials=200 both_reported_edited_but_one_lost=173
+SequentialToolExecutor: trials=200 both_reported_edited_but_one_lost=0
+Direct tool calls via asyncio.to_thread (500 trials each): 100-line pad lost=438 spurious 'not found'=43; 2000-line pad lost=465 spurious=25
+
+# The real Agent loop: a stub model asks for two edit_file calls in one turn.
+import json, tempfile
+from pathlib import Path
+from strands import Agent
+from strands.models import Model
+from factory_agents.dependency_upgrader.agent import build_tools
+from factory_agents.kit.workspace import Workspace
+class Stub(Model):
+    def __init__(self): self.turn = 0
+    def update_config(self, **k): pass
+    def get_config(self): return {}
+    def structured_output(self, *a, **k): raise NotImplementedError
+    async def stream(self, *a, **k):
+        self.turn += 1
+        yield {"messageStart": {"role": "assistant"}}
+        if self.turn % 2 == 1:
+            for i, (o, n) in enumerate((("alpha = 1", "alpha = 2"), ("beta = 1", "beta = 2"))):
+                yield {"contentBlockStart": {"start": {"toolUse": {"name": "edit_file", "toolUseId": f"t{self.turn}-{i}"}}}}
+                yield {"contentBlockDelta": {"delta": {"toolUse": {"input": json.dumps({"path": "a.py", "old": o, "new": n})}}}}
+                yield {"contentBlockStop": {}}
+            yield {"messageStop": {"stopReason": "tool_use"}}
+        else:
+            yield {"contentBlockStart": {"start": {}}}
+            yield {"contentBlockDelta": {"delta": {"text": "done"}}}
+            yield {"contentBlockStop": {}}
+            yield {"messageStop": {"stopReason": "end_turn"}}
+root = Path(tempfile.mkdtemp()); f = root/"a.py"
+lost = 0; N = 200
+for _ in range(N):
+    f.write_text("alpha = 1\n" + "# pad\n"*500 + "beta = 1\n")
+    a = Agent(model=Stub(), tools=build_tools(Workspace(root)), callback_handler=None)
+    a("go")
+    res = [c["toolResult"]["content"][0]["text"] for m in a.messages for c in m["content"] if "toolResult" in c]
+    t = f.read_text()
+    if res == ["edited a.py"]*2 and ("alpha = 2" not in t or "beta = 2" not in t): lost += 1
+print(f"agent loop: trials={N} both_reported_edited_but_one_lost={lost}")

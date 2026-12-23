@@ -1,0 +1,4 @@
+go vet ./...
+exit=0
+--- all FAIL/SKIP/panic lines ---
+none
