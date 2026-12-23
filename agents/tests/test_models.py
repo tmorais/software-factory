@@ -1,7 +1,14 @@
 """Model provider selection (ADR-0014). No model calls: constructors only."""
 import pytest
 
-from factory_agents.kit.models import DEFAULT_MODEL_ID, ModelConfig, ModelConfigError, build_model
+from factory_agents.kit.models import (
+    _MODEL_PRICES,
+    _PRICES,
+    DEFAULT_MODEL_ID,
+    ModelConfig,
+    ModelConfigError,
+    build_model,
+)
 
 
 def test_unset_provider_is_an_error_not_a_silent_bedrock_fallback():
@@ -56,6 +63,23 @@ def test_bad_max_tokens():
 def test_price_table(provider, model_id, want):  # spec: S222-1, S222-3
     p = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": provider, "FACTORY_MODEL_ID": model_id}).price()
     assert (p.usd_per_mtok_in, p.usd_per_mtok_out) == want
+
+
+@pytest.mark.parametrize(
+    ("model_id", "want"),
+    [("claude-opus-5-6", (4.0, 20.0)), ("claude-sonnet-5-6", (2.0, 10.0))],
+)
+def test_5_6_models_have_list_prices(model_id, want):  # spec: S271-1
+    # Membership matters: Opus 5.6 costs the same as the unknown-model fallback.
+    assert model_id in _MODEL_PRICES
+    p = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic", "FACTORY_MODEL_ID": model_id}).price()
+    assert (p.usd_per_mtok_in, p.usd_per_mtok_out) == want
+
+
+def test_unknown_anthropic_fallback_is_not_below_any_listed_price():  # spec: S271-2
+    fallback = _PRICES["anthropic"]
+    assert fallback.usd_per_mtok_in >= max(p.usd_per_mtok_in for p in _MODEL_PRICES.values())
+    assert fallback.usd_per_mtok_out >= max(p.usd_per_mtok_out for p in _MODEL_PRICES.values())
 
 
 def test_build_ollama_model():
