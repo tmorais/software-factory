@@ -87,3 +87,9 @@ def test_approve_needs_an_explicit_target(tmp_path):
     )
     assert done.returncode != 0
     assert "TARGET= is required" in done.stderr
+
+
+def test_targets_stay_phony():
+    text = (ROOT / "Makefile").read_text()
+    phony = re.search(r"^\.PHONY:(.*)$", text, re.M).group(1).split()
+    assert {"verify", "test-verify-image", "test-intake", "up-intake", *TARGETS} <= set(phony)
