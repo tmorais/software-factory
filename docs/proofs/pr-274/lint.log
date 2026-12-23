@@ -1,0 +1,3 @@
+go vet ./...
+--- FAIL/SKIP/panic lines from the full log ---
+--- lint exit=0 secs=2
