@@ -1,0 +1,24 @@
+{
+ "flow_baseline.py": [
+  [
+   "return {\"n\": len(vals), \"median\": median(vals), \"p90\": pct(vals, 0.9)}",
+   "return {\"n\": len(vals), \"median\": median(vals), \"p75\": pct(vals, 0.75), \"p90\": pct(vals, 0.9)}"
+  ],
+  [
+   "{\"n\": 0, \"median\": None, \"p90\": None, \"reason\": COST_REASON}",
+   "{\"n\": 0, \"median\": None, \"p75\": None, \"p90\": None, \"reason\": COST_REASON}"
+  ],
+  [
+   "\"| Metric | n | Median | p90 |\", \"|---|---|---|---|\"]",
+   "\"| Metric | n | Median | p75 | p90 |\", \"|---|---|---|---|---|\"]"
+  ],
+  [
+   "{_f(s['median'])} | {_f(s['p90'])} |\")",
+   "{_f(s['median'])} | {_f(s['p75'])} | {_f(s['p90'])} |\")"
+  ],
+  [
+   "\"| Cost per PR (USD) | 0 | null | null |\"",
+   "\"| Cost per PR (USD) | 0 | null | null | null |\""
+  ]
+ ]
+}
