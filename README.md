@@ -136,6 +136,8 @@ Each attempt runs inside the existing Temporal agent activity.
 and `FACTORY_MODEL_PROVIDER=ollama`. Leave the legacy `ANTHROPIC_API_KEY` unset.
 Run Ollama with `OLLAMA_NO_CLOUD=1` and pull the writer model with `make ollama-pull`.
 Override `FACTORY_MODEL_ID` for the writer or `FACTORY_FRONTIER_MODEL_ID` for Claude.
+The writer asks Ollama for a 16,384-token context (`FACTORY_MODEL_CONTEXT_TOKENS`, prompt plus answer);
+it must be larger than `FACTORY_MODEL_MAX_TOKENS`.
 Use `make up-app` to start the services. For host deployments set `FRONTIER_URL`,
 `AGENT_URL` and `CI_URL` to their respective Strands and CI endpoints.
 

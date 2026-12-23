@@ -5,6 +5,8 @@ Configured from the environment, never from the Work Order:
     FACTORY_MODEL_PROVIDER   anthropic | ollama | bedrock   (required, no default)
     FACTORY_MODEL_ID         model id for that provider     (default per provider below)
     FACTORY_MODEL_MAX_TOKENS max output tokens              (default 8192)
+    FACTORY_MODEL_CONTEXT_TOKENS
+                             ollama context size, prompt plus output; must exceed max output (default 16384)
     OLLAMA_HOST              Ollama server                  (default http://localhost:11434)
     ANTHROPIC_API_KEY        read by the anthropic SDK      (local profile only, see ADR-0009 amendment)
 
@@ -62,6 +64,7 @@ class ModelConfig:
     model_id: str
     max_tokens: int = 8192
     ollama_host: str = "http://localhost:11434"
+    context_tokens: int = 16384  # ollama only (spec 243)
 
     def evidence(self) -> dict[str, str]:
         """What /ping tells the factory about the model this process will really call (spec 159).
@@ -92,11 +95,23 @@ class ModelConfig:
         model_id = env.get("FACTORY_MODEL_ID") or DEFAULT_MODEL_ID.get(provider, "")
         if not model_id:
             raise ModelConfigError(f"FACTORY_MODEL_ID is required for provider {provider!r}")
+        context_tokens = 16384
+        if provider == "ollama":  # hosted providers manage their own context and ignore the setting
+            try:
+                context_tokens = int(env.get("FACTORY_MODEL_CONTEXT_TOKENS", "16384"))
+            except ValueError as e:
+                raise ModelConfigError(f"FACTORY_MODEL_CONTEXT_TOKENS must be an integer: {e}") from e
+            if context_tokens <= max_tokens:
+                raise ModelConfigError(
+                    f"FACTORY_MODEL_CONTEXT_TOKENS ({context_tokens}) must be larger than "
+                    f"FACTORY_MODEL_MAX_TOKENS ({max_tokens})"
+                )
         return cls(
             provider=provider,
             model_id=model_id,
             max_tokens=max_tokens,
             ollama_host=env.get("OLLAMA_HOST") or "http://localhost:11434",
+            context_tokens=context_tokens,
         )
 
     def price(self) -> Price:
@@ -114,7 +129,9 @@ def build_model(cfg: ModelConfig):
     if cfg.provider == "ollama":
         from strands.models.ollama import OllamaModel
 
-        return OllamaModel(cfg.ollama_host, model_id=cfg.model_id, max_tokens=cfg.max_tokens)
+        # Without num_ctx the server picks its own context size (often 4096) and cuts the answer off.
+        return OllamaModel(cfg.ollama_host, model_id=cfg.model_id, max_tokens=cfg.max_tokens,
+                           options={"num_ctx": cfg.context_tokens})
     if cfg.provider == "bedrock":
         from strands.models.bedrock import BedrockModel
 

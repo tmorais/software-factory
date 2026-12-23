@@ -68,6 +68,8 @@ In order. Each step should be demoable on its own.
 - For `FACTORY_MODEL_PROVIDER=ollama`: Ollama installed natively (GPU access is poor from inside Docker on macOS)
   and the model pulled: `make ollama-pull` (default `qwen3.8:27b`, ~17 GB). Larger coder models land more changes;
   set `FACTORY_MODEL_ID` in `deploy/local/.env` if the machine has the RAM.
+  The agent sends Ollama `num_ctx` from `FACTORY_MODEL_CONTEXT_TOKENS` (default 16384, prompt plus answer); it must be
+  larger than `FACTORY_MODEL_MAX_TOKENS` (default 8192). A larger context needs more memory (spec 243).
 - For `FACTORY_MODEL_PROVIDER=anthropic`: `ANTHROPIC_API_KEY` in `deploy/local/.env`.
 - A GitHub repo the factory may change, plus the App or token from item 4. Use a sandbox repo first.
 - Only for host development (`make run`, `make test`): Go 1.26+ and Python 3.12+. The Compose stack needs neither.
