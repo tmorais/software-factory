@@ -1,4 +1,4 @@
-.PHONY: help verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -82,6 +82,10 @@ test-integration: ## Kill switch against a running flagd (make up first)
 test-pg: ## Postgres store contract, audit chain and lander lock tests against PG_DSN (make up first; CI uses a service container)
 	@echo "test-pg: Postgres at $(PG_HOSTPORT)"
 	@FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
+
+security: ## Pinned security scanners, counts only; ARGS=--details for reports, --self-test (spec 255, needs network)
+	@PY=$$(scripts/find-python.sh) || (echo "no Python >= 3.12: brew install python@3.13" && exit 1); \
+	  $$PY scripts/security_scan.py $(ARGS)
 
 lint: ## gofmt + go vet
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)

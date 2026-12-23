@@ -1,0 +1,12 @@
+{
+ "ledger/ledger.go": [
+  [
+   "\tErrBadName        = errors.New(\"account name must be 1 to 64 of a-z, 0-9, dash or underscore\")\n",
+   "\tErrBadName        = errors.New(\"account name must be 1 to 64 of a-z, 0-9, dash or underscore\")\n\tErrSameAccount    = errors.New(\"cannot transfer to the same account\")\n"
+  ],
+  [
+   "// record appends an entry",
+   "// Transfer moves cents between two accounts, atomically.\nfunc (l *Ledger) Transfer(from, to string, cents int64, memo string) (int, int, error) {\n\tif from == to {\n\t\treturn 0, 0, ErrSameAccount\n\t}\n\tif cents <= 0 || cents > MaxAmount {\n\t\treturn 0, 0, ErrBadAmount\n\t}\n\tif len(memo) > MaxMemo || strings.ContainsAny(memo, \"\\n\\r\\t\") {\n\t\treturn 0, 0, ErrBadMemo\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\ta, ok := l.accounts[from]\n\tb, ok2 := l.accounts[to]\n\tif !ok || !ok2 {\n\t\treturn 0, 0, ErrUnknownAccount\n\t}\n\tif a.Closed || b.Closed {\n\t\treturn 0, 0, ErrAccountClosed\n\t}\n\tif a.balance < cents {\n\t\treturn 0, 0, ErrInsufficient\n\t}\n\treturn l.record(a, Debit, cents, memo), l.record(b, Credit, cents, memo), nil\n}\n\n// record appends an entry"
+  ]
+ ]
+}

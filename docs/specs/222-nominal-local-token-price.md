@@ -76,7 +76,7 @@ change here; spec 49 §6 recalibrates them after 5 runs. The charge uses the tok
 ### S222-3: Hosted prices are unchanged
 - **Given** the `anthropic` and `bedrock` providers
 - **When** a price is read
-- **Then** Opus is 4/20, Sonnet 2/10, Haiku 0.10/0.50, an unknown Anthropic id 4/20 and Bedrock 3/15
+- **Then** Opus is 4/20, Sonnet 2/10, Haiku 0.10/0.50 (prompts up to 100K tokens; spec 271), an unknown Anthropic id 4/20 and Bedrock 3/15
 - **Test level:** unit
 
 ### S222-4: Users are told a local cost is nominal
