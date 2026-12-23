@@ -30,17 +30,31 @@ for e in "${ENVS[@]}"; do RUN+=(-e "$e"); done
 # spec: S230-4
 echo "== S230-4: the default agent has no Go and no pytest"
 docker run --rm --network none --entrypoint sh "$BASE_IMAGE" -c \
-  '! command -v go && ! command -v gofmt && ! test -e /usr/local/go && ! python -c "import pytest" 2>/dev/null' ||
+  '! command -v go && ! command -v gofmt && ! test -e /usr/local/go && python -c "import importlib.util as u; assert u.find_spec(\"pytest\") is None"' ||
   fail "the default agent image has the toolchain"
 
 # spec: S230-3
 echo "== S230-3: same entrypoint, healthcheck, port, user and package names; /ping answers"
 config() { docker image inspect -f '{{json .Config.Entrypoint}} {{json .Config.Healthcheck}} {{json .Config.ExposedPorts}} {{.Config.User}}' "$1"; }
-[ "$(config "$BASE_IMAGE")" = "$(config "$IMAGE")" ] || fail "image config differs: $(config "$BASE_IMAGE") / $(config "$IMAGE")"
-[[ "$(config "$IMAGE")" == *'10001:10001' ]] || fail "user is not 10001"
+# spec: S230-7
+base_config=$(config "$BASE_IMAGE") || fail "cannot inspect $BASE_IMAGE"
+image_config=$(config "$IMAGE") || fail "cannot inspect $IMAGE"
+[ "$base_config" = "$image_config" ] || fail "image config differs: $base_config / $image_config"
+[[ "$image_config" == *'10001:10001' ]] || fail "user is not 10001"
 # Names only: agents dependencies are lower bounds, so versions follow each layer's build time, not the target.
-packages() { docker run --rm --network none --entrypoint sh "$1" -c 'pip list --format=freeze 2>/dev/null | cut -d= -f1; dpkg-query -W -f "\${Package}\n"' | sort; }
-missing=$(comm -23 <(packages "$BASE_IMAGE") <(packages "$IMAGE"))
+# Each listing is captured on its own, so one that fails or is empty fails the check (S230-7).
+packages() {
+  docker run --rm --network none --entrypoint sh "$1" -ec '
+    python=$(pip list --format=freeze)
+    system=$(dpkg-query -W -f "\${Package}\n")
+    test -n "$python"
+    test -n "$system"
+    echo "$python" | cut -d= -f1
+    echo "$system"' | sort
+}
+base_packages=$(packages "$BASE_IMAGE") && [ -n "$base_packages" ] || fail "cannot list the packages of $BASE_IMAGE"
+image_packages=$(packages "$IMAGE") && [ -n "$image_packages" ] || fail "cannot list the packages of $IMAGE"
+missing=$(comm -23 <(echo "$base_packages") <(echo "$image_packages"))
 [ -z "$missing" ] || fail "packages of the default agent missing: $missing"
 cid=$("${RUN[@]}" -d "$IMAGE")
 trap 'docker rm -fv "$cid" >/dev/null' EXIT
