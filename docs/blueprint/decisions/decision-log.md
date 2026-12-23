@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 26 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 27 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -35,6 +35,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0024 — Spec-driven features, reviewer-run tests and a committed proof of work](../decisions/ADR-0024-spec-driven-features-and-proof-of-work.md) | Proposed | Two-way | A merged feature has no spec trace, a proof is committed with a secret in it, or the proof directory grows enough to slow clones |
 | [ADR-0025 — Self-hosting: the factory builds its own features](../decisions/ADR-0025-self-hosting-factory-builds-itself.md) | Experimental | Two-way | The cutover fitness function below breaches, a defect escapes the reviewer, or anyone proposes extending the delegation beyond this repo, A2 or the `local` profile |
 | [ADR-0026 — Default hybrid routing for factoryd](../decisions/ADR-0026-hybrid-routing.md) | Proposed | Two-way | Any unreviewed push, provider fallback or budget accounting gap |
+| [ADR-0028 — Feedback intake: a private inbox with an owner gate, stored in a local DynamoDB-compatible database](../decisions/ADR-0028-feedback-intake-and-owner-gate.md) | Proposed | Two-way | More than 100 signals a week; the owner spends more than 5 minutes per decision; or the aws-profile milestone |
 
 ## Pillar decisions
 
