@@ -3,7 +3,6 @@ import json
 import threading
 from pathlib import Path
 
-import pytest
 from strands.models import Model
 
 from factory_agents.dependency_upgrader.agent import build_agent, local_worker

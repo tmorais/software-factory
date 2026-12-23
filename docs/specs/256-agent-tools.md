@@ -113,7 +113,7 @@ characters, or 800 tokens (10% of the input budget, 5% of the context).
 ### S256-9: prompt and tool lists
 - **Given** a Work Order
 - **When** each mode is built
-- **Then** the implementer has the new tools and the search-first rule, and the hybrid writer is unchanged
+- **Then** the implementer has the new tools and the search-first rule, and the hybrid writer's prompt and tool list are unchanged
 - **Test level:** unit
 
 ### S256-10: an instruction file change is high risk
