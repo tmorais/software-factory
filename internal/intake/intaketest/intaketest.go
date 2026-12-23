@@ -233,6 +233,41 @@ func Run(t *testing.T, newStore func(*testing.T) intake.Store) {
 		require.Nil(t, c.Approval)
 	})
 
+	t.Run("PrivateEvidenceWithdrawsTheApproval", func(t *testing.T) { // spec: S278-22
+		e := env(t)
+		private := func(externalID, group string) intake.Signal {
+			sig := Signal(externalID, group)
+			sig.Private = true
+			return sig
+		}
+		requireWithdrawn := func(id string) {
+			t.Helper()
+			c, _ := e.Candidate(t, id)
+			require.Equal(t, intake.StateNew, c.State)
+			require.True(t, c.Private)
+			require.Nil(t, c.Approval)
+			d := Approval()
+			d.Revision = c.Revision
+			_, err := e.Decide(ctx, id, d)
+			require.ErrorIs(t, err, intake.ErrPrivate)
+		}
+
+		id := e.Record(t, Signal("e1", "export"))
+		sha := e.Act(t, id, Approval()).Approval.SHA256
+		require.Equal(t, id, e.Record(t, private("p1", "export")))
+		requireWithdrawn(id)
+		events := e.Audit.Events("intake.approval-withdrawn")
+		require.Len(t, events, 1)
+		require.Equal(t, sha, events[0].Attrs["sha256"])
+
+		// A private duplicate brings private evidence too.
+		target := e.Record(t, Signal("e2", "other"))
+		e.Act(t, target, Approval())
+		from := e.Record(t, private("p2", ""))
+		e.Act(t, from, intake.Decision{Action: intake.ActionDuplicate, Of: target})
+		requireWithdrawn(target)
+	})
+
 	t.Run("DeclinedStaysDeclined", func(t *testing.T) { // spec: S278-13
 		e := env(t)
 		id := e.Record(t, Signal("e1", "export"))

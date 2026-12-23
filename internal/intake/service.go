@@ -273,6 +273,7 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 		r.Signals++
 		r.UpdatedAt = now
 		r.Private = r.Private || in.Private
+		s.withdraw(&r)
 		if r.State == StateSnoozed {
 			r.State, r.Until = StateNew, nil
 		}
@@ -293,6 +294,17 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 		s.flushQuietly(ctx, id)
 	}
 	return id, created, nil
+}
+
+// withdraw discards the approval of a candidate that holds private evidence (S278-22). It does nothing
+// while a create may already be on its way (Attempted set): the approval stays so the issue can still
+// be recorded, and the publisher withdraws it if that create turns out to have made nothing.
+func (s *Service) withdraw(r *record) {
+	if !r.Private || r.State != StateApproved || !r.Attempted.IsZero() {
+		return
+	}
+	s.event(r, "intake.approval-withdrawn", "factory", map[string]string{"action": "withdraw", "sha256": r.Approval.SHA256})
+	r.State, r.Approval, r.NotBefore = StateNew, nil, time.Time{}
 }
 
 // survivor follows duplicate_of to the candidate that holds the evidence now.
@@ -536,6 +548,7 @@ func (s *Service) Decide(ctx context.Context, id string, d Decision) (Candidate,
 			into.Private = into.Private || r.Private
 			into.Revision++
 			into.UpdatedAt = now
+			s.withdraw(&into)
 			r.State, r.DuplicateOf, r.Merged = StateDuplicate, into.ID, nil
 			writes = append(writes, into.item())
 		}

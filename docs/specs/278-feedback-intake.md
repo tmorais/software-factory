@@ -67,7 +67,7 @@ hidden prompt or read through a macOS Keychain prompt. It is never taken from ar
 `intake-show` removes terminal control characters.
 
 ### Audit events
-`intake.signal-recorded`, `intake.decided`, `intake.denied`, `intake.published`, `intake.purged`. Each holds the candidate ID,
+`intake.signal-recorded`, `intake.decided`, `intake.denied`, `intake.published`, `intake.purged`, `intake.approval-withdrawn`. Each holds the candidate ID,
 actor, action and SHA-256 of the approved text. None holds feedback text. `work_order_id` is empty.
 
 ### Identity and grouping
@@ -206,10 +206,22 @@ actor, action and SHA-256 of the approved text. None holds feedback text. `work_
 - **Then** one issue exists on `tmorais/factory-sandbox`, and `make audit-verify` passes
 - **Test level:** manual, with a sanitized log in the proof
 
+### S278-22: Private evidence after approval
+- **Given** an `approved` candidate whose issue has not been created
+- **When** private evidence attaches to it
+- **Then** the candidate becomes `private` and returns to `new`, its stored approval is discarded, an audit event records it, and
+  nothing is published. A later `approve` answers 409 as in S278-12
+- **Test level:** unit and integration (intake database)
+
 ## Non-functional
 - **Tests.** One contract suite covers both stores. `make test-intake` runs it against the database and fails when the database is
   missing. The proof counts skipped cases, because earlier reviews found database cases skipped in green runs.
 - **Bounds.** 100 KB per signal, 50 new candidates per source per day, 200 candidates per page.
+- **Publishing limit.** The publisher makes its last check and claims the candidate in one conditional write on the revision,
+  immediately before the GitHub POST. Private evidence stored before that write stops the publish. Evidence stored after it
+  cannot, because the request may already be sent: the candidate is still marked `private`, and the lookup of S278-7 still
+  records an issue that was created. If no issue was created, the approval is discarded and there is no second attempt.
+  Private evidence on a `promoted` candidate marks it `private` and changes nothing on GitHub.
 - **Telemetry.** Counters for signals, decisions by action, and publish results. No feedback text in logs, traces or metrics.
 - **Egress.** No new host. `make egress-check` proves the database has no route out and only `factoryd` can reach it.
 - **Merge.** This adds a kill flag and a dependency, and changes a guard. The owner confirms on GitHub before the merge.

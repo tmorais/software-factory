@@ -216,17 +216,34 @@ func (s *Service) publish(ctx context.Context, id string) error {
 			s.observe(ctx, "publish", "target-not-allowed")
 			return nil
 		}
-		if _, err := s.update(ctx, id, func(r *record) (bool, error) {
-			if r.LeaseID != lease {
+		// The last check and the claim are one conditional write: evidence stored before it stops the
+		// create, evidence stored after it cannot.
+		withdrawn := false
+		if _, err := s.update(ctx, id, func(c *record) (bool, error) {
+			switch {
+			case c.LeaseID != lease || c.State != StateApproved:
 				return false, errBusy
+			case c.Private: // an earlier claimed create made no issue
+				c.Attempted, c.UpdatedAt = time.Time{}, s.now()
+				c.Revision++
+				s.withdraw(c)
+				withdrawn = true
+			case c.Revision != r.Revision:
+				return false, errBusy
+			default:
+				withdrawn = false
+				c.Attempted = s.now()
 			}
-			r.Attempted = s.now()
 			return true, nil
 		}); err != nil {
 			if errors.Is(err, errBusy) {
 				return nil
 			}
 			return err
+		}
+		if withdrawn {
+			s.flushQuietly(ctx, id)
+			return nil
 		}
 		if n, err = s.Issues.Create(gctx, a.TargetRepo, a.Title, a.Body+"\n\n"+marker); err != nil {
 			return s.failed(ctx, id, "create", err)
@@ -268,7 +285,12 @@ func (s *Service) failed(ctx context.Context, id, step string, err error) error 
 	s.Log.WarnContext(ctx, "intake publish failed; the candidate stays approved", "candidate", id, "step", step, "status", code)
 	if code >= 400 && code < 500 && code != http.StatusTooManyRequests { // refused: nothing was created
 		_, uerr := s.update(ctx, id, func(r *record) (bool, error) {
-			r.Attempted, r.NotBefore = time.Time{}, s.now().Add(refusedFor)
+			r.NotBefore = s.now().Add(refusedFor)
+			if step == "create" { // a refused lookup says nothing about an earlier create
+				r.Attempted, r.UpdatedAt = time.Time{}, s.now()
+				r.Revision++
+				s.withdraw(r)
+			}
 			return true, nil
 		})
 		return uerr
