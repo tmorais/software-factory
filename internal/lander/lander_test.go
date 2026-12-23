@@ -949,3 +949,100 @@ func TestUpdatedHeadNeedsApproval(t *testing.T) {
 		})
 	}
 }
+
+// limitedMerge queues one rate-limited answer to the merge PUT.
+func limitedMerge() []mergeReply {
+	return []mergeReply{{403, "You have exceeded a secondary rate limit."}}
+}
+
+// requireDelayed asserts what Temporal records for a rate limit: retryable, with the delay.
+func requireDelayed(t *testing.T, err error) {
+	t.Helper()
+	info := temporal.GetDefaultFailureConverter().ErrorToFailure(err).GetApplicationFailureInfo()
+	require.Equal(t, forge.RateLimitedType, info.GetType(), "%v", err)
+	require.False(t, info.GetNonRetryable())
+	require.Positive(t, info.GetNextRetryDelay().AsDuration())
+}
+
+// spec: S292-5
+// spec: S292-6
+// spec: S292-9
+// spec: S292-10
+func TestRateLimitedMerge(t *testing.T) {
+	long := func(t *testing.T) context.Context {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		t.Cleanup(cancel)
+		return ctx
+	}
+	setup := func(t *testing.T, during func()) (*ghPR, *Lander) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: limitedMerge()})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Wait = func(context.Context, time.Duration) error { during(); return nil }
+		return p, l
+	}
+	t.Run("waited out, merged once", func(t *testing.T) {
+		waits := 0
+		p, l := setup(t, func() { waits++ })
+		res, err := l.Land(long(t), req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, sha1, res.LandedSHA)
+		require.Equal(t, 1, waits)
+		require.Equal(t, []any{sha1, sha1}, mergeShas(p), "one rejected PUT, one applied")
+		require.True(t, p.merged)
+	})
+	t.Run("too long for the deadline, the activity retry merges once", func(t *testing.T) {
+		p, l := setup(t, func() { t.Fatal("must not wait") })
+		_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+		requireDelayed(t, err) // not BaseProtection
+		require.False(t, p.merged)
+
+		res, err := l.Land(context.Background(), req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, sha1, res.LandedSHA)
+		require.Len(t, mergeShas(p), 2)
+	})
+	t.Run("heartbeats continue while waiting", func(t *testing.T) {
+		ctx := long(t)
+		beats := make(chan struct{})
+		_, l := setup(t, nil)
+		l.HeartbeatEvery = time.Millisecond
+		l.Heartbeat = func(context.Context) {
+			select {
+			case beats <- struct{}{}: // delivered only while the wait below is receiving
+			default:
+			}
+		}
+		beatDuringWait := false
+		l.Wait = func(context.Context, time.Duration) error {
+			select {
+			case <-beats:
+				beatDuringWait = true
+			case <-time.After(5 * time.Second):
+			}
+			return nil
+		}
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.True(t, beatDuringWait)
+	})
+	t.Run("rate limit from re-verification reaches Temporal", func(t *testing.T) {
+		f := newFake(t)
+		f.add("o/r", 1, ghPR{head: sha1, behind: 1})
+		limited := temporal.NewApplicationErrorWithOptions("limited", forge.RateLimitedType,
+			temporal.ApplicationErrorOptions{NextRetryDelay: time.Minute})
+		l, _ := newLander(f, &fakeCI{err: limited})
+		_, err := l.Land(long(t), req("o/r", 1, sha1))
+		requireDelayed(t, err)
+	})
+	t.Run("kill switch turned on during the wait", func(t *testing.T) {
+		kill := &flagKill{}
+		p, l := setup(t, func() { kill.on.Store(true) })
+		l.Kill = kill
+		_, err := l.Land(long(t), req("o/r", 1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.Len(t, mergeShas(p), 1, "no second PUT")
+		require.False(t, p.merged)
+	})
+}

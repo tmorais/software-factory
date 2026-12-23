@@ -18,6 +18,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/tmorais/software-factory/internal/forge"
+	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -284,4 +285,23 @@ func TestForbiddenNamesMissingPermission(t *testing.T) {
 	_, err := f.ci.Checks(context.Background(), wo(), sha)
 	require.ErrorContains(t, err, "token lacks permission (GitHub accepts: actions=read)")
 	require.Equal(t, "GitHubClientError", nonRetryableType(err))
+}
+
+// spec: S292-9
+func TestRateLimitedRequiredChecksStayRetryable(t *testing.T) {
+	f := newFixture(t)
+	f.workflows = 1
+	f.runs = func(int) []map[string]string {
+		return []map[string]string{{"name": "docs", "node_id": "n", "status": "completed", "conclusion": "failure"}}
+	}
+	f.lookup = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusForbidden)
+	}
+	sha := f.commit(t, "requests==2.32.3\n")
+	_, err := f.ci.ChecksForUpdate(context.Background(), playbook.LandRequest{WorkOrder: wo(), PRNumber: 1}, sha)
+	info := temporal.GetDefaultFailureConverter().ErrorToFailure(err).GetApplicationFailureInfo()
+	require.Equal(t, forge.RateLimitedType, info.GetType(), "%v", err)
+	require.False(t, info.GetNonRetryable())
+	require.Equal(t, time.Minute, info.GetNextRetryDelay().AsDuration())
 }

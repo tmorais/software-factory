@@ -10,10 +10,13 @@ package rules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
+
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
@@ -102,6 +105,12 @@ func New(src DiffSource) *Scorer { return &Scorer{Source: src, Config: DefaultCo
 func (s *Scorer) Score(ctx context.Context, req playbook.RiskRequest) (playbook.RiskResult, error) {
 	wo := req.WorkOrder
 	d, err := s.Source.Diff(ctx, wo.Target.Repo, wo.Target.BaseBranch, req.HeadSHA)
+	// Temporal reads the retry delay and the non-retryable flag only from the outermost error, so a
+	// GitHub application error is not wrapped (spec 292).
+	var ae *temporal.ApplicationError
+	if errors.As(err, &ae) {
+		return playbook.RiskResult{}, err
+	}
 	if err != nil {
 		return playbook.RiskResult{}, fmt.Errorf("risk diff %s@%s: %w", wo.Target.Repo, req.HeadSHA, err)
 	}

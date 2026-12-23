@@ -233,6 +233,9 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 		} else if done, failed := forge.Summarize(runs); done {
 			if updatePR > 0 && len(failed) > 0 {
 				required, err := gh.RequiredFailures(ctx, updatePR, sha, runs)
+				if forge.IsRateLimited(err) {
+					return nil, err // retryable: not knowing yet is not the same as unknown
+				}
 				if err != nil {
 					return nil, forge.NonRetryable("RequiredChecksUnknown", fmt.Errorf("confirm required checks on %s: %w", sha, err))
 				}

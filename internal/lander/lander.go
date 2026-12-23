@@ -65,6 +65,7 @@ type Lander struct {
 
 	Heartbeat      func(context.Context) // nil: activity.RecordHeartbeat
 	HeartbeatEvery time.Duration
+	Wait           func(context.Context, time.Duration) error // rate-limit wait; nil: a real timer
 
 	SlotTimeout   time.Duration // max wait for the slot; default 30m (ADR-0004 p90 threshold)
 	UpdateTimeout time.Duration // wait for GitHub's async update-branch; default 2m
@@ -124,6 +125,7 @@ func (l *Lander) Land(ctx context.Context, req playbook.LandRequest) (res playbo
 	defer release()
 
 	gh := l.gh()
+	gh.BeforeResend = func(ctx context.Context) error { return l.checkKill(ctx, req) }
 	verified := req.HeadSHA
 	for round := 0; round < l.maxRounds(); round++ {
 		pr, err := gh.PullRequest(ctx, repo, req.PRNumber)
@@ -372,7 +374,7 @@ func (l *Lander) gh() forge.GitHub {
 	if h == nil {
 		h = &http.Client{Timeout: 30 * time.Second}
 	}
-	return forge.GitHub{Base: api, Tokens: l.Tokens, HTTP: h}
+	return forge.GitHub{Base: api, Tokens: l.Tokens, HTTP: h, Wait: l.Wait}
 }
 
 func (l *Lander) poll() time.Duration { return orDur(l.PollEvery, 5*time.Second) }
