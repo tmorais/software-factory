@@ -26,7 +26,7 @@ services:
     volumes:
       - ../flags:/etc/flagd:ro
     ports:
-      - "8013:8013"
+      - "127.0.0.1:8013:8013"
 
   postgres:
     # Work Order store (local-profile step 7, ADR-0016) and audit chain (step 8). Reachable only from the host

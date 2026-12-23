@@ -48,9 +48,12 @@ _PRICES = {
 
 # Per-model list prices (USD per 1M tokens, first-party API). FACTORY_MODEL_ID picks one; the default is Sonnet.
 _MODEL_PRICES = {
+    "claude-opus-5-6": Price(usd_per_mtok_in=4.0, usd_per_mtok_out=20.0),
     "claude-opus-5-5": Price(usd_per_mtok_in=4.0, usd_per_mtok_out=20.0),
+    "claude-sonnet-5-6": Price(usd_per_mtok_in=2.0, usd_per_mtok_out=10.0),
     "claude-sonnet-5-5": Price(usd_per_mtok_in=2.0, usd_per_mtok_out=10.0),
-    "claude-haiku-5-5": Price(usd_per_mtok_in=0.10, usd_per_mtok_out=0.50),  # prompts up to 100K tokens
+    "claude-haiku-5-5": Price(usd_per_mtok_in=0.10, usd_per_mtok_out=0.50,
+                              long_prompt=(100_000, Price(usd_per_mtok_in=0.50, usd_per_mtok_out=2.50))),
 }
 
 
