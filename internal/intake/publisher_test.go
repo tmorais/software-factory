@@ -42,6 +42,7 @@ type fakeGitHub struct {
 	createFail  int // status to answer the next create with
 	labelFails  bool
 	afterCreate func()
+	updated     time.Time // when set, the list honours `since` against it
 }
 
 func (f *fakeGitHub) client(t *testing.T) *intake.GitHubIssues {
@@ -63,6 +64,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(200, map[string]string{"login": appLogin})
 	case r.Method == http.MethodGet && r.URL.Path == base:
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		if since, err := time.Parse(time.RFC3339, r.URL.Query().Get("since")); err == nil && !f.updated.IsZero() && f.updated.Before(since) {
+			reply(200, []issue{})
+			return
+		}
 		from := min((page-1)*100, len(f.issues))
 		reply(200, f.issues[from:min(from+100, len(f.issues))])
 	case r.Method == http.MethodPost && r.URL.Path == base:

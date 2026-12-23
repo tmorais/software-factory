@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/tmorais/software-factory/internal/intake"
@@ -53,6 +54,40 @@ func (s *Server) ownerOnly(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// denialWindow is how often a caller without the owner token can add to the audit chain, per status.
+const denialWindow = time.Minute
+
+// denials bounds those events: the first of a window is recorded, the rest are counted and the count goes
+// into the next one recorded. The zero value is ready.
+type denials struct {
+	mu sync.Mutex
+	by map[int]denialCount
+}
+
+type denialCount struct {
+	at         time.Time
+	suppressed int
+}
+
+func (d *denials) record(status int, now time.Time, emit func(suppressed int) error) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	w := d.by[status]
+	if !w.at.IsZero() && now.Sub(w.at) < denialWindow {
+		w.suppressed++
+		d.by[status] = w
+		return nil
+	}
+	if err := emit(w.suppressed); err != nil {
+		return err // no record, so the next request tries again
+	}
+	if d.by == nil {
+		d.by = map[int]denialCount{}
+	}
+	d.by[status] = denialCount{at: now}
+	return nil
+}
+
 // denyIntake records a refused decision before answering; without the record it answers 503.
 func (s *Server) denyIntake(w http.ResponseWriter, r *http.Request, status int, reason string) {
 	id := r.PathValue("id")
@@ -63,9 +98,25 @@ func (s *Server) denyIntake(w http.ResponseWriter, r *http.Request, status int, 
 	if token, ok := bearer(r); ok && s.Decisions.isOwner(token) {
 		actor = "owner"
 	}
-	ev := playbook.AuditEvent{Type: "intake.denied", At: time.Now().UTC(), Attrs: map[string]string{
-		"candidate": id, "actor": actor, "action": "decide", "status": strconv.Itoa(status)}}
-	if s.DecisionAudit == nil || s.DecisionAudit.Emit(r.Context(), ev) != nil {
+	now := time.Now().UTC()
+	emit := func(suppressed int) error {
+		if s.DecisionAudit == nil {
+			return errors.New("no audit sink")
+		}
+		ev := playbook.AuditEvent{Type: "intake.denied", At: now, Attrs: map[string]string{
+			"candidate": id, "actor": actor, "action": "decide", "status": strconv.Itoa(status)}}
+		if suppressed > 0 {
+			ev.Attrs["suppressed"] = strconv.Itoa(suppressed)
+		}
+		return s.DecisionAudit.Emit(r.Context(), ev)
+	}
+	var err error
+	if actor == "owner" {
+		err = emit(0)
+	} else {
+		err = s.denied.record(status, now, emit)
+	}
+	if err != nil {
 		status, reason = http.StatusServiceUnavailable, "decision audit unavailable"
 	}
 	writeJSON(w, status, problem{Error: reason})

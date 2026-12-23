@@ -552,7 +552,7 @@ A private inbox: you record feedback, decide on it, and only the text you approv
 make intake-add FILE=feedback.md GROUP=export-bug   # title on line 1, text below
 make intake-list STATE=new
 make intake-show ID=cand-…                          # prints the revision
-make intake-decide ID=cand-… REV=1 ACTION=approve CLASS=bugfix FILE=issue.md
+make intake-decide ID=cand-… REV=1 ACTION=approve CLASS=bugfix TARGET=tmorais/factory-sandbox FILE=issue.md
 make intake-decide ID=cand-… REV=1 ACTION=decline FILE=reason.txt
 ```
 

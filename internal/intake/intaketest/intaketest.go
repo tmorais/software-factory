@@ -268,6 +268,45 @@ func Run(t *testing.T, newStore func(*testing.T) intake.Store) {
 		requireWithdrawn(target)
 	})
 
+	t.Run("RepeatedSignalMarkedPrivate", func(t *testing.T) { // spec: S278-27
+		e := env(t)
+		id := e.Record(t, Signal("e1", "export"))
+		sha := e.Act(t, id, Approval()).Approval.SHA256
+		before, _ := e.Candidate(t, id)
+
+		again := Signal("e1", "export")
+		again.Private = true
+		for range 2 { // the second time changes nothing
+			got, created, err := e.Service.Record(ctx, again)
+			require.NoError(t, err)
+			require.False(t, created)
+			require.Equal(t, id, got)
+		}
+		c, ev := e.Candidate(t, id)
+		require.Equal(t, intake.StateNew, c.State)
+		require.True(t, c.Private)
+		require.Nil(t, c.Approval)
+		require.Equal(t, before.Revision+1, c.Revision)
+		require.Equal(t, 1, c.Signals, "the same signal is not counted twice")
+		require.Len(t, ev, 1)
+		events := e.Audit.Events("intake.approval-withdrawn")
+		require.Len(t, events, 1)
+		require.Equal(t, sha, events[0].Attrs["sha256"])
+
+		e.Record(t, Signal("e1", "export")) // without private: it stays private
+		c, _ = e.Candidate(t, id)
+		require.True(t, c.Private)
+
+		// A signal whose candidate was merged marks the survivor.
+		from, target := e.Record(t, Signal("e2", "")), e.Record(t, Signal("e3", ""))
+		e.Act(t, from, intake.Decision{Action: intake.ActionDuplicate, Of: target})
+		again = Signal("e2", "")
+		again.Private = true
+		e.Record(t, again)
+		c, _ = e.Candidate(t, target)
+		require.True(t, c.Private)
+	})
+
 	t.Run("DeclinedStaysDeclined", func(t *testing.T) { // spec: S278-13
 		e := env(t)
 		id := e.Record(t, Signal("e1", "export"))

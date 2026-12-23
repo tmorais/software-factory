@@ -1,4 +1,11 @@
-.PHONY: help security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+# The intake targets take free text: their command-line variables are taken literally and kept out of MAKEFLAGS.
+# Keep this first, before anything that could expand one.
+ifneq ($(filter intake-%,$(MAKECMDGOALS)),)
+$(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$(eval override $v := $$(value $v))))
+override MAKEOVERRIDES =
+endif
+
+.PHONY: help security verifytest-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -128,7 +135,8 @@ run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake fo
 up-intake: ## Start the app profile with the feedback inbox on (needs GitHub credentials in deploy/local/.env and the owner token digest)
 	FACTORY_INTAKE=dynamodb $(COMPOSE) --profile app --profile intake up -d --build --wait
 
-# Values reach scripts/intake.py through the environment, unexpanded: user text never enters a shell command.
+# Values reach scripts/intake.py through the environment, unexpanded (see the guard at the top of this file): user
+# text never becomes part of a shell command.
 intake-add intake-list intake-show intake-decide: export INTAKE_FILE = $(value FILE)
 intake-add intake-list intake-show intake-decide: export INTAKE_TARGET = $(value TARGET)
 intake-add intake-list intake-show intake-decide: export INTAKE_GROUP = $(value GROUP)
@@ -138,7 +146,7 @@ intake-add intake-list intake-show intake-decide: export INTAKE_PRIVATE = $(valu
 intake-add intake-list intake-show intake-decide: export INTAKE_STATE = $(value STATE)
 intake-add intake-list intake-show intake-decide: export INTAKE_LIMIT = $(value LIMIT)
 intake-add intake-list intake-show intake-decide: export INTAKE_CURSOR = $(value CURSOR)
-intake-add intake-list intake-show intake-decide: export INTAKE_ID = $(if $(filter command line,$(origin ID)),$(value ID))
+intake-add intake-list intake-show intake-decide: export INTAKE_ID = $(if $(filter override,$(origin ID)),$(value ID))
 intake-add intake-list intake-show intake-decide: export INTAKE_ACTION = $(value ACTION)
 intake-add intake-list intake-show intake-decide: export INTAKE_REV = $(value REV)
 intake-add intake-list intake-show intake-decide: export INTAKE_CLASS = $(value CLASS)
@@ -160,7 +168,7 @@ intake-list: ## List candidates [STATE= LIMIT= CURSOR=]
 intake-show: ## Show a candidate and its evidence: ID=cand-…
 	@$(call intake_cli,show)
 
-intake-decide: ## Decide: ID= REV= ACTION=approve|decline|needs-info|snooze|duplicate [FILE= CLASS= TARGET= UNTIL= OF=]
+intake-decide: ## Decide: ID= REV= ACTION=approve|decline|needs-info|snooze|duplicate [FILE= CLASS= TARGET= UNTIL= OF=]; approve needs TARGET=
 	@$(call intake_cli,decide)
 
 demo-create: ## Submit the example Work Order

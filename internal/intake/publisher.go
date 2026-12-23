@@ -24,8 +24,10 @@ const (
 	leaseFor   = 2 * time.Minute
 	// listingLag is how long after a create with unknown outcome the issue list may still miss it.
 	listingLag = time.Minute
-	refusedFor = 5 * time.Minute // back-off after GitHub refuses a create
-	purgeEvery = 24 * time.Hour
+	// sinceMargin is how far before the approval the lookup asks for issues.
+	sinceMargin = 24 * time.Hour
+	refusedFor  = 5 * time.Minute // back-off after GitHub refuses a create
+	purgeEvery  = 24 * time.Hour
 )
 
 // Marker is the line that ties an issue to its candidate.
@@ -203,7 +205,10 @@ func (s *Service) publish(ctx context.Context, id string) error {
 	gctx, cancel := context.WithTimeout(ctx, githubTime)
 	defer cancel()
 	marker := Marker(id)
-	n, found, err := s.Issues.Find(gctx, a.TargetRepo, marker, a.At.Add(-10*time.Minute))
+	// One issue per candidate rests on two bounds: an issue that GitHub's list still omits listingLag after an
+	// unanswered create can be created twice, and so can one if this host's clock is over sinceMargin ahead of
+	// GitHub's, because `since` would then filter it out.
+	n, found, err := s.Issues.Find(gctx, a.TargetRepo, marker, a.At.Add(-sinceMargin))
 	if err != nil {
 		return s.failed(ctx, id, "find", err)
 	}
@@ -283,7 +288,8 @@ func (s *Service) failed(ctx context.Context, id, step string, err error) error 
 	code := status(err)
 	s.observe(ctx, "publish", "failed")
 	s.Log.WarnContext(ctx, "intake publish failed; the candidate stays approved", "candidate", id, "step", step, "status", code)
-	if code >= 400 && code < 500 && code != http.StatusTooManyRequests { // refused: nothing was created
+	// Refused, so nothing was created. That includes a redirect, which a write never follows.
+	if code >= 300 && code < 500 && code != http.StatusTooManyRequests {
 		_, uerr := s.update(ctx, id, func(r *record) (bool, error) {
 			r.NotBefore = s.now().Add(refusedFor)
 			if step == "create" { // a refused lookup says nothing about an earlier create

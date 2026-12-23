@@ -64,7 +64,8 @@ root filesystem.
 ### Command line
 `make intake-add`, `intake-list`, `intake-show` and `intake-decide`. Free text is passed as a file. The owner token is typed at a
 hidden prompt or read through a macOS Keychain prompt. It is never taken from arguments, the environment or a repo file.
-`intake-show` removes terminal control characters.
+`intake-show` removes terminal control characters. Every `make` value reaches the CLI as literal text: make expands
+nothing in it. `ACTION=approve` requires `TARGET=`.
 
 ### Audit events
 `intake.signal-recorded`, `intake.decided`, `intake.denied`, `intake.published`, `intake.purged`, `intake.approval-withdrawn`. Each holds the candidate ID,
@@ -112,7 +113,8 @@ actor, action and SHA-256 of the approved text. None holds feedback text. `work_
 ### S278-6: Only the owner
 - **Given** a request with no token, an unknown token or the reviewer token
 - **When** it calls any intake endpoint, reads included
-- **Then** the response is 401 or 403, no feedback text is returned, and a refused decision emits `intake.denied`
+- **Then** the response is 401 or 403, no feedback text is returned, and a refused decision leaves an `intake.denied`
+  record (bounded as in S278-24)
 - **Test level:** unit
 
 ### S278-7: Crash after the issue was created
@@ -213,6 +215,43 @@ actor, action and SHA-256 of the approved text. None holds feedback text. `work_
   nothing is published. A later `approve` answers 409 as in S278-12
 - **Test level:** unit and integration (intake database)
 
+### S278-23: Values from the command line stay literal
+- **Given** a `make intake-*` value that holds make or shell syntax
+- **When** the target runs
+- **Then** nothing runs and the CLI receives the text as written
+- **Test level:** unit (the real Makefile)
+
+### S278-24: Refused requests are bounded in the audit chain
+- **Given** many refused requests from callers without the owner token
+- **When** they arrive within one minute
+- **Then** every request is refused, one `intake.denied` event is recorded per status, and the next recorded one carries
+  the number suppressed. A refusal of the owner's own request is always recorded
+- **Test level:** unit
+
+### S278-25: Invisible characters in text to be published
+- **Given** approved text with a Unicode format character, other than a zero-width joiner inside an emoji
+- **When** the owner approves
+- **Then** the response is 422 and nothing is published. Secret patterns are also matched with such characters removed
+- **Test level:** unit
+
+### S278-26: A redirect on a write
+- **Given** GitHub answers the issue creation with a redirect
+- **When** the publisher creates the issue
+- **Then** the redirect is not followed, no issue is created anywhere, and the candidate stays `approved` for a later try
+- **Test level:** unit (fake GitHub)
+
+### S278-27: A known signal turns private
+- **Given** a recorded signal
+- **When** the same signal is posted again with `private`
+- **Then** the candidate becomes `private` in one write, under the rules of S278-22. No later signal makes it public
+- **Test level:** unit and integration (intake database)
+
+### S278-28: Publish needs an explicit target
+- **Given** `intake-decide ACTION=approve` without `TARGET=`
+- **When** the CLI builds the request
+- **Then** it fails with a clear error and sends nothing
+- **Test level:** unit
+
 ## Non-functional
 - **Tests.** One contract suite covers both stores. `make test-intake` runs it against the database and fails when the database is
   missing. The proof counts skipped cases, because earlier reviews found database cases skipped in green runs.
@@ -222,6 +261,9 @@ actor, action and SHA-256 of the approved text. None holds feedback text. `work_
   cannot, because the request may already be sent: the candidate is still marked `private`, and the lookup of S278-7 still
   records an issue that was created. If no issue was created, the approval is discarded and there is no second attempt.
   Private evidence on a `promoted` candidate marks it `private` and changes nothing on GitHub.
+- **One issue per candidate** rests on two bounds. A create with no answer is looked up again after one minute: an issue
+  that GitHub's list still omits then can be created twice. The lookup asks for issues from 24 hours before the approval,
+  so a host clock that runs further ahead than that could miss one.
 - **Telemetry.** Counters for signals, decisions by action, and publish results. No feedback text in logs, traces or metrics.
 - **Egress.** No new host. `make egress-check` proves the database has no route out and only `factoryd` can reach it.
 - **Merge.** This adds a kill flag and a dependency, and changes a guard. The owner confirms on GitHub before the merge.

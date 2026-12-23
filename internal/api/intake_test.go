@@ -70,17 +70,42 @@ func TestIntakeOnlyTheOwner(t *testing.T) { // spec: S278-6
 	}
 	c, _ := env.Candidate(t, id)
 	require.Equal(t, intake.StateNew, c.State)
-	require.Len(t, env.Audit.Events("intake.denied"), 4, "one per refused decision")
+	require.Len(t, env.Audit.Events("intake.denied"), 2, "one per status in a window")
 
+	// While nothing could be recorded, no window opens: every request gets 503.
+	h = intakeAPI(t, &env)
 	env.Audit.Down.Store(true)
-	status, _ := call(h, "POST", "/v1/candidates/"+id+"/decision", reviewerToken, `{}`)
-	require.Equal(t, 503, status)
+	for range 2 {
+		status, _ := call(h, "POST", "/v1/candidates/"+id+"/decision", reviewerToken, `{}`)
+		require.Equal(t, 503, status)
+	}
 
 	// A caller-supplied ID never reaches the audit log.
 	env.Audit.Down.Store(false)
 	call(h, "POST", "/v1/candidates/SENSITIVE/decision", "", `{}`)
 	denied := env.Audit.Events("intake.denied")
 	require.Equal(t, "invalid", denied[len(denied)-1].Attrs["candidate"])
+}
+
+func TestIntakeDenialsAreBounded(t *testing.T) { // spec: S278-24
+	env := intaketest.NewEnv(intake.NewMemory(), nil)
+	h := intakeAPI(t, &env)
+	id := env.Record(t, intaketest.Signal("e1", ""))
+	path := "/v1/candidates/" + id + "/decision"
+	for range 50 {
+		status, _ := call(h, "POST", path, "", `{}`)
+		require.Equal(t, 401, status, "every request is still refused")
+		status, _ = call(h, "POST", path, reviewerToken, `{}`)
+		require.Equal(t, 403, status)
+	}
+	require.Len(t, env.Audit.Events("intake.denied"), 2)
+
+	// The owner's own refused decisions are all recorded.
+	for range 3 {
+		status, _ := call(h, "POST", path, ownerToken, `{`)
+		require.Equal(t, 400, status)
+	}
+	require.Len(t, env.Audit.Events("intake.denied"), 5)
 }
 
 func TestIntakeAPI(t *testing.T) {

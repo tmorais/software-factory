@@ -83,7 +83,7 @@ def decision(env):
     if action == "approve":
         out["title"], out["body"] = title_and_body(read_file(env))
         out["work_class"] = arg(env, "CLASS", required=True)
-        out["target_repo"] = arg(env, "TARGET", default=DEFAULT_TARGET)
+        out["target_repo"] = arg(env, "TARGET", required=True)  # where it is published is never assumed
     elif action in ("decline", "needs-info"):
         out["reason"] = read_file(env).strip()
     elif action == "snooze":

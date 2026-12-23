@@ -93,16 +93,28 @@ func (g GitHub) FindIssue(ctx context.Context, repo, author, marker string, sinc
 	}
 }
 
+// noRedirect is g refusing redirects, so an issue is written only to the repository named. A redirect comes back
+// as an HTTPError with its 3xx status.
+func (g GitHub) noRedirect() GitHub {
+	c := http.Client{}
+	if g.HTTP != nil {
+		c = *g.HTTP
+	}
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	g.HTTP = &c
+	return g
+}
+
 // CreateIssue opens an issue and returns its number.
 func (g GitHub) CreateIssue(ctx context.Context, repo, title, body string) (int, error) {
 	var created struct {
 		Number int `json:"number"`
 	}
-	err := g.do(ctx, http.MethodPost, "/repos/"+repo+"/issues", map[string]any{"title": title, "body": body}, &created)
+	err := g.noRedirect().do(ctx, http.MethodPost, "/repos/"+repo+"/issues", map[string]any{"title": title, "body": body}, &created)
 	return created.Number, err
 }
 
 // AddLabel adds one label to an issue.
 func (g GitHub) AddLabel(ctx context.Context, repo string, n int, label string) error {
-	return g.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/labels", repo, n), map[string]any{"labels": []string{label}}, nil)
+	return g.noRedirect().do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/labels", repo, n), map[string]any{"labels": []string{label}}, nil)
 }

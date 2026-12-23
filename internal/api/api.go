@@ -73,6 +73,7 @@ func isSelfTarget(repo string) bool {
 type Server struct {
 	Decisions     DecisionAuth
 	DecisionAudit playbook.AuditSink
+	denied        denials // bounds intake denial events (spec 278)
 	Adapters      AdapterModes
 	// SelfModel re-checks the agent's current model evidence at each self-hosting admission (spec 159).
 	// The startup verdict in Adapters.LocalModel only selects worker queues; nil here fails closed.

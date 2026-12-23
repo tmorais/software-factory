@@ -27,7 +27,8 @@ def test_free_text_comes_from_a_file(tmp_path):
     assert body["group_key"] == "export"
     assert body["external_id"] == intake.signal({"INTAKE_FILE": str(f)})["external_id"]
     approve = intake.decision(
-        {"INTAKE_ACTION": "approve", "INTAKE_REV": "2", "INTAKE_CLASS": "bugfix", "INTAKE_FILE": str(f)}
+        {"INTAKE_ACTION": "approve", "INTAKE_REV": "2", "INTAKE_CLASS": "bugfix", "INTAKE_FILE": str(f),
+         "INTAKE_TARGET": "tmorais/factory-sandbox"}
     )
     assert approve == {
         "action": "approve",

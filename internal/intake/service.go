@@ -229,13 +229,28 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 	if in.GroupKey != "" {
 		fp = digest(in.TargetRepo, in.Source, in.GroupKey)
 	}
+	marked := "" // the candidate a repeated signal made private
 	err = retry(ctx, func() error {
+		marked = ""
 		var known pointer
 		if v, err := s.get(ctx, partSigs, sig, &known); err != nil {
 			return err
 		} else if v != 0 {
 			id, created = known.Candidate, false
-			return nil
+			if !in.Private {
+				return nil
+			}
+			// The same signal again, now private: the mark and any withdrawal go in one write. Private never clears.
+			r, err := s.survivor(ctx, known.Candidate)
+			if err != nil || r.Private {
+				return err
+			}
+			r.Private, r.UpdatedAt = true, s.now()
+			r.Revision++
+			s.withdraw(&r)
+			s.event(&r, "intake.signal-recorded", owner, map[string]string{"action": "mark-private", "signal": sig})
+			marked = r.ID
+			return s.Store.Write(ctx, r.item())
 		}
 		now := s.now()
 		var writes []Item
@@ -293,6 +308,8 @@ func (s *Service) Record(ctx context.Context, in Signal) (id string, created boo
 	if created {
 		s.observe(ctx, "signal", in.Source)
 		s.flushQuietly(ctx, id)
+	} else if marked != "" {
+		s.flushQuietly(ctx, marked)
 	}
 	return id, created, nil
 }
@@ -468,14 +485,45 @@ func (s *Service) allowed(repo string) bool {
 	return slices.ContainsFunc(s.Targets, func(t string) bool { return strings.EqualFold(t, repo) })
 }
 
+// dropInvisible is a strings.Map function that removes runes with no glyph of their own.
+func dropInvisible(c rune) rune {
+	if unicode.In(c, unicode.Cf, unicode.Mn, unicode.Me, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+		return -1
+	}
+	return c
+}
+
+// hasFormatRune reports an invisible or bidirectional format character (Unicode Cf). A zero-width joiner
+// between emoji is the one that ordinary text needs.
+func hasFormatRune(text string) bool {
+	r := []rune(text)
+	for i, c := range r {
+		if !unicode.Is(unicode.Cf, c) {
+			continue
+		}
+		if c == '\u200d' && i > 0 && i+1 < len(r) && unicode.Is(unicode.So, r[i+1]) &&
+			(unicode.In(r[i-1], unicode.So, unicode.Sk) || r[i-1] == '\ufe0f') {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // publishable applies the content and target rules to approved text.
 func (s *Service) publishable(d Decision) error {
 	if !s.allowed(d.TargetRepo) {
 		return RejectedError{Rule: "target-allow-list"}
 	}
 	text := d.Title + "\n" + d.Body
-	if rule := secretscan.Match(text); rule != "" {
-		return RejectedError{Rule: rule}
+	// Scanned as written and without the runes a reader cannot see, which could otherwise split a secret.
+	for _, t := range []string{text, strings.Map(dropInvisible, text)} {
+		if rule := secretscan.Match(t); rule != "" {
+			return RejectedError{Rule: rule}
+		}
+	}
+	if hasFormatRune(text) {
+		return RejectedError{Rule: "format-characters"}
 	}
 	// An issue has no use for them, and each takes six bytes against the item limit.
 	if strings.ContainsFunc(text, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\r' && c != '\t' }) {
