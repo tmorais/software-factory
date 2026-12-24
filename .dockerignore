@@ -16,3 +16,4 @@ test
 docs
 examples
 infra
+deploy/local/.demo-token

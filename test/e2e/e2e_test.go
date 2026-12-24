@@ -73,13 +73,15 @@ func TestEndToEnd(t *testing.T) {
 	defer w.Stop()
 
 	h := (&api.Server{Store: store, Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now}).Handler()
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now, Decisions: ownerAuth}).Handler()
 	ts := httptest.NewServer(h)
 	defer ts.Close()
 
 	body, err := os.ReadFile("../../examples/workorders/dependency-upgrade.json")
 	require.NoError(t, err)
-	resp, err := http.Post(ts.URL+"/v1/workorders", "application/json", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/v1/workorders", bytes.NewReader(body))
+	require.NoError(t, err)
+	resp, err := http.DefaultClient.Do(asOwner(req))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusAccepted, resp.StatusCode)
 	resp.Body.Close()
