@@ -36,6 +36,7 @@ func (s *hybridTargetSwitch) KilledForRepo(ctx context.Context, repo string) (bo
 
 // spec: S71-7
 // spec: S87-1, S87-2
+// spec: S315-5
 func TestHybrid(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -55,9 +56,24 @@ func TestHybrid(t *testing.T) {
 		{"stop push", 0, 2, []string{"plan", "implement", "verify", "review"}},
 		{"unreadable", 0, 1, []string{"plan"}},
 		{"invalid", 0, 1, []string{"plan", "implement"}},
+		{"refused plan", 0, 0.25, []string{"plan"}},                                                    // spec: S315-5
+		{"refused implement", 0, 1.25, []string{"plan", "implement"}},                                  // spec: S315-5
+		{"refused review", 0, 1.75, []string{"plan", "implement", "verify", "review"}},                 // spec: S315-5
+		{"refused plan without summary", 0, 0.25, []string{"plan"}},                                    // spec: S315-5
+		{"refused implement without summary", 0, 1.25, []string{"plan", "implement"}},                  // spec: S315-5
+		{"refused review without summary", 0, 1.75, []string{"plan", "implement", "verify", "review"}}, // spec: S315-5
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
+			// The role that answers "refused" (at cost 0.25) and the error it must cause.
+			refused := map[string]struct{ role, summary, errType string }{
+				"refused plan":                      {"plan", "APPROVE", "AgentNotCompleted"},
+				"refused implement":                 {"implement", "done", "AgentNotCompleted"},
+				"refused review":                    {"review", "APPROVE", "AgentNotCompleted"},
+				"refused plan without summary":      {"plan", "", "InvalidHybridResponse"},
+				"refused implement without summary": {"implement", "", "InvalidHybridResponse"},
+				"refused review without summary":    {"review", "", "InvalidHybridResponse"},
+			}[tc.name]
 			var stages []string
 			var writerPath string
 			change := "requests==2.32.3\n"
@@ -71,7 +87,11 @@ func TestHybrid(t *testing.T) {
 				return srv.URL
 			}
 			reply := func(w http.ResponseWriter, role, summary, model string, cost float64) {
-				_ = json.NewEncoder(w).Encode(agentResponse{Role: role, WorkOrderID: wo().ID, Status: "completed", CostUSD: cost, Model: model, Summary: summary})
+				status := "completed"
+				if role == refused.role {
+					status, summary, cost = "refused", refused.summary, 0.25
+				}
+				_ = json.NewEncoder(w).Encode(agentResponse{Role: role, WorkOrderID: wo().ID, Status: status, CostUSD: cost, Model: model, Summary: summary})
 			}
 			frontier := serve(func(w http.ResponseWriter, p map[string]any) {
 				role := p["role"].(string)
@@ -104,6 +124,9 @@ func TestHybrid(t *testing.T) {
 				if tc.name == "local cost uses up review budget" {
 					local = 1
 				}
+				if refused.role == "review" {
+					local = 0.5
+				}
 				reply(w, "implement", "done", "ollama/test", local)
 			}
 			ci := serve(func(w http.ResponseWriter, p map[string]any) {
@@ -126,6 +149,10 @@ func TestHybrid(t *testing.T) {
 				cost, ok := attemptCost(t, err)
 				require.True(t, ok)
 				require.Equal(t, tc.cost, cost.CostUSD)
+				if refused.errType != "" {
+					require.True(t, cost.Known)
+					require.Equal(t, refused.errType, nonRetryableType(err), err.Error())
+				}
 				require.Empty(t, f.ghCalls)
 				require.Empty(t, sh(t, filepath.Dir(f.remote), "git", "--git-dir="+f.remote, "branch", "--list", "factory/*"))
 				return
