@@ -2,6 +2,8 @@ package local_test
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -82,4 +84,25 @@ func TestTemporalStorageIsolation(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestComposePortBindingsAreConsistent(t *testing.T) {
+	files, err := filepath.Glob("docker-compose*.yml")
+	require.NoError(t, err)
+	checked := 0
+	for _, file := range files {
+		var cfg struct {
+			Services map[string]struct{ Ports []string }
+		}
+		data, err := os.ReadFile(file)
+		require.NoError(t, err)
+		require.NoError(t, yaml.Unmarshal(data, &cfg), file)
+		for name, svc := range cfg.Services {
+			for _, port := range svc.Ports {
+				checked++
+				require.True(t, strings.HasPrefix(port, "127.0.0.1:"), "%s: %s publishes %q without 127.0.0.1", file, name, port)
+			}
+		}
+	}
+	require.NotZero(t, checked)
 }

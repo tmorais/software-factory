@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -214,15 +215,107 @@ type CheckRun struct {
 	Name       string `json:"name"`
 	Status     string `json:"status"`     // queued | in_progress | completed | ...
 	Conclusion string `json:"conclusion"` // success | failure | neutral | skipped | cancelled | timed_out | action_required | ...
+	CheckSuite struct {
+		ID int64 `json:"id"`
+	} `json:"check_suite"`
+}
+
+// WorkflowRun is one GitHub Actions workflow run.
+type WorkflowRun struct {
+	Name         string `json:"name"`
+	Status       string `json:"status"`     // queued | pending | waiting | requested | in_progress | completed
+	Conclusion   string `json:"conclusion"` // action_required: waiting for approval, no jobs yet
+	CheckSuiteID int64  `json:"check_suite_id"`
+	// The repository the run belongs to and the one its head commit came from; the latter is
+	// null once that repository is deleted.
+	Repository     *runRepository `json:"repository"`
+	HeadRepository *runRepository `json:"head_repository"`
+}
+
+type runRepository struct {
+	ID int64 `json:"id"`
+}
+
+// Finished reports whether the run will produce no further check runs.
+func (r WorkflowRun) Finished() bool {
+	return r.Status == "completed" && r.Conclusion != "action_required"
+}
+
+// Succeeded reports whether the run concluded without a failure.
+func (r WorkflowRun) Succeeded() bool { return passing(r.Conclusion) }
+
+// FailureShownBy reports whether checks carry the run's failure: the run concluded "failure"
+// and a check run of its own check suite did not pass.
+func (r WorkflowRun) FailureShownBy(checks []CheckRun) bool {
+	return r.Conclusion == "failure" && r.CheckSuiteID != 0 && slices.ContainsFunc(checks, func(c CheckRun) bool {
+		return c.CheckSuite.ID == r.CheckSuiteID && !passing(c.Conclusion)
+	})
+}
+
+func passing(conclusion string) bool {
+	return conclusion == "success" || conclusion == "neutral" || conclusion == "skipped"
+}
+
+// WorkflowRuns lists this repository's Actions workflow runs on sha, for every event. A run
+// whose head commit came from another repository is left out.
+func (g GitHub) WorkflowRuns(ctx context.Context, repo, sha string) ([]WorkflowRun, error) {
+	all, err := listAll[WorkflowRun](ctx, g, "/repos/"+repo+"/actions/runs?head_sha="+url.QueryEscape(sha), "workflow_runs", sha)
+	if err != nil {
+		return nil, err
+	}
+	var own []WorkflowRun
+	for _, r := range all {
+		if r.Repository == nil || r.Repository.ID == 0 {
+			return nil, NonRetryable("ChecksRepositoryUnknown", fmt.Errorf("workflow run %q on %s names no repository", r.Name, sha))
+		}
+		// Ids, not names: a name changes with a rename and varies in letter case.
+		if r.HeadRepository != nil && r.HeadRepository.ID == r.Repository.ID {
+			own = append(own, r)
+		}
+	}
+	return own, nil
+}
+
+// A listing must end with a short page within maxPages pages of perPage items.
+const perPage, maxPages = 100, 10
+
+// listAll reads every page of a {"total_count": n, "<field>": [...]} listing. It errors when
+// every page up to the bound is full or the listing returns fewer items than it counts.
+func listAll[T any](ctx context.Context, g GitHub, path, field, sha string) ([]T, error) {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	var all []T
+	for page := 1; ; page++ {
+		var out map[string]json.RawMessage
+		if err := g.do(ctx, http.MethodGet, fmt.Sprintf("%s%sper_page=%d&page=%d", path, sep, perPage, page), nil, &out); err != nil {
+			return nil, err
+		}
+		var total int
+		var items []T
+		for key, into := range map[string]any{"total_count": &total, field: &items} {
+			if raw, ok := out[key]; ok {
+				if err := json.Unmarshal(raw, into); err != nil {
+					return nil, fmt.Errorf("decode %s on %s: %w", key, sha, err)
+				}
+			}
+		}
+		all = append(all, items...)
+		// Only a short page ends the listing: total_count may be capped or absent.
+		short := len(items) < perPage
+		if short && len(all) >= total {
+			return all, nil
+		}
+		if short || page == maxPages {
+			return nil, NonRetryable("ChecksTruncated", fmt.Errorf("%d %s on %s, only %d read", total, field, sha, len(all)))
+		}
+	}
 }
 
 // CheckRuns lists the check runs on sha.
 func (g GitHub) CheckRuns(ctx context.Context, repo, sha string) ([]CheckRun, error) {
-	var out struct {
-		CheckRuns []CheckRun `json:"check_runs"`
-	}
-	err := g.do(ctx, http.MethodGet, "/repos/"+repo+"/commits/"+sha+"/check-runs?per_page=100", nil, &out)
-	return out.CheckRuns, err
+	return listAll[CheckRun](ctx, g, "/repos/"+repo+"/commits/"+sha+"/check-runs", "check_runs", sha)
 }
 
 // Summarize returns (allDone, failedNames). success, neutral and skipped pass.
@@ -234,9 +327,7 @@ func Summarize(runs []CheckRun) (bool, []string) {
 			done = false
 			continue
 		}
-		switch r.Conclusion {
-		case "success", "neutral", "skipped":
-		default:
+		if !passing(r.Conclusion) {
 			failed = append(failed, "gh:"+r.Name)
 		}
 	}

@@ -1,0 +1,8 @@
+{
+ "slug/slug.go": [
+  [
+   "return strings.Trim(b.String(), \"-\")\n}\n",
+   "return strings.Trim(b.String(), \"-\")\n}\n\n// MakeMax is Make cut to at most max bytes; max <= 0 means no limit.\nfunc MakeMax(title string, max int) string {\n\ts := Make(title)\n\tif max > 0 && len(s) > max {\n\t\ts = strings.TrimRight(s[:max], \"-\")\n\t}\n\treturn s\n}\n"
+  ]
+ ]
+}

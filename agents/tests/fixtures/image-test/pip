@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for `pip list` inside a fake image (see docker beside this file).
+[ "${FAULT:-}" = "$IMAGE_NAME pip fail" ] && exit 1
+[ "${FAULT:-}" = "$IMAGE_NAME pip empty" ] && exit 0
+echo "strands-agents==1.0"
+[ "${FAULT:-}" = "base extra package" ] && [ "$IMAGE_NAME" = base ] && echo "only-in-base==1.0"
+exit 0

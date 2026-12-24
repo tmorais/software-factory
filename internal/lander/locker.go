@@ -2,6 +2,7 @@ package lander
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -53,6 +54,10 @@ func (m *MemLocker) Acquire(ctx context.Context, key string) (func(), error) {
 // advisory lock per repo. The lock lives on a dedicated connection held for the whole land, so
 // a crashed worker drops its connection and Postgres frees the slot with no lease to expire
 // (a Temporal-side mutex would need heartbeat-based lease recovery).
+//
+// Only a holder keeps a connection; a waiter takes one for each try and returns it. So one
+// process can land on at most Pool.Config().MaxConns repos at once (DSN pool_max_conns).
+// Waiters poll, so they do not get the slot in arrival order (spec 291).
 type PGLocker struct {
 	Pool *pgxpool.Pool
 	Poll time.Duration // retry interval while the slot is taken; default 1s
@@ -63,42 +68,61 @@ const lockNamespace = "factory-lander:"
 // Acquire implements Locker. It polls pg_try_advisory_lock rather than blocking in
 // pg_advisory_lock, so ctx cancellation and activity heartbeats keep working while queued.
 func (p *PGLocker) Acquire(ctx context.Context, key string) (func(), error) {
-	conn, err := p.Pool.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("lander: lock connection: %w", err)
-	}
 	name := lockNamespace + strings.ToLower(key)
 	poll := p.Poll
 	if poll == 0 {
 		poll = time.Second
 	}
 	for {
-		var got bool
-		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, name).Scan(&got); err != nil {
-			conn.Release()
-			return nil, fmt.Errorf("lander: advisory lock: %w", err)
+		release, err := p.try(ctx, name)
+		if release != nil || err != nil {
+			return release, err
 		}
-		if got {
-			var once sync.Once
-			return func() {
-				once.Do(func() {
-					uctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-					defer cancel()
-					var ok bool
-					if err := conn.QueryRow(uctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, name).Scan(&ok); err != nil || !ok {
-						// Unknown lock state: closing the session is the only sure release.
-						_ = conn.Hijack().Close(uctx)
-						return
-					}
-					conn.Release()
-				})
-			}, nil
-		}
-		select {
-		case <-time.After(poll):
-		case <-ctx.Done():
-			conn.Release()
-			return nil, ctx.Err()
+		if err := sleep(ctx, poll); err != nil {
+			return nil, err
 		}
 	}
+}
+
+// try makes one attempt at the lock. It returns (nil, nil) when another session holds it, and
+// keeps a connection only when it returns a release.
+func (p *PGLocker) try(ctx context.Context, name string) (func(), error) {
+	conn, err := p.Pool.Acquire(ctx)
+	if err != nil {
+		if st := p.Pool.Stat(); errors.Is(err, context.DeadlineExceeded) && st.AcquiredConns() >= st.MaxConns() {
+			// Not wrapped: Lander would replace a deadline error with its generic slot timeout.
+			return nil, fmt.Errorf("lander: all %d lock pool connections stayed in use (each landing holds one); raise pool_max_conns in the Postgres DSN", st.MaxConns())
+		}
+		return nil, fmt.Errorf("lander: lock connection: %w", err)
+	}
+	var got bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, name).Scan(&got); err != nil {
+		closeSession(conn) // the lock may have been granted before the error
+		return nil, fmt.Errorf("lander: advisory lock: %w", err)
+	}
+	if !got {
+		conn.Release()
+		return nil, nil
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			uctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			var ok bool
+			if err := conn.QueryRow(uctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, name).Scan(&ok); err != nil || !ok {
+				closeSession(conn)
+				return
+			}
+			conn.Release()
+		})
+	}, nil
+}
+
+// closeSession destroys the connection instead of returning it to the pool: when the lock state
+// is unknown, ending the session is the only sure release.
+func closeSession(conn *pgxpool.Conn) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = conn.Hijack().Close(ctx)
 }

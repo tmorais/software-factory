@@ -1,4 +1,4 @@
-.PHONY: help verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help ci-performance security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -51,7 +51,7 @@ clean-setup: ## Remove agents/.venv (keeps .env)
 # deterministic and free of writes outside /tmp.
 verify: lint ## Lint + Go unit + Python unit (no network, no .git, no Docker; the ci-runner command)
 	go test -count=1 ./...
-	cd agents && $(PY) -m pytest -q -p no:cacheprovider
+	cd agents && $(PY) -P -m pytest -q -p no:cacheprovider
 
 test-verify-image: ## Build ci-runner-selfhost and run `make verify` in it with no network, read-only rootfs (spec 62)
 	scripts/test-verify-image.sh
@@ -74,7 +74,7 @@ test-e2e: ## End-to-end with an in-process Temporal server (separate module)
 	cd test/e2e && go test -count=1 ./...
 
 test-agents: ## Strands agent kit tests
-	cd agents && $(PY) -m pytest -q
+	cd agents && $(PY) -P -m pytest -q
 
 test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
@@ -83,9 +83,18 @@ test-pg: ## Postgres store contract, audit chain and lander lock tests against P
 	@echo "test-pg: Postgres at $(PG_HOSTPORT)"
 	@FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 
-lint: ## gofmt + go vet
+security: ## Pinned security scanners, counts only; ARGS=--details for reports, --self-test (spec 255, needs network)
+	@PY=$$(scripts/find-python.sh) || (echo "no Python >= 3.12: brew install python@3.13" && exit 1); \
+	  $$PY scripts/security_scan.py $(ARGS)
+
+ci-performance: ## CI time of the ci workflow against its P99 objective; read-only unless ARGS=--act (spec 313, needs gh)
+	@PY=$$(scripts/find-python.sh) || (echo "no Python >= 3.12: brew install python@3.13" && exit 1); \
+	  $$PY scripts/ci_performance.py $(ARGS)
+
+lint: ## gofmt + go vet + workflow actions pinned to commit SHAs
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
 	go vet ./...
+	scripts/check-action-pins.sh
 
 up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d
@@ -111,7 +120,7 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app --profile otel down
 
-run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
+run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real and needs FACTORY_CI=container and FACTORY_RISK=rules; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
 
 demo-create: ## Submit the example Work Order
