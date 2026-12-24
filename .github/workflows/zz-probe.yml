@@ -1,0 +1,19 @@
+# Temporary probe for #310, removed before review.
+name: zz-probe
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  zz-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          probe() { echo "== $1"; gh api -i "$1" > out.txt 2>&1; echo "exit=$?"; grep -iE '^(HTTP|x-accepted-github-permissions|link)|^gh:' out.txt; sed -n '/^\[/,$p;/^{/,$p' out.txt | jq -c "$2"; }
+          probe "repos/$REPO/issues/$N/events?per_page=100&page=1" 'if type=="array" then [.[]|.event] else . end'
+          probe "repos/$REPO/issues/$N/events?per_page=100&page=2" '.'
+          echo "PR created_at=$(jq -r .pull_request.created_at "$GITHUB_EVENT_PATH")"
