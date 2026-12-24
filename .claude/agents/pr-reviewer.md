@@ -88,6 +88,11 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
    holds the same link; an exempt PR's says `exempt: <reason>`.
 2. **CI.** Every required check is green on the reviewed SHA (`gh pr checks N`); pending is not green: wait with
    `gh pr checks N --watch`, up to 20 minutes.
+   On a proof head (only proof files of this PR added or edited after the parent), heavy CI jobs may skip. CI
+   evidence for them may then come from the parent's `ci` run, only under docs/specs/310-proof-fast-path.md: each
+   skipped job's log names that parent SHA and run, and that run is this PR's `pull_request` run on exactly that
+   SHA with every required check `success`. Otherwise hold. This changes CI evidence only, not the local suites
+   or the security review.
 3. **Scope.** The diff does what the issue asks and nothing else: no drive-by refactors, stray files, debug code.
 4. **Invariants (AGENTS.md).** Judge by the invariants as on `main`; a diff that alters or loosens one fails this gate
    and escalates.

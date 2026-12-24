@@ -34,11 +34,25 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0                        # the decision below reads history
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
+      - id: proof                               # spec 310: skip the rest on a proof-only commit over a green parent
+        if: github.event_name == 'pull_request'
+        continue-on-error: true                 # any failure leaves no output, so every step runs
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git show 'HEAD^1:scripts/ci_proof_fastpath.py' > "$RUNNER_TEMP/proof_fastpath.py" 2>/dev/null; then
+            python3 -I "$RUNNER_TEMP/proof_fastpath.py"
+          else
+            echo "proof fast path: running in full: no script at the base"
+          fi
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: steps.proof.outputs.skip != 'true'
         id: go
         with:
           go-version-file: test/e2e/go.mod       # the newer of the two modules, so e2e downloads no second toolchain
@@ -46,8 +60,10 @@ jobs:
       # A saved key never changes, so the bucket starts a new entry every 3 days. That stays under Go's 5-day
       # trim of unused build cache entries, and under the repository's 10 GB cache limit.
       - id: bucket
+        if: steps.proof.outputs.skip != 'true'
         run: echo "id=$(( $(date +%s) / 259200 ))" >> "$GITHUB_OUTPUT"
       - id: gocache
+        if: steps.proof.outputs.skip != 'true'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
@@ -56,16 +72,20 @@ jobs:
           key: go-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum', 'test/e2e/go.sum') }}-${{ steps.bucket.outputs.id }}
           restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum', 'test/e2e/go.sum') }}-
       - run: make lint
+        if: steps.proof.outputs.skip != 'true'
       - name: Go tests, including the AWS import guard (internal/archtest)
+        if: steps.proof.outputs.skip != 'true'
         run: make test-go GO_TEST_FLAGS=-count=1  # a restored cache must not replay results
       - name: Postgres store contract and audit chain (must run, not skip)
+        if: steps.proof.outputs.skip != 'true'
         shell: bash                             # -eo pipefail: a failing test fails the step through tee
         run: |
           make test-pg | tee pg.log
           grep -q -- '--- PASS: TestPostgresStoreContract/CreateThenGet ' pg.log || { echo "Postgres contract suite did not run"; exit 1; }
           grep -q -- '--- PASS: TestPostgresAuditTamperDetected/middle_row_deleted ' pg.log || { echo "Postgres audit chain suite did not run"; exit 1; }
       - run: make test-e2e
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gocache.outputs.cache-hit != 'true'
+        if: steps.proof.outputs.skip != 'true'
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gocache.outputs.cache-hit != 'true' && steps.proof.outputs.skip != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
@@ -101,23 +121,41 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0                        # the decision below reads history
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
+      - id: proof                               # spec 310: skip the rest on a proof-only commit over a green parent
+        if: github.event_name == 'pull_request'
+        continue-on-error: true                 # any failure leaves no output, so every step runs
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git show 'HEAD^1:scripts/ci_proof_fastpath.py' > "$RUNNER_TEMP/proof_fastpath.py" 2>/dev/null; then
+            python3 -I "$RUNNER_TEMP/proof_fastpath.py"
+          else
+            echo "proof fast path: running in full: no script at the base"
+          fi
       - name: AWS unreachable from containers and builds (ADR-0014)
+        if: steps.proof.outputs.skip != 'true'
         run: scripts/ci-check-aws-containers.sh
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: steps.proof.outputs.skip != 'true'
         with:
           go-version-file: go.mod
           cache: false                          # the go job is the only writer of the Go cache
       - name: Compose env from .env.example (no secrets)
+        if: steps.proof.outputs.skip != 'true'
         run: |
           cp deploy/local/.env.example deploy/local/.env
           grep -E '^FACTORY_MODEL_PROVIDER=ollama$' deploy/local/.env
       - name: Start the stack (fake agent, CI, risk, lander)
+        if: steps.proof.outputs.skip != 'true'
         run: make up-app
       - name: Create a Work Order and wait for landed
+        if: steps.proof.outputs.skip != 'true'
         run: |
           make demo-create
           for i in $(seq 1 60); do
@@ -128,9 +166,10 @@ jobs:
           done
           echo "Work Order did not land"; docker compose -f deploy/local/docker-compose.yml logs factoryd | tail -50; exit 1
       - name: Verify the audit chain
+        if: steps.proof.outputs.skip != 'true'
         run: make audit-verify
       - name: Stack logs on failure
-        if: failure()
+        if: failure() && steps.proof.outputs.skip != 'true'
         run: docker compose -f deploy/local/docker-compose.yml --profile app logs --tail 80
 
   images:
@@ -140,37 +179,60 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0                        # the decision below reads history
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
+      - id: proof                               # spec 310: skip the rest on a proof-only commit over a green parent
+        if: github.event_name == 'pull_request'
+        continue-on-error: true                 # any failure leaves no output, so every step runs
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git show 'HEAD^1:scripts/ci_proof_fastpath.py' > "$RUNNER_TEMP/proof_fastpath.py" 2>/dev/null; then
+            python3 -I "$RUNNER_TEMP/proof_fastpath.py"
+          else
+            echo "proof fast path: running in full: no script at the base"
+          fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.proof.outputs.skip != 'true'
         with:
           node-version: "24"
       - name: Console unit tests (TypeScript, node:test)
+        if: steps.proof.outputs.skip != 'true'
         run: make test-console
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: steps.proof.outputs.skip != 'true'
       - name: AWS unreachable from containers and builds (ADR-0014)
+        if: steps.proof.outputs.skip != 'true'
         run: scripts/ci-check-aws-containers.sh
       - name: Build factoryd and agent images
+        if: steps.proof.outputs.skip != 'true'
         run: docker compose -f deploy/local/docker-compose.yml --profile app build
       - name: Agent image has no AWS extra and runs as non-root
+        if: steps.proof.outputs.skip != 'true'
         run: |
           docker run --rm --entrypoint python software-factory/agent-upgrader:local -c \
             "import importlib.util as u, os, sys; sys.exit(1 if u.find_spec('bedrock_agentcore') or os.getuid()==0 else 0)"
       - name: Agent fails closed without a model provider
+        if: steps.proof.outputs.skip != 'true'
         run: |
           out=$(docker run --rm software-factory/agent-upgrader:local 2>&1) && { echo "agent started without FACTORY_MODEL_PROVIDER"; exit 1; }
           echo "$out" | grep -q "FACTORY_MODEL_PROVIDER is not set" || { echo "agent failed for the wrong reason:"; echo "$out"; exit 1; }
       - name: ci-runner image has no strands/model SDKs, runs non-root, and verifies
+        if: steps.proof.outputs.skip != 'true'
         run: |
           docker run --rm --entrypoint python software-factory/ci-runner:local -c \
             "import importlib.util as u, os, sys; sys.exit(1 if any(u.find_spec(m) for m in ('strands','anthropic','ollama','boto3')) or os.getuid()==0 else 0)"
           docker run --rm --entrypoint python -e FACTORY_CI_BASE=/tmp software-factory/ci-runner:local -c \
             "import os; os.makedirs('/tmp/w'); from factory_agents.ci.handler import handle; r=handle({'verification_command':'true','dir':'/tmp/w'}); assert r['passed'], r"
       - name: factoryd image runs as non-root and has git
+        if: steps.proof.outputs.skip != 'true'
         run: docker run --rm --entrypoint sh software-factory/factoryd:local -c 'test "$(id -u)" != 0 && git --version'
       - name: console image runs as non-root, has no Node, serves the app with a strict CSP under the hardened flags
+        if: steps.proof.outputs.skip != 'true'
         run: |
           test "$(docker run --rm --entrypoint id software-factory/console:local -u)" = 10001
           docker run --rm --entrypoint sh software-factory/console:local -c 'command -v node npm >/dev/null && exit 1; test -f /srv/index.html && test -f /srv/js/main.js'
@@ -205,28 +267,45 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0                        # the decision below reads history
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
+      - id: proof                               # spec 310: skip the rest on a proof-only commit over a green parent
+        if: github.event_name == 'pull_request'
+        continue-on-error: true                 # any failure leaves no output, so every step runs
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git show 'HEAD^1:scripts/ci_proof_fastpath.py' > "$RUNNER_TEMP/proof_fastpath.py" 2>/dev/null; then
+            python3 -I "$RUNNER_TEMP/proof_fastpath.py"
+          else
+            echo "proof fast path: running in full: no script at the base"
+          fi
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: steps.proof.outputs.skip != 'true'
       - name: AWS unreachable from containers and builds (ADR-0014)
+        if: steps.proof.outputs.skip != 'true'
         run: scripts/ci-check-aws-containers.sh
       - name: Start the app profile with the default fakes
+        if: steps.proof.outputs.skip != 'true'
         run: docker compose -f deploy/local/docker-compose.yml --profile app up -d --build --wait
         env:
           FACTORY_AGENT: fake
           FACTORY_MODEL_PROVIDER: ollama
           FACTORY_MODEL_ID: ci-placeholder
       - name: Egress check (denials only)
+        if: steps.proof.outputs.skip != 'true'
         run: scripts/egress-check.sh
         env:
           EGRESS_CHECK_SKIP_MODEL: "1"
       - name: Logs on failure
-        if: failure()
+        if: failure() && steps.proof.outputs.skip != 'true'
         run: docker compose -f deploy/local/docker-compose.yml --profile app logs --tail=80
       - name: Down
-        if: always()
+        if: always() && steps.proof.outputs.skip != 'true'
         run: docker compose -f deploy/local/docker-compose.yml --profile app down -v
 
   security:
@@ -240,22 +319,39 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0                        # the decision below reads history
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
+      - id: proof                               # spec 310: skip the rest on a proof-only commit over a green parent
+        if: github.event_name == 'pull_request'
+        continue-on-error: true                 # any failure leaves no output, so every step runs
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git show 'HEAD^1:scripts/ci_proof_fastpath.py' > "$RUNNER_TEMP/proof_fastpath.py" 2>/dev/null; then
+            python3 -I "$RUNNER_TEMP/proof_fastpath.py"
+          else
+            echo "proof fast path: running in full: no script at the base"
+          fi
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: steps.proof.outputs.skip != 'true'
         with:
           go-version-file: go.mod
           cache: false                          # the go job is the only writer of the Go cache
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        if: steps.proof.outputs.skip != 'true'
         with:
           python-version: "3.13"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.proof.outputs.skip != 'true'
         with:
           node-version: "24"
       - name: Every scanner fails on a planted sample
+        if: steps.proof.outputs.skip != 'true'
         run: make security ARGS=--self-test
       - name: Scan the tree
-        if: success() || failure()
+        if: (success() || failure()) && steps.proof.outputs.skip != 'true'
         run: make security
