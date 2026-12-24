@@ -35,7 +35,7 @@ implementers or in Work Orders. Restart factoryd to rotate. This authenticates p
 ### S69-2: Denied decision
 - Given a self-target gate
 - When credentials are missing, ambiguous, mismatched or out of scope
-- Then return 401 (missing or ambiguous credentials) or 403, record gate.human-denied without raw caller input (bounded, spec 320) and leave the gate waiting.
+- Then return 401 (missing or ambiguous credentials) or 403, record gate.human-denied without raw caller input (bounded for callers with no recognised token, spec 320) and leave the gate waiting.
   Invalid evidence returns 400, a stale revision 409, and unavailable verification or audit 503. None signal.
   If the store has yet to enter awaiting-human while the workflow is waiting, audit the conflict
   and return 409, or 503 if audit fails.

@@ -22,8 +22,9 @@ stack (#298) is out of scope.
 - The token is checked before the body is read or the store is used. Reviewer scope needs the Work Order (the submitted
   one, or the stored one for a decision) and `by` needs the body, so those two checks follow it.
 - Each 401 and 403 is audited before it is answered: `workorder.denied` for submit, `gate.human-denied` for decisions,
-  with no caller text. As for intake (S278-24), the owner's refusals are each recorded; for everyone else each route
-  records the first per status in a minute and counts the rest. Without the record the answer is 503.
+  with no caller text. A refusal of a recognised token holder, owner or reviewer, is always recorded. For callers with
+  no recognised token each route records the first per status in a minute and counts the rest, as intake does
+  (S278-24). Without the record the answer is 503.
 - `head_sha` and `proof_ref` stay required for `tmorais/software-factory` only.
 - `GET` routes and `POST /v1/workorders:validate` need no token.
 - Clients pass the token on stdin or from the Keychain, never on a command line. No container is given a token; only
@@ -68,7 +69,8 @@ stack (#298) is out of scope.
 ### S320-6: Bounded refusal records
 - **Given** repeated refused calls
 - **When** they fall within one window
-- **Then** one event per route and status is recorded, without caller text; an unavailable audit answers 503.
+- **Then** for callers with no recognised token one event per route and status is recorded; each refusal of the owner or
+  reviewer is recorded with its actor. No event holds caller text, and an unavailable audit answers 503.
 - **Test level:** unit (HTTP)
 
 ### S320-7: Read and validate routes

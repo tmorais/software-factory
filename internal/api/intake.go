@@ -48,7 +48,7 @@ func (s *Server) ownerOnly(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// denialWindow is how often a caller without the owner token can add to the audit chain, per status.
+// denialWindow is how often a caller with no recognised token can add to the audit chain, per status.
 const denialWindow = time.Minute
 
 const denialWriteTimeout = 5 * time.Second
@@ -98,8 +98,8 @@ func (s *Server) denyIntake(w http.ResponseWriter, r *http.Request, status int, 
 		"candidate": id, "actor": actor, "action": "decide"}})
 }
 
-// denyAudited records a refusal before answering; without the record it answers 503. The owner's refusals are
-// always recorded, everyone else's are bounded by window.
+// denyAudited records a refusal before answering; without the record it answers 503. A recognised token holder's
+// refusals are always recorded, those of unknown callers are bounded by window. ev names the holder in "actor".
 func (s *Server) denyAudited(w http.ResponseWriter, r *http.Request, window *denials, status int, reason string, ev playbook.AuditEvent) {
 	now := time.Now().UTC()
 	emit := func(suppressed int) error {
@@ -117,7 +117,7 @@ func (s *Server) denyAudited(w http.ResponseWriter, r *http.Request, window *den
 		return s.DecisionAudit.Emit(ctx, ev)
 	}
 	var err error
-	if ev.Attrs["actor"] == "owner" {
+	if ev.Attrs["actor"] != "unknown" {
 		err = emit(0)
 	} else {
 		err = window.record(status, now, emit)

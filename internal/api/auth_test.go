@@ -215,6 +215,23 @@ func TestRefusalRecordsAreBounded(t *testing.T) { // spec: S320-6
 	require.Equal(t, testID, audit.events[1].WorkOrderID)
 	require.NotContains(t, fmt.Sprint(audit.events), "SENSITIVE")
 
+	// A recognised token's refusals are each recorded, whatever the window holds. The example order and the
+	// waiting one are both outside the reviewer's scope.
+	for path, body := range map[string]string{submitPath: string(example(t)), decidePath: `{}`} {
+		s, _, st, audit := authServer()
+		waiting(t, st, workorder.ClassDependencyUpgrade, workorder.A2)
+		h := s.Handler()
+		require.Equal(t, http.StatusForbidden, send(h, path, body, "Bearer "+strings.Repeat("x", 64)).Code, path)
+		for range 2 {
+			require.Equal(t, http.StatusForbidden, send(h, path, body, "Bearer "+testReviewer).Code, path)
+		}
+		var actors []string
+		for _, ev := range audit.events {
+			actors = append(actors, ev.Attrs["actor"])
+		}
+		require.Equal(t, []string{"unknown", reviewer, reviewer}, actors, path)
+	}
+
 	s, _, _, audit = authServer()
 	audit.err = errors.New("down")
 	h = s.Handler()
