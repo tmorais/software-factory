@@ -1,0 +1,7 @@
+scripts/test-verify-image.sh
+== S62-6: non-root, read-only rootfs
+go version go1.26.12 linux/arm64
+Python 3.13.18
+== S62-1, S62-2, S62-3: make verify, no network, no .git
+FAIL: tree had .git
+make: *** [test-verify-image] Error 1
