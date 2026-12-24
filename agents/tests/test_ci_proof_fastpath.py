@@ -22,6 +22,7 @@ _spec.loader.exec_module(fast)
 PR = 77
 RUN = 4242
 SUITE = 99
+OPENED, LATER = "2026-01-01T00:00:00Z", "2026-01-01T00:05:00Z"
 REQUIRED = ("go", "agents", "compose-demo", "images", "egress", "security")
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
@@ -81,12 +82,14 @@ def check(name: str, parent: str, **over: object) -> dict:
 
 def workflow_run(parent: str, **over: object) -> dict:
     return {"id": RUN, "path": ".github/workflows/ci.yml", "event": "pull_request", "head_sha": parent,
-            "check_suite_id": SUITE, "pull_requests": [{"number": PR}], **over}
+            "check_suite_id": SUITE, "pull_requests": [{"number": PR}], "created_at": LATER, **over}
 
 
-def api(checks: list, runs: list):
-    def fetch(path: str) -> dict:
+def api(checks: list, runs: list, events: list = ()):
+    def fetch(path: str):
         page = int(re.search(r"[?&]page=(\d+)", path).group(1))
+        if f"/issues/{PR}/events?" in path:
+            return list(events)[(page - 1) * 100:page * 100]
         items, field = (checks, "check_runs") if "/check-runs" in path else (runs, "workflow_runs")
         return {"total_count": len(items), field: items[(page - 1) * 100:page * 100]}
     return fetch
@@ -97,7 +100,7 @@ def green(parent: str):
 
 
 def event(head: str, base_ref: str = "main", number: int = PR) -> dict:
-    return {"pull_request": {"number": number, "head": {"sha": head}, "base": {"ref": base_ref}}}
+    return {"pull_request": {"number": number, "head": {"sha": head}, "base": {"ref": base_ref}, "created_at": OPENED}}
 
 
 def decide(tmp_path: Path, repo: Repo, head: str, fetch, *, name: str = "pull_request", payload: object = None):
@@ -111,12 +114,12 @@ def decide(tmp_path: Path, repo: Repo, head: str, fetch, *, name: str = "pull_re
     return output.read_text()
 
 
-def outcome(tmp_path: Path, repo: Repo, checks=None, runs=None, **kw) -> str:
+def outcome(tmp_path: Path, repo: Repo, checks=None, runs=None, events=(), **kw) -> str:
     """Decides for the current pr head, with the parent taken as the commit before the last one."""
     parent = repo.git("rev-parse", "pr~1")
     head = repo.checkout_merge()
     fetch = api([check(n, parent) for n in REQUIRED] if checks is None else checks(parent),
-                [workflow_run(parent)] if runs is None else runs(parent))
+                [workflow_run(parent)] if runs is None else runs(parent), events)
     return decide(tmp_path, repo, head, fetch, **kw)
 
 
@@ -300,9 +303,8 @@ def test_same_result_duplicates_and_unlisted_checks_are_fine(tmp_path: Path, rep
     assert outcome(tmp_path, repo, checks=checks) == SKIP
 
 
-# spec: S310-6
+# spec: S310-5
 def test_checks_spread_over_two_runs_run_in_full(tmp_path: Path, repo: Repo) -> None:
-    # spec: S310-5
     def checks(parent):
         return [check(n, parent, check_suite={"id": 1}) if n != "go" else check(n, parent, check_suite={"id": 2})
                 for n in fast.REQUIRED]
@@ -314,6 +316,7 @@ def test_checks_spread_over_two_runs_run_in_full(tmp_path: Path, repo: Repo) -> 
     assert decide(tmp_path, repo, head, api(checks(parent), runs)) == FULL
 
 
+# spec: S310-6
 def test_second_page_is_read(tmp_path: Path, repo: Repo) -> None:
     repo.proof()
     checks = lambda p: [check("x", p)] * 100 + [check(n, p) for n in REQUIRED] + [check("go", p, conclusion="failure")]
@@ -365,7 +368,154 @@ def test_parent_is_never_a_skipped_commit(tmp_path: Path, repo: Repo) -> None:
         return green(parent)(path)
 
     assert decide(tmp_path, repo, head, fetch) == SKIP
-    assert asked and all(parent in p and first not in p for p in asked)
+    looked_up = [p for p in asked if "/issues/" not in p]
+    assert looked_up and all(parent in p and first not in p for p in looked_up)
+
+
+# spec: S310-10
+@pytest.mark.parametrize("name", [
+    "base_ref_changed", "automatic_base_change_succeeded", "automatic_base_change_failed", "base_ref_deleted",
+    "base_ref_force_pushed", "some_new_base_event",
+])
+def test_any_base_change_runs_in_full(tmp_path: Path, repo: Repo, name: str) -> None:
+    repo.proof()
+    assert outcome(tmp_path, repo, events=[{"event": "labeled"}, {"event": name}]) == FULL
+
+
+# spec: S310-10
+def test_other_events_do_not_force_a_full_run(tmp_path: Path, repo: Repo) -> None:
+    repo.proof()
+    events = [{"event": e} for e in ("ready_for_review", "head_ref_force_pushed", "reopened", "commented")] * 40
+    assert outcome(tmp_path, repo, events=events) == SKIP
+
+
+def events_from(answer):
+    """A green parent whose events listing is answered by `answer(page)`."""
+    def fetch_for(parent: str):
+        def fetch(path: str):
+            if "/issues/" in path:
+                return answer(int(re.search(r"[?&]page=(\d+)", path).group(1)))
+            return green(parent)(path)
+        return fetch
+    return fetch_for
+
+
+def refused(page: int):
+    raise OSError(SECRET)
+
+
+# spec: S310-10
+@pytest.mark.parametrize("answer", [
+    lambda page: [[{"event": "labeled"}], [{"event": "base_ref_changed"}], []][page - 1],  # after a short page
+    lambda page: [{"event": "labeled"}],  # never ends
+    lambda page: {"message": SECRET},
+    lambda page: {},
+    lambda page: None,
+    lambda page: [SECRET] if page == 1 else [],
+    lambda page: [{}] if page == 1 else [],
+    lambda page: [{"event": 5}] if page == 1 else [],
+    lambda page: [{"event": ["x"]}] if page == 1 else [],
+    refused,
+], ids=["short-page", "endless", "message", "empty-object", "none", "not-object", "no-name", "odd-name", "list-name", "error"])
+def test_incomplete_or_failed_events_listing_runs_in_full(tmp_path: Path, repo: Repo, capsys, answer) -> None:
+    parent = repo.git("rev-parse", "pr")
+    repo.proof()
+    head = repo.checkout_merge()
+    assert decide(tmp_path, repo, head, events_from(answer)(parent)) == FULL
+    assert "do-not-print" not in capsys.readouterr().out
+
+
+# spec: S310-11
+@pytest.mark.parametrize("created, expected", [
+    (OPENED, SKIP), ("2026-01-01T01:00:00+01:00", SKIP), ("2025-12-31T23:59:59Z", FULL),
+    ("2026-01-01T00:30:00+01:00", FULL), (None, FULL), (5, FULL), ("", FULL), ("yesterday", FULL),
+    ("2026-01-02T00:00:00", FULL),
+])
+def test_parent_run_must_not_predate_the_pull_request(tmp_path: Path, repo: Repo, created, expected: str) -> None:
+    repo.proof()
+    assert outcome(tmp_path, repo, runs=lambda p: [workflow_run(p, created_at=created)]) == expected
+
+
+# spec: S310-11
+@pytest.mark.parametrize("opened", [None, 5, "soon", "2025-01-01T00:00:00", ...],
+                         ids=["null", "number", "text", "no-zone", "absent"])
+def test_odd_pull_request_time_runs_in_full(tmp_path: Path, repo: Repo, opened) -> None:
+    parent = repo.git("rev-parse", "pr")
+    repo.proof()
+    head = repo.checkout_merge()
+    payload = event(head)
+    if opened is ...:
+        del payload["pull_request"]["created_at"]
+    else:
+        payload["pull_request"]["created_at"] = opened
+    assert decide(tmp_path, repo, head, green(parent), payload=payload) == FULL
+
+
+# spec: S310-12
+@pytest.mark.parametrize("mode", ["120000", "160000"])
+def test_link_or_submodule_anywhere_in_the_head_runs_in_full(tmp_path: Path, repo: Repo, mode: str) -> None:
+    target = repo.git("rev-parse", "HEAD")
+    if mode == "160000":
+        repo.git("update-index", "--add", "--cacheinfo", f"{mode},{target},vendored")
+        repo.git("commit", "-q", "-m", "c")
+    else:
+        (repo.path / "include.mk").symlink_to(f"docs/proofs/pr-{PR}/x.log")
+        repo.commit()
+    parent = repo.git("rev-parse", "pr")
+    # The commit on top is an ordinary proof commit: only the entry already in the tree can force the full run.
+    repo.write(f"docs/proofs/pr-{PR}/PROOF.md", "proof\n")
+    repo.git("add", f"docs/proofs/pr-{PR}/PROOF.md")
+    repo.git("commit", "-q", "-m", "c")
+    head = repo.git("rev-parse", "pr")
+    repo.git("checkout", "-q", "-f", "--detach", "main")
+    repo.git("merge", "-q", "--no-ff", "-m", "m", head)
+    assert decide(tmp_path, repo, head, green(parent)) == FULL
+
+
+# spec: S310-4
+def test_checkout_of_another_head_runs_in_full(tmp_path: Path, repo: Repo) -> None:
+    parent = repo.git("rev-parse", "pr")
+    first = repo.proof()
+    repo.proof("lint.log")
+    repo.checkout_merge()  # the second parent is the lint.log commit, not the event's head
+    assert decide(tmp_path, repo, first, green(parent)) == FULL
+
+
+# spec: S310-6
+@pytest.mark.parametrize("field", ["check_runs", "workflow_runs"])
+def test_listing_short_of_its_total_count_runs_in_full(tmp_path: Path, repo: Repo, field: str) -> None:
+    parent = repo.git("rev-parse", "pr")
+    repo.proof()
+    head = repo.checkout_merge()
+
+    def fetch(path: str):
+        answer = green(parent)(path)
+        if field in answer:
+            answer["total_count"] += 1
+        return answer
+
+    assert decide(tmp_path, repo, head, fetch) == FULL
+
+
+# spec: S310-13
+@pytest.mark.parametrize("commits, expected", [(20, SKIP), (21, FULL)])
+def test_walk_over_proof_commits_is_limited(tmp_path: Path, repo: Repo, commits: int, expected: str) -> None:
+    parent = repo.git("rev-parse", "pr")
+    for n in range(commits):
+        repo.proof(f"{n}.log")
+    head = repo.checkout_merge()
+    assert decide(tmp_path, repo, head, green(parent)) == expected
+
+
+# spec: S310-11
+def test_times_without_a_zone_run_in_full(tmp_path: Path, repo: Repo) -> None:
+    parent = repo.git("rev-parse", "pr")
+    repo.proof()
+    head = repo.checkout_merge()
+    payload = event(head)
+    payload["pull_request"]["created_at"] = "2026-01-01T00:00:00"
+    fetch = api([check(n, parent) for n in REQUIRED], [workflow_run(parent, created_at="2026-01-01T00:05:00")])
+    assert decide(tmp_path, repo, head, fetch, payload=payload) == FULL
 
 
 def jobs() -> dict[str, str]:
@@ -388,8 +538,10 @@ def test_every_step_after_the_decision_is_gated(name: str) -> None:
     all_steps = steps(jobs()[name])
     at = next(i for i, s in enumerate(all_steps) if "id: proof" in s)
     before, decision, after = all_steps[:at], all_steps[at], all_steps[at + 1:]
-    assert len(before) == 2 and "actions/checkout@" in before[0] and "fetch-depth: 0" in before[0]
-    assert "ci-block-aws.sh" in before[1]
+    assert len(before) == 1 and "actions/checkout@" in before[0] and "fetch-depth: 0" in before[0]
+    guard, after = after[0], after[1:]
+    assert "ci-no-aws-credentials.sh" in guard and "ci-block-aws.sh" in guard
+    assert not re.search(r"^\s*if:", guard, re.M)  # runs on every path, a skipping job included
     for line in ("if: github.event_name == 'pull_request'", "continue-on-error: true", "timeout-minutes: 2",
                  "GH_TOKEN: ${{ github.token }}", "git show 'HEAD^1:scripts/ci_proof_fastpath.py'", "python3 -I"):
         assert line in decision
@@ -432,3 +584,4 @@ def test_reviewer_accepts_parent_evidence_only_for_ci() -> None:
     gate = text[text.index("2. **CI.**"):text.index("3. **Scope.**")]
     assert "docs/specs/310-proof-fast-path.md" in gate and "parent" in gate
     assert "local suite" in gate and "security" in gate
+    assert "base" in gate and "created" in gate

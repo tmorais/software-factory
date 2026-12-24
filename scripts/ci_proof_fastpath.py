@@ -13,6 +13,7 @@ import re
 # Runs git with argument lists only, never a shell.
 import subprocess  # nosec B404
 import urllib.request
+from datetime import datetime
 
 SCRIPT = b"scripts/ci_proof_fastpath.py"
 WORKFLOW = ".github/workflows/ci.yml"
@@ -77,6 +78,9 @@ def green_parent(cwd, event: dict) -> tuple[str, int]:
     # --is-ancestor exits 1 when it is not, which raises like any other failed git command.
     if parent == base or git(cwd, "merge-base", base, parent).decode().strip() != base:
         raise Full("base is not contained in the parent")
+    tree = git(cwd, "ls-tree", "-r", "-z", "--full-tree", head).split(b"\0")
+    if any(entry.startswith((b"120000 ", b"160000 ")) for entry in tree):
+        raise Full("the head has a symlink or submodule entry")
     changed = git(cwd, "diff", "--no-renames", "--name-only", "-z", base, head, "--").split(b"\0")
     if any(p == SCRIPT or p.startswith(b".github/") for p in changed):
         raise Full("the pull request changes CI itself")
@@ -97,8 +101,38 @@ def listing(fetch, path: str, field: str) -> list[dict]:
     raise Full("incomplete listing")
 
 
-def evidence(fetch, repo: str, parent: str, number: int) -> int:
+def check_base_unchanged(fetch, repo: str, number: int) -> None:
+    """A full run when the pull request's events name any change to its base."""
+    # This listing has no total count, so only an empty page shows that it is complete.
+    for page in range(1, MAX_PAGES + 1):
+        batch = fetch(f"/repos/{repo}/issues/{number}/events?per_page={PER_PAGE}&page={page}")
+        if type(batch) is not list:
+            raise Full("unexpected event listing")
+        if not batch:
+            return
+        for item in batch:
+            name = item["event"]
+            if type(name) is not str:
+                raise Full("unexpected event listing")
+            if "base" in name:
+                raise Full("the base of the pull request has a change event")
+    raise Full("event listing too long")
+
+
+def instant(value) -> datetime:
+    try:
+        moment = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise Full("a time is missing or unreadable") from None
+    if moment.tzinfo is None:
+        raise Full("a time is missing or unreadable")
+    return moment
+
+
+def evidence(fetch, repo: str, parent: str, number: int, opened: str) -> int:
     """The id of a ci.yml pull_request run that shows every required check green on parent."""
+    opened_at = instant(opened)
+    check_base_unchanged(fetch, repo, number)
     checks = listing(fetch, f"/repos/{repo}/commits/{parent}/check-runs?filter=all&", "check_runs")
     runs = listing(fetch, f"/repos/{repo}/actions/runs?head_sha={parent}&", "workflow_runs")
     suites = {
@@ -120,7 +154,10 @@ def evidence(fetch, repo: str, parent: str, number: int) -> int:
             used.add(suites[c["check_suite"]["id"]])
     if len(used) != 1:
         raise Full("the parent checks come from more than one run")
-    return used.pop()
+    run = used.pop()
+    if instant(next(r.get("created_at") for r in runs if r["id"] == run)) < opened_at:
+        raise Full("the parent run is older than the pull request")
+    return run
 
 
 def github(env):
@@ -143,7 +180,7 @@ def main(env=os.environ, fetch=None, cwd=".") -> int:
             event = json.load(f)
         repo = env["GITHUB_REPOSITORY"]
         parent, number = green_parent(cwd, event)
-        run = evidence(fetch or github(env), repo, parent, number)
+        run = evidence(fetch or github(env), repo, parent, number, event["pull_request"].get("created_at"))
         print(f"proof fast path: skipping; parent {parent} passed in run {run}")
         skip = True
     except Full as e:

@@ -20,7 +20,7 @@ commit the proof describes, under the conditions below.
 
 ## Contract
 `scripts/ci_proof_fastpath.py`, standard library only. Each heavy job has one identical step, `id: proof`, right
-after checkout and the AWS guard, on `pull_request` events only, with `continue-on-error: true` and a 2 minute
+after checkout and before the AWS guard, on `pull_request` events only, with `continue-on-error: true` and a 2 minute
 timeout. It runs the copy of the script from the base commit of the run, in isolated mode. Every later step of
 the job runs only when `steps.proof.outputs.skip != 'true'`. The script writes the literal `skip=true` or
 `skip=false` to `GITHUB_OUTPUT` and always exits 0. Any doubt means a full run.
@@ -45,10 +45,17 @@ Skip only when all of these hold:
    `.github/workflows/ci.yml` with event `pull_request`, head SHA equal to the parent and this pull request as its
    only pull request. Each name has at least one, and all of them belong to that one run.
 5. Both listings (check runs, workflow runs) are read to the end within 10 pages of 100.
+6. The head tree has no symlink or submodule entry (mode 120000 or 160000).
+7. No event of the pull request has `base` in its name (`base_ref_changed`, `automatic_base_change_succeeded`,
+   `automatic_base_change_failed` and any other), and the parent run was created at or after the pull request
+   was created. Both times are parsed and need a time zone. The events listing has no total count, so it is
+   complete only when an empty page ends it, within the page limit. The base shown in a run's `pull_requests`
+   entry is live data and is not used.
 
 **A parent that skipped its own steps.** It cannot be evidence. The parent is by definition not proof-only, so a
-run whose head is the parent finds zero trailing proof commits and runs in full. It also ran with the same base,
-hence the same script: the base is already in the parent's history and `main` only moves forward.
+run whose head is the parent finds zero trailing proof commits and runs in full. That run may have used another copy of the
+script and another base commit than this one, so nothing is assumed about them: items 3 and 7 are checked on
+every decision.
 
 **Token.** The jobs keep `contents: read`. Verified on this pull request: that token reads both listings on this
 public repository. If that ever stops, the lookup fails and the job runs in full.
@@ -110,6 +117,27 @@ text and API answers are never printed.
 - **When** a heavy job decides
 - **Then** the parent looked up is the first commit that is not proof-only, never a skipped one
 - **Test level:** unit
+
+### S310-10: base change events
+- **Given** a pull request whose events name a change to its base, or an events listing that fails, has an
+  unexpected shape or does not end within the page limit
+- **When** a heavy job decides
+- **Then** it runs in full.
+
+### S310-11: age of the parent run
+- **Given** a parent run created before the pull request, or a creation time that is missing or unreadable
+- **When** a heavy job decides
+- **Then** it runs in full.
+
+### S310-12: symlinks and submodules
+- **Given** a head tree with a symlink or submodule entry anywhere
+- **When** a heavy job decides
+- **Then** it runs in full.
+
+### S310-13: limit on proof commits
+- **Given** more than 20 trailing proof-only commits
+- **When** a heavy job decides
+- **Then** it runs in full.
 
 ### S310-9: reviewer instructions
 - **Given** `.claude/agents/pr-reviewer.md`

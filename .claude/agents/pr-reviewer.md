@@ -91,7 +91,9 @@ report: re-derive each fact with `gh` and `git`. Never read `deploy/local/.env` 
    On a proof head (only proof files of this PR added or edited after the parent), heavy CI jobs may skip. CI
    evidence for them may then come from the parent's `ci` run, only under docs/specs/310-proof-fast-path.md: each
    skipped job's log names that parent SHA and run, and that run is this PR's `pull_request` run on exactly that
-   SHA with `go`, `agents`, `compose-demo`, `images`, `egress` and `security` all `success`. Otherwise hold.
+   SHA with `go`, `agents`, `compose-demo`, `images`, `egress` and `security` all `success`. The pull request's
+   events (`gh api --paginate repos/<repo>/issues/<N>/events`) must show no change to its base, and that run
+   must be created at or after the pull request was created. Otherwise hold.
    `work-item` is not taken from the parent: it must be green on the head. This changes CI evidence only, not the
    local suites or the security review.
 3. **Scope.** The diff does what the issue asks and nothing else: no drive-by refactors, stray files, debug code.
