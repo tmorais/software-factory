@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -50,6 +51,7 @@ type fixture struct {
 	wfStatus int // non-zero: the workflow runs request fails with this status
 	wfTotal  int // non-zero: total_count, when more runs exist than one page holds
 	ghAuth   []string
+	limit    func(*http.Request) bool // true: answer with a one-second rate limit
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -79,6 +81,9 @@ func newFixture(t *testing.T) *fixture {
 		defer f.mu.Unlock()
 		f.ghAuth = append(f.ghAuth, r.Header.Get("Authorization"))
 		switch {
+		case f.limit != nil && f.limit(r):
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusForbidden)
 		case r.URL.Path == "/graphql" && f.lookup != nil:
 			f.lookup(w, r)
 		case strings.HasSuffix(r.URL.Path, "/actions/workflows"):
@@ -505,4 +510,121 @@ func TestForbiddenNamesMissingPermission(t *testing.T) {
 	_, err := f.ci.Checks(context.Background(), wo(), sha)
 	require.ErrorContains(t, err, "token lacks permission (GitHub accepts: actions=read)")
 	require.Equal(t, "GitHubClientError", nonRetryableType(err))
+}
+
+// spec: S292-9
+func TestRateLimitedRequiredChecksStayRetryable(t *testing.T) {
+	f := newFixture(t)
+	f.workflows = 1
+	f.runs = func(int) []map[string]string {
+		return []map[string]string{{"name": "docs", "node_id": "n", "status": "completed", "conclusion": "failure"}}
+	}
+	f.lookup = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusForbidden)
+	}
+	sha := f.commit(t, "requests==2.32.3\n")
+	_, err := f.ci.ChecksForUpdate(context.Background(), playbook.LandRequest{WorkOrder: wo(), PRNumber: 1}, sha)
+	info := temporal.GetDefaultFailureConverter().ErrorToFailure(err).GetApplicationFailureInfo()
+	require.Equal(t, forge.RateLimitedType, info.GetType(), "%v", err)
+	require.False(t, info.GetNonRetryable())
+	require.Equal(t, time.Minute, info.GetNextRetryDelay().AsDuration())
+}
+
+// A rate-limit wait between the two listings must not let a listing read before the appear grace
+// decide the result.
+//
+// spec: S292-12
+func TestRateLimitWaitDoesNotAgeAStaleRunListingPastTheGrace(t *testing.T) {
+	f := newFixture(t)
+	f.workflows = 1
+	f.ci.ChecksTimeout = 10 * time.Second
+	f.runs = func(int) []map[string]string {
+		return []map[string]string{{"name": "docs", "status": "completed", "conclusion": "success"}}
+	}
+	listings := 0
+	f.wfRuns = func(int) []map[string]string {
+		if listings++; listings == 1 {
+			return nil
+		}
+		return []map[string]string{{"name": "late", "status": "completed", "conclusion": "cancelled"}}
+	}
+	limited := false
+	f.limit = func(r *http.Request) bool {
+		hit := !limited && strings.HasSuffix(r.URL.Path, "/check-runs")
+		limited = limited || hit
+		return hit
+	}
+	sha := f.commit(t, "requests==2.32.3\n")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // room to wait out Retry-After
+	defer cancel()
+
+	res, err := f.ci.Checks(ctx, wo(), sha)
+	require.NoError(t, err)
+	require.Equal(t, []string{"gh:late"}, res.Failures)
+}
+
+// spec: S292-13
+func TestRateLimitedListingsStayRetryable(t *testing.T) {
+	many := func(n int) []map[string]string {
+		var out []map[string]string
+		for range n {
+			out = append(out, map[string]string{"name": "docs", "status": "completed", "conclusion": "success"})
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name, suffix, page string
+		updateOnly         bool
+	}{
+		{name: "workflows", suffix: "/actions/workflows"},
+		{name: "workflow runs page 1", suffix: "/actions/runs", page: "1"},
+		{name: "workflow runs page 2", suffix: "/actions/runs", page: "2"},
+		{name: "check runs page 1", suffix: "/check-runs", page: "1"},
+		{name: "check runs page 2", suffix: "/check-runs", page: "2"},
+		{name: "required checks", suffix: "/graphql", updateOnly: true},
+	} {
+		for _, update := range []bool{false, true} {
+			if tc.updateOnly && !update {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s update=%t", tc.name, update), func(t *testing.T) {
+				f := newFixture(t)
+				f.workflows = 1
+				f.wfRuns = func(int) []map[string]string { return many(150) }
+				f.runs = func(int) []map[string]string {
+					return append(many(150), map[string]string{"name": "red", "node_id": "n", "status": "completed", "conclusion": "failure"})
+				}
+				f.limit = func(r *http.Request) bool {
+					return strings.HasSuffix(r.URL.Path, tc.suffix) && (tc.page == "" || r.URL.Query().Get("page") == tc.page)
+				}
+				sha := f.commit(t, "requests==2.32.3\n")
+				var err error
+				if update {
+					_, err = f.ci.ChecksForUpdate(context.Background(), playbook.LandRequest{WorkOrder: wo(), PRNumber: 1}, sha)
+				} else {
+					_, err = f.ci.Checks(context.Background(), wo(), sha)
+				}
+				info := temporal.GetDefaultFailureConverter().ErrorToFailure(err).GetApplicationFailureInfo()
+				require.Equal(t, forge.RateLimitedType, info.GetType(), "%v", err)
+				require.False(t, info.GetNonRetryable())
+				require.Equal(t, time.Second, info.GetNextRetryDelay().AsDuration())
+			})
+		}
+	}
+}
+
+// spec: S292-13
+func TestBareTooManyRequestsOnRequiredChecksStaysRetryable(t *testing.T) {
+	f := newFixture(t)
+	f.workflows = 1
+	f.runs = func(int) []map[string]string {
+		return []map[string]string{{"name": "docs", "node_id": "n", "status": "completed", "conclusion": "failure"}}
+	}
+	f.lookup = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) }
+	sha := f.commit(t, "requests==2.32.3\n")
+	_, err := f.ci.ChecksForUpdate(context.Background(), playbook.LandRequest{WorkOrder: wo(), PRNumber: 1}, sha)
+	var he *forge.HTTPError
+	require.ErrorAs(t, err, &he)
+	require.Empty(t, nonRetryableType(err), "%v", err)
 }

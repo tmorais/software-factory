@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -139,4 +140,35 @@ func TestSelfHostingFlagLeavesOtherReposAlone(t *testing.T) {
 	res, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo()})
 	require.NoError(t, err)
 	require.Equal(t, 7, res.PRNumber)
+}
+
+// spec: S292-6
+// spec: S292-7
+func TestRateLimitedPullRequest(t *testing.T) {
+	setup := func(t *testing.T, during func(f *fixture)) (*fixture, context.Context) {
+		f := newFixture(t)
+		f.limitPosts = 1
+		f.runner.Wait = func(context.Context, time.Duration) error { during(f); return nil }
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		t.Cleanup(cancel)
+		return f, ctx
+	}
+	t.Run("waited out without running the agent again", func(t *testing.T) {
+		f, ctx := setup(t, func(*fixture) {})
+		res, err := f.runner.Run(ctx, playbook.AgentRequest{WorkOrder: wo()})
+		require.NoError(t, err)
+		require.Equal(t, 7, res.PRNumber)
+		require.Len(t, f.agentReq, 1)
+		require.Equal(t, []int{7}, f.openPRs)
+	})
+	t.Run("kill switch turned on during the wait", func(t *testing.T) {
+		kill := &killswitch.Static{}
+		f, ctx := setup(t, func(*fixture) { kill.Global = true })
+		f.runner.Kill = kill
+		f.agentThen("2.32.3", func() {})
+		_, err := f.runner.Run(ctx, playbook.AgentRequest{WorkOrder: wo()})
+		requireKilled(t, err, killswitch.GlobalFlag)
+		require.Empty(t, f.openPRs)
+		require.Equal(t, []string{"GET /repos/acme/sandbox/pulls", "POST /repos/acme/sandbox/pulls"}, f.ghCalls)
+	})
 }
