@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stand-in docker for test_agent_selfhost.py (spec 230, S230-7). FAULT is "<base|image> <what> <fail|empty>".
+for arg; do
+  case "$arg" in
+    fake/base) name=base ;;
+    fake/image) name=image ;;
+  esac
+done
+case "$*" in
+  build*) ;;
+  "image inspect"*)
+    [ "${FAULT:-}" = "$name inspect fail" ] && exit 1
+    echo '["entry"] {} {} 10001:10001' ;;
+  *dpkg-query*)
+    [ "${FAULT:-}" = "$name run fail" ] && exit 1
+    [ "${FAULT:-}" = "$name run empty" ] && exit 0
+    # Run the script the container would run, against the stand-in pip and dpkg-query beside this file.
+    export IMAGE_NAME="$name" PATH="$(dirname "$0"):$PATH"
+    exec sh "$8" "$9" ;;
+  "run --rm"*) ;;
+  *) exit 99 ;; # the first call after the package comparison
+esac
