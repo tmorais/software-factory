@@ -70,4 +70,5 @@ finished.
 No new configuration, telemetry or dependency. Tests use fake models only.
 
 ## Open questions
-Owner decision needed before merge: Opus 5.6 for plan and review with its doubled token price, and the implementer pin.
+None. Opus 5.6 for plan and review and the implementer pin are settled in the
+[owner comment of 2026-12-24 on #315](https://github.com/tmorais/software-factory/issues/315#issuecomment-8031651759).
