@@ -109,11 +109,13 @@ Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` (
 `factory-kill-self-hosting`) in `deploy/flags/factory-flags.flagd.json` (flagd hot-reloads), then submit or advance a
 Work Order.
 
-Human gate demo: `FACTORY_AGENT=fake make run` (add `-fake-risk=medium` to `go run ./cmd/factoryd` for a gate), submit a
-Work Order with `risk_ceiling: medium`, then:
+Human gate demo (after `make up`):
 
 ```bash
-scripts/demo-token.sh header | curl -H @- -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"owner"}'
+FACTORY_DECISION_OWNER_SHA256="$(scripts/demo-token.sh digest)" go run ./cmd/factoryd -agent=fake -fake-risk=medium
+# in another shell: submit a Work Order with risk_ceiling: medium, then decide it
+make demo-create WO=my-workorder.json
+scripts/demo-token.sh header | curl --noproxy '*' -H @- -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"owner"}'
 ```
 
 Submitting and deciding need a bearer token: the owner's, or the reviewer's for feature, refactor and bugfix at A0

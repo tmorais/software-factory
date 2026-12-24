@@ -22,8 +22,8 @@ stack (#298) is out of scope.
 - The token is checked before the body is read or the store is used. Reviewer scope needs the Work Order (the submitted
   one, or the stored one for a decision) and `by` needs the body, so those two checks follow it.
 - Each 401 and 403 is audited before it is answered: `workorder.denied` for submit, `gate.human-denied` for decisions,
-  with no caller text. As for intake (S278-24), each route records the first per status in a minute and counts the rest.
-  Without the record the answer is 503.
+  with no caller text. As for intake (S278-24), the owner's refusals are each recorded; for everyone else each route
+  records the first per status in a minute and counts the rest. Without the record the answer is 503.
 - `head_sha` and `proof_ref` stay required for `tmorais/software-factory` only.
 - `GET` routes and `POST /v1/workorders:validate` need no token.
 - Clients pass the token on stdin or from the Keychain, never on a command line. No container is given a token; only
@@ -74,7 +74,7 @@ stack (#298) is out of scope.
 ### S320-7: Read and validate routes
 - **Given** no token
 - **When** a `GET` route or `POST /v1/workorders:validate` is called
-- **Then** it answers as before.
+- **Then** it answers without a token.
 - **Test level:** unit (HTTP)
 
 ### S320-8: Token handling in local tooling
