@@ -52,13 +52,15 @@ Skip only when all of these hold:
    complete only when an empty page ends it, within the page limit. The base shown in a run's `pull_requests`
    entry is live data and is not used.
 
-**A parent that skipped its own steps.** It cannot be evidence. The parent is by definition not proof-only, so a
-run whose head is the parent finds zero trailing proof commits and runs in full. That run may have used another copy of the
-script and another base commit than this one, so nothing is assumed about them: items 3 and 7 are checked on
-every decision.
+**A parent that skipped its own steps.** It cannot be evidence. The parent is by definition not proof-only, so
+a run whose head is the parent finds zero trailing proof commits and runs in full. That run may have used
+another copy of the script and another base commit than this one, so nothing is assumed about them: items 3
+and 7 are checked on every decision.
 
-**Token.** The jobs keep `contents: read`. Verified on this pull request: that token reads both listings on this
-public repository. If that ever stops, the lookup fails and the job runs in full.
+**Token.** The jobs keep `contents: read`. Verified on this pull request: that token reads all three listings
+(check runs, workflow runs, pull request events). GitHub names `issues=read` and `pull_requests=read` as
+accepted permissions for the events listing; it is readable because this repository is public. A refused
+lookup means the job runs in full.
 
 **Log.** One line: the parent SHA and the run id relied on, or a fixed reason for the full run. File names, commit
 text and API answers are never printed.
@@ -118,32 +120,36 @@ text and API answers are never printed.
 - **Then** the parent looked up is the first commit that is not proof-only, never a skipped one
 - **Test level:** unit
 
-### S310-10: base change events
-- **Given** a pull request whose events name a change to its base, or an events listing that fails, has an
-  unexpected shape or does not end within the page limit
-- **When** a heavy job decides
-- **Then** it runs in full.
-
-### S310-11: age of the parent run
-- **Given** a parent run created before the pull request, or a creation time that is missing or unreadable
-- **When** a heavy job decides
-- **Then** it runs in full.
-
-### S310-12: symlinks and submodules
-- **Given** a head tree with a symlink or submodule entry anywhere
-- **When** a heavy job decides
-- **Then** it runs in full.
-
-### S310-13: limit on proof commits
-- **Given** more than 20 trailing proof-only commits
-- **When** a heavy job decides
-- **Then** it runs in full.
-
 ### S310-9: reviewer instructions
 - **Given** `.claude/agents/pr-reviewer.md`
 - **When** the head is a proof commit
 - **Then** CI evidence may come from the parent's run under these conditions; local suites and the security review
   are unchanged
+- **Test level:** unit
+
+### S310-10: base change events
+- **Given** a pull request whose events name a change to its base, or an events listing that fails, has an
+  unexpected shape or does not end within the page limit
+- **When** a heavy job decides
+- **Then** it runs in full.
+- **Test level:** unit
+
+### S310-11: age of the parent run
+- **Given** a parent run created before the pull request, or a creation time that is missing or unreadable
+- **When** a heavy job decides
+- **Then** it runs in full.
+- **Test level:** unit
+
+### S310-12: symlinks and submodules
+- **Given** a head tree with a symlink or submodule entry anywhere
+- **When** a heavy job decides
+- **Then** it runs in full.
+- **Test level:** unit
+
+### S310-13: limit on proof commits
+- **Given** more than 20 trailing proof-only commits
+- **When** a heavy job decides
+- **Then** it runs in full.
 - **Test level:** unit
 
 ## Non-functional
