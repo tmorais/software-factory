@@ -81,7 +81,8 @@ stack (#298) is out of scope.
 - **Given** the local tooling
 - **When** it prepares a stack and calls factoryd
 - **Then** the token file is private and git-ignored, a configured digest wins over the throwaway one, the token is in no
-  command line, only factoryd receives digests, and `make demo-create` stays one command.
+  command line, only factoryd receives digests, and `make demo-create` stays one command. A digest line in the env file
+  may carry `export` or leading spaces; one that cannot be read stops the target and no token is generated.
 - **Test level:** unit (scripts, Compose contract), compose-demo
 
 ### S320-9: Stack workloads

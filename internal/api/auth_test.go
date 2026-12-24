@@ -230,6 +230,8 @@ func TestReadAndValidateNeedNoToken(t *testing.T) { // spec: S320-7
 	h := s.Handler()
 	require.Equal(t, http.StatusOK, send(h, "/v1/workorders:validate", string(example(t))).Code)
 	for _, path := range []string{submitPath, submitPath + "/" + testID} {
-		require.Equal(t, http.StatusOK, do(h, "GET", path, nil).Code, path)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
+		require.Equal(t, http.StatusOK, rr.Code, path)
 	}
 }

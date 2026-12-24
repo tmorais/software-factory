@@ -13,7 +13,17 @@ case "${1:-}" in
   digest)
     digest=${FACTORY_DECISION_OWNER_SHA256:-}
     if [ -z "$digest" ] && [ -f "$env_file" ]; then
-      digest=$(sed -n 's/^FACTORY_DECISION_OWNER_SHA256=//p' "$env_file" | tail -1 | tr -d "\"' \r")
+      # The last line naming the variable counts. A form that is not read here stops, never counts as unset.
+      name=FACTORY_DECISION_OWNER_SHA256
+      line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$name([^A-Za-z0-9_]|\$)" "$env_file" | tail -1 || true)
+      if [ -n "$line" ]; then
+        value=${line#*"$name"}
+        digest=$(printf '%s' "${value#=}" | sed 's/[[:space:]]#.*//' | tr -d "\"' \r")
+        if [[ $value != =* ]] || { [ -n "$digest" ] && ! [[ $digest =~ ^[0-9a-f]{64}$ ]]; }; then
+          echo "demo-token: cannot read $name in $env_file: write it as $name=<64 lowercase hex characters>" >&2
+          exit 1
+        fi
+      fi
     fi
     if [ -n "$digest" ]; then
       rm -f "$file" # a throwaway token would not match

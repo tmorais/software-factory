@@ -122,13 +122,13 @@ up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d
 
 # Gives factoryd the owner token digest: the configured one, else a throwaway token's for this stack (spec 320).
-OWNER_DIGEST = FACTORY_DECISION_OWNER_SHA256="$$(scripts/demo-token.sh digest)"
+OWNER_DIGEST = digest="$$(scripts/demo-token.sh digest)" && FACTORY_DECISION_OWNER_SHA256="$$digest"
 
 up-app: ## Build and start everything in containers (temporal, flagd, postgres, factoryd :8080, agent :8090, console :8088, egress proxies); stop `make run` first
 	$(OWNER_DIGEST) $(COMPOSE) --profile app up -d --build --wait
 
 up-otel: ## up-app plus OpenTelemetry Collector and Jaeger (UI http://localhost:16686); factoryd and the agent export traces and metrics (ADR-0019)
-	FACTORY_JAEGER_QUERY=http://jaeger:16686 FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(OWNER_DIGEST) $(COMPOSE) --profile app --profile otel up -d --build --wait
+	$(OWNER_DIGEST) FACTORY_JAEGER_QUERY=http://jaeger:16686 FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(COMPOSE) --profile app --profile otel up -d --build --wait
 
 jaeger: ## Open the Jaeger UI (needs make up-otel)
 	@open http://localhost:16686 2>/dev/null || xdg-open http://localhost:16686 2>/dev/null || echo "http://localhost:16686"
@@ -191,7 +191,7 @@ intake-decide: ## Decide: ID= REV= ACTION=approve|decline|needs-info|snooze|dupl
 	@$(call intake_cli,decide)
 
 demo-create: ## Submit the example Work Order [KEYCHAIN=<item> with a configured owner digest]
-	scripts/demo-token.sh header | curl -s --noproxy '*' -XPOST localhost:8080/v1/workorders -H @- -H 'content-type: application/json' --data @$(WO) | jq .
+	scripts/demo-token.sh header | curl -s --noproxy '*' -XPOST http://127.0.0.1:8080/v1/workorders -H @- -H 'content-type: application/json' --data @$(WO) | jq .
 
 demo-console-start: ## Console demo (spec 93): private Postgres + Temporal + flagd + simulated worker on loopback 15432/17233/18013/18080, no credentials; Ctrl-C removes them. Never touches `make up`
 	@scripts/console-demo.sh start
@@ -203,7 +203,7 @@ demo-console-decide: ## Console demo: answer one demo order that is awaiting-hum
 	@scripts/console-demo.sh decide '$(ID)' '$(VERDICT)'
 
 demo-sandbox: ## Real agent run against the sandbox repo (FACTORY_AGENT=http + GitHub App or GITHUB_TOKEN in .env; see 01-local-profile.md)
-	scripts/demo-token.sh header | curl -s --noproxy '*' -XPOST localhost:8080/v1/workorders -H @- -H 'content-type: application/json' --data @examples/workorders/sandbox-dependency-upgrade.json | jq .
+	scripts/demo-token.sh header | curl -s --noproxy '*' -XPOST http://127.0.0.1:8080/v1/workorders -H @- -H 'content-type: application/json' --data @examples/workorders/sandbox-dependency-upgrade.json | jq .
 
 demo-get: ## Show Work Order + live workflow state
 	curl -s localhost:8080/v1/workorders/$(ID) | jq .

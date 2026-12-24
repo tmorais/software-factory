@@ -115,7 +115,7 @@ Human gate demo (after `make up`):
 FACTORY_DECISION_OWNER_SHA256="$(scripts/demo-token.sh digest)" go run ./cmd/factoryd -agent=fake -fake-risk=medium
 # in another shell: submit a Work Order with risk_ceiling: medium, then decide it
 make demo-create WO=my-workorder.json
-scripts/demo-token.sh header | curl --noproxy '*' -H @- -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"owner"}'
+scripts/demo-token.sh header | curl --noproxy '*' -H @- -XPOST http://127.0.0.1:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"owner"}'
 ```
 
 Submitting and deciding need a bearer token: the owner's, or the reviewer's for feature, refactor and bugfix at A0
