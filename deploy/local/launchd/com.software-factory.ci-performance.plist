@@ -9,7 +9,7 @@
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>cd "$1" &amp;&amp; git fetch -q origin main &amp;&amp; git checkout -q --detach origin/main &amp;&amp; exec "$(scripts/find-python.sh)" -I scripts/ci_performance.py --act</string>
+		<string>cd "$1" &amp;&amp; git fetch -q origin main &amp;&amp; git checkout -q --detach origin/main &amp;&amp; exec "$(bash scripts/find-python.sh)" -I scripts/ci_performance.py --act</string>
 		<string>sh</string>
 		<string>__REPO_DIR__</string>
 	</array>

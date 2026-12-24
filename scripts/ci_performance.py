@@ -409,7 +409,8 @@ def publishable(text: str, export: Path) -> str:
     text = sp.redact(text, [*sp.RULES, *([host] if host else [])])[0]
     text = re.sub(r"&(?=#?\w+;)", "&amp;", text).replace("<", "&lt;")  # tags and entities show as written
     text = _AUTHORITY.sub("[removed]", text)
-    text = re.sub(r"@(?=[\w-])", "@\u200b", text).strip()
+    # Not after a word character, so `uses: actions/checkout@v4` stays copyable.
+    text = re.sub(r"(?<![A-Za-z0-9])@(?=[\w-])", "@\u200b", text).strip()
     return "\n".join(f"> {line}" for line in text.splitlines())[:60000]
 
 
