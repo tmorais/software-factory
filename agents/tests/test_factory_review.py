@@ -74,7 +74,7 @@ def review(tmp_path, monkeypatch, request):
         REPO,
         fp.stage_proof(7, HEAD),
         True,
-        dict.fromkeys(("base", "ci", "scope", "invariants", "decisions", "suites", "spec", "hygiene"), True),
+        dict.fromkeys(("base", "ci", "scope", "invariants", "decisions", "suites", "spec", "hygiene", "security"), True),
         dict.fromkeys(("lint", "unit", "e2e", "postgres"), True),
         frozenset({"S1-1"}),
         (fr.Trace("S1-1", "test_sum", "test.py:8", "assert total == 2", True, "pass"),),
@@ -244,3 +244,26 @@ def test_missing_scenario_denies_otherwise_green_review(review):
         assert factory.posts[0]["reason"] == reason
         assert factory.posts[0]["head_sha"] == HEAD
         assert "S1-2 | missing coverage" in (review.proof.path / "PROOF.md").read_text()
+
+
+# spec: S253-1
+# spec: S253-3
+# spec: S253-6
+@pytest.mark.parametrize("security", [None, False, "pass"])
+def test_no_decision_without_security_pass(review, security):
+    f = Factory()
+    gates = {k: v for k, v in review.gates.items() if k != "security"}
+    if security is not None:
+        gates["security"] = security
+    for changes in (dict(), dict(trace=())):  # an approval, and a would-be coverage denial
+        with pytest.raises(fr.Hold):
+            f.submit(replace(review, gates=gates | {"spec": not changes}, **changes))
+    assert not f.posts
+
+
+# spec: S253-4
+def test_security_pass_allows_approval(review):
+    assert review.gates["security"] is True
+    f = Factory()
+    assert f.submit(review) == ""
+    assert f.posts[0]["approve"] is True

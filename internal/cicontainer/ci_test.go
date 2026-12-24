@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/tmorais/software-factory/internal/forge"
+	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
 
@@ -43,7 +45,11 @@ type fixture struct {
 	workflows int
 	runs      func(call int) []map[string]string
 	runCalls  int
-	ghAuth    []string
+	// GitHub Actions workflow runs for the head; call is the poll they are read in.
+	wfRuns   func(call int) []map[string]string
+	wfStatus int // non-zero: the workflow runs request fails with this status
+	wfTotal  int // non-zero: total_count, when more runs exist than one page holds
+	ghAuth   []string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -82,13 +88,33 @@ func newFixture(t *testing.T) *fixture {
 			}
 			wf = append(wf, map[string]string{"state": "disabled_manually"})
 			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(wf), "workflows": wf})
+		case strings.HasSuffix(r.URL.Path, "/actions/runs"):
+			if f.wfStatus != 0 {
+				w.WriteHeader(f.wfStatus)
+				return
+			}
+			runs := []map[string]string{}
+			if f.wfRuns != nil {
+				runs = f.wfRuns(f.runCalls + 1)
+			}
+			out := []map[string]any{}
+			for _, run := range pageOf(r, runs) {
+				out = append(out, workflowRunJSON(run))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": max(f.wfTotal, len(runs)), "workflow_runs": out})
 		case strings.HasSuffix(r.URL.Path, "/check-runs"):
-			f.runCalls++
+			if page := r.URL.Query().Get("page"); page == "" || page == "1" {
+				f.runCalls++ // one poll, however many pages it reads
+			}
 			runs := []map[string]string{}
 			if f.runs != nil {
 				runs = f.runs(f.runCalls)
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"check_runs": runs})
+			out := []map[string]any{}
+			for _, run := range pageOf(r, runs) {
+				out = append(out, withSuite(run, "check_suite", func(id int) any { return map[string]int{"id": id} }))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(runs), "check_runs": out})
 		default:
 			http.NotFound(w, r)
 		}
@@ -103,6 +129,46 @@ func newFixture(t *testing.T) *fixture {
 		ChecksAppearGrace: 30 * time.Millisecond, ChecksTimeout: 200 * time.Millisecond, PollEvery: 5 * time.Millisecond,
 	}
 	return f
+}
+
+// pageOf returns the requested page, as GitHub slices its listings.
+func pageOf(r *http.Request, all []map[string]string) []map[string]string {
+	size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	from := min((max(page, 1)-1)*size, len(all))
+	return all[from:min(from+size, len(all))]
+}
+
+// withSuite moves the fake's "suite" number into the field the listing carries it in.
+func withSuite(run map[string]string, field string, value func(int) any) map[string]any {
+	out := map[string]any{}
+	for k, v := range run {
+		out[k] = v
+	}
+	if id, err := strconv.Atoi(run["suite"]); err == nil {
+		out[field] = value(id)
+	}
+	return out
+}
+
+// workflowRunJSON is a run of the target repository (id 1) unless "head" names another
+// repository id or is "null", or "repository" is "none".
+func workflowRunJSON(run map[string]string) map[string]any {
+	out := withSuite(run, "check_suite_id", func(id int) any { return id })
+	delete(out, "repository")
+	if run["repository"] != "none" {
+		out["repository"] = map[string]any{"id": 1, "full_name": "Acme/Renamed"}
+	}
+	switch head := run["head"]; head {
+	case "null":
+		out["head_repository"] = nil
+	case "":
+		out["head_repository"] = map[string]any{"id": 1, "full_name": "acme/sandbox"}
+	default:
+		id, _ := strconv.Atoi(head)
+		out["head_repository"] = map[string]any{"id": id, "full_name": "acme/sandbox"}
+	}
+	return out
 }
 
 // commit writes requirements.txt in the seed repo, pushes main, returns the SHA.
@@ -220,6 +286,16 @@ func TestGitHubChecks(t *testing.T) {
 			}
 			return []map[string]string{completed("ci", "success"), completed("docs", "skipped")}
 		}, true, nil},
+		// spec: S230-6
+		{"agent-image skipped on a PR head", 1, func(int) []map[string]string {
+			return []map[string]string{completed("go", "success"), completed("agent-image", "skipped")}
+		}, true, nil},
+		{"agent-image absent on a PR head", 1, func(int) []map[string]string {
+			return []map[string]string{completed("go", "success")}
+		}, true, nil},
+		{"only skipped runs pass after the grace period", 1, func(int) []map[string]string {
+			return []map[string]string{completed("agent-image", "skipped")}
+		}, true, nil},
 		{"one failure", 1, func(int) []map[string]string {
 			return []map[string]string{completed("lint", "success"), completed("unit", "failure")}
 		}, false, []string{"gh:unit"}},
@@ -236,6 +312,151 @@ func TestGitHubChecks(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tc.passed, res.Passed)
 			require.Equal(t, tc.failures, res.Failures)
+		})
+	}
+}
+
+// spec: S230-8
+func TestWaitsForEveryWorkflowRunOfTheHead(t *testing.T) {
+	run := func(name, status, conclusion string) map[string]string {
+		return map[string]string{"name": name, "status": status, "conclusion": conclusion}
+	}
+	workItem := run("work-item", "completed", "success")
+	for _, tc := range []struct {
+		name     string
+		ciJob    string // conclusion of the go job once the ci run completes; "" = it never does
+		ciStatus string // status of the ci run until then
+		early    string // conclusion of the one check run listed until then
+		passed   bool
+		failures []string
+	}{
+		{"a job fails later", "failure", "pending", "success", false, []string{"gh:go"}},
+		{"a job fails after a skipped one", "failure", "in_progress", "skipped", false, []string{"gh:go"}},
+		{"the jobs succeed later", "success", "pending", "success", true, nil},
+		{"a re-run is queued", "success", "queued", "success", true, nil},
+		{"a run never completes", "", "waiting", "success", false, []string{"gh:timeout"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.workflows = 1
+			f.ci.ChecksAppearGrace = time.Millisecond // shorter than the wait for the ci run
+			if tc.ciJob != "" {
+				f.ci.ChecksTimeout = time.Minute
+			}
+			done := func(call int) bool { return tc.ciJob != "" && call >= 10 }
+			f.wfRuns = func(call int) []map[string]string {
+				if done(call) {
+					ci := run("ci", "completed", tc.ciJob)
+					ci["suite"] = "2"
+					return []map[string]string{workItem, ci}
+				}
+				return []map[string]string{workItem, run("ci", tc.ciStatus, "")}
+			}
+			f.runs = func(call int) []map[string]string {
+				if done(call) {
+					job := run("go", "completed", tc.ciJob)
+					job["suite"] = "2"
+					return []map[string]string{workItem, job}
+				}
+				return []map[string]string{run("work-item", "completed", tc.early)}
+			}
+			sha := f.commit(t, "requests==2.32.3\n")
+			res, err := f.ci.Checks(context.Background(), wo(), sha)
+			require.NoError(t, err)
+			require.Equal(t, tc.passed, res.Passed)
+			require.Equal(t, tc.failures, res.Failures)
+		})
+	}
+}
+
+// spec: S230-8
+func TestRunAwaitingApprovalIsNotCompleted(t *testing.T) {
+	f := newFixture(t)
+	f.workflows = 1
+	f.wfRuns = func(int) []map[string]string {
+		return []map[string]string{{"name": "ci", "status": "completed", "conclusion": "action_required"}}
+	}
+	f.runs = func(int) []map[string]string {
+		return []map[string]string{{"name": "work-item", "status": "completed", "conclusion": "success"}}
+	}
+	sha := f.commit(t, "requests==2.32.3\n")
+	res, err := f.ci.Checks(context.Background(), wo(), sha)
+	require.NoError(t, err)
+	require.Equal(t, []string{"gh:timeout"}, res.Failures)
+}
+
+// spec: S230-8
+func TestRunListedWithinTheAppearGraceIsWaitedFor(t *testing.T) {
+	f := newFixture(t)
+	f.workflows = 1
+	f.ci.ChecksAppearGrace, f.ci.ChecksTimeout = 200*time.Millisecond, time.Minute
+	workItem := map[string]string{"name": "work-item", "status": "completed", "conclusion": "success"}
+	f.wfRuns = func(call int) []map[string]string {
+		if call < 3 {
+			return []map[string]string{workItem}
+		}
+		return []map[string]string{workItem, {"name": "ci", "status": "completed", "conclusion": "failure", "suite": "2"}}
+	}
+	f.runs = func(call int) []map[string]string {
+		if call < 3 {
+			return []map[string]string{workItem}
+		}
+		return []map[string]string{workItem, {"name": "go", "status": "completed", "conclusion": "failure", "suite": "2"}}
+	}
+	sha := f.commit(t, "requests==2.32.3\n")
+	res, err := f.ci.Checks(context.Background(), wo(), sha)
+	require.NoError(t, err)
+	require.Equal(t, []string{"gh:go"}, res.Failures)
+}
+
+// spec: S230-8
+func TestUnsuccessfulRunWithoutCheckRunsDoesNotPass(t *testing.T) {
+	for _, conclusion := range []string{"cancelled", "startup_failure"} {
+		t.Run(conclusion, func(t *testing.T) {
+			f := newFixture(t)
+			f.workflows = 1
+			f.wfRuns = func(int) []map[string]string {
+				return []map[string]string{{"name": "ci", "status": "completed", "conclusion": conclusion}}
+			}
+			f.runs = func(int) []map[string]string {
+				return []map[string]string{{"name": "work-item", "status": "completed", "conclusion": "success"}}
+			}
+			sha := f.commit(t, "requests==2.32.3\n")
+
+			res, err := f.ci.Checks(context.Background(), wo(), sha)
+			require.NoError(t, err)
+			require.False(t, res.Passed)
+			require.Equal(t, []string{"gh:ci"}, res.Failures)
+
+			_, err = f.ci.ChecksForUpdate(context.Background(), playbook.LandRequest{WorkOrder: wo(), PRNumber: 7}, sha)
+			require.Equal(t, "RequiredChecksUnknown", nonRetryableType(err))
+		})
+	}
+}
+
+// spec: S230-8
+func TestUnreadableWorkflowRunsFailClosed(t *testing.T) {
+	passing := func(int) []map[string]string {
+		return []map[string]string{{"name": "work-item", "status": "completed", "conclusion": "success"}}
+	}
+	for _, tc := range []struct {
+		name          string
+		status, total int
+		errType       string
+	}{
+		{"forbidden", http.StatusForbidden, 0, "GitHubClientError"},
+		{"server error", http.StatusBadGateway, 0, ""},
+		{"fewer runs listed than counted", 0, 101, "ChecksTruncated"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.workflows, f.runs, f.wfRuns = 1, passing, passing
+			f.wfStatus, f.wfTotal = tc.status, tc.total
+			sha := f.commit(t, "requests==2.32.3\n")
+			res, err := f.ci.Checks(context.Background(), wo(), sha)
+			require.Error(t, err)
+			require.False(t, res.Passed)
+			require.Equal(t, tc.errType, nonRetryableType(err))
 		})
 	}
 }

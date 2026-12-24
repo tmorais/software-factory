@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for `dpkg-query -W` inside a fake image (see docker beside this file).
+[ "${FAULT:-}" = "$IMAGE_NAME dpkg fail" ] && exit 1
+[ "${FAULT:-}" = "$IMAGE_NAME dpkg empty" ] && exit 0
+echo "git"

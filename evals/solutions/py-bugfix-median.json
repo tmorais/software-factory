@@ -1,0 +1,8 @@
+{
+ "flow_baseline.py": [
+  [
+   "return v[m]\n",
+   "return v[m] if len(v) % 2 else round((v[m - 1] + v[m]) / 2, 2)\n"
+  ]
+ ]
+}

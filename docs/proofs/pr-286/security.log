@@ -1,0 +1,5 @@
+PASS  govulncheck: found none, expected none
+PASS  gosec: found HIGH=7 MEDIUM=15, expected HIGH=7 MEDIUM=15
+PASS  pip-audit: found none, expected none
+PASS  bandit: found MEDIUM=2 LOW=17, expected MEDIUM=2 LOW=17
+PASS  npm-audit: found none, expected none

@@ -86,6 +86,21 @@ Project: [Software Factory](https://github.com/users/tmorais/projects/2).
 
 ## Review and merge (ADR-0022)
 
+**Security review (ADR-0027).** Every change is security-reviewed before it merges or a factory order is
+approved, whether made by the factory, a worker or by hand in chat; docs-only and dependency changes included.
+A fresh read-only `security-reviewer` runs once per PR head (a head that differs only in the reviewer's proof files
+keeps its pass, see gate 9), for this repository and for factory-made PRs in any target repository. The coordinator starts it
+as an Orca worker from a clean checkout of `main`, never inside the candidate checkout: `orca terminal create
+--worktree <selector> --title security-<N> --command "claude --agent security-reviewer --model sonnet" --json`,
+then `orca orchestration worker-start --terminal <handle> --spec-file <spec> --task-title <title>`. The spec tells the
+worker to first run `git show origin/main:.claude/agents/security-reviewer.md` and follow it (gate 9 checks this),
+and names repository, PR, full head SHA, the PR's base branch (never an earlier head), any earlier `block` findings to answer and an absolute report path under `.proofs/security/` in the main checkout
+(never under `.proofs/pr-<N>/`, which gets published). The coordinator passes the dispatch reference and report
+path to the `pr-reviewer`, which checks them (gate 9) and never reviews or waives this itself. For a factory order
+in another repository the coordinator gets the pass before recording the approval. Only the owner accepts a
+blocking finding. The repository is public: a vulnerability already on `main` stays in the private report.
+Not covered until #254: factory green-lane runs, which land without a reviewer decision.
+
 **Route first (ADR-0025).** Before dispatch or mutation follow the CLAUDE.md
 checklist and repeat it as reviewer. Hold uncertain linkage. For verified
 awaiting-human factory PRs use a fresh independent Sonnet Orca pr-reviewer.
