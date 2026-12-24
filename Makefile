@@ -91,9 +91,10 @@ ci-performance: ## CI time of the ci workflow against its P99 objective; read-on
 	@PY=$$(scripts/find-python.sh) || (echo "no Python >= 3.12: brew install python@3.13" && exit 1); \
 	  $$PY scripts/ci_performance.py $(ARGS)
 
-lint: ## gofmt + go vet
+lint: ## gofmt + go vet + workflow actions pinned to commit SHAs
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
 	go vet ./...
+	scripts/check-action-pins.sh
 
 up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d
