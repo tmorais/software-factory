@@ -5,6 +5,11 @@ on:
   pull_request:
   push:
     branches: [main]
+# A newer push to a pull request cancels its older run. Each push to main gets its own group: in a shared group a
+# pending run is replaced even without cancel-in-progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 env:
@@ -137,6 +142,20 @@ jobs:
           docker rm -f console-ci
           docker image inspect software-factory/console:local --format 'console image bytes: {{.Size}}'
 
+  agent-image:
+    # spec: S230-6. The self-hosting agent image runs `make verify` as compose runs it: no secrets, no model, no AWS.
+    # Main only (#308): it is the slowest job, so pull requests skip it and a break shows after the merge.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
+      - run: make test-verify-agent-image
+
   egress:
     # Egress allow-list (local-profile step 12, ADR-0020): denials only, no secrets, no Ollama.
     runs-on: ubuntu-latest
@@ -159,3 +178,33 @@ jobs:
       - name: Down
         if: always()
         run: docker compose -f deploy/local/docker-compose.yml --profile app down -v
+
+  security:
+    # spec: S255-7. Pinned scanners (ADR-0029). Reports counts only: this repository's logs are public.
+    # Not a required check. No secrets, no model, no AWS.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - name: Every scanner fails on a planted sample
+        run: make security ARGS=--self-test
+      - name: Scan the tree
+        if: success() || failure()
+        run: make security

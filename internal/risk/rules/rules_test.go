@@ -217,3 +217,28 @@ func TestFactsForPolicyGate(t *testing.T) {
 	clean := s.ScoreDiff(wo(workorder.ClassBugfix, "infra/prod/**"), Diff{Files: []File{mod("a.go", 1, 1), mod("a_test.go", 2, 0)}})
 	require.Equal(t, playbook.DiffFacts{}, clean.Facts)
 }
+
+// spec: S256-10
+func TestAgentInstructionsAreHighRisk(t *testing.T) {
+	tests := []struct {
+		name  string
+		file  File
+		level workorder.RiskLevel
+	}{
+		{"root", mod("AGENTS.md", 2, 0), workorder.RiskHigh},
+		{"nested", mod("svc/api/AGENTS.md", 2, 0), workorder.RiskHigh},
+		{"added", File{Path: "AGENTS.md", Status: "added", Additions: 2}, workorder.RiskHigh},
+		{"removed", File{Path: "AGENTS.md", Status: "removed", Deletions: 2}, workorder.RiskHigh},
+		{"renamed away", File{Path: "docs/old.md", PreviousPath: "AGENTS.md", Status: "renamed"}, workorder.RiskHigh},
+		{"other suffix", mod("AGENTS.md.bak", 2, 0), workorder.RiskLow},
+		{"other prefix", mod("docs/MY-AGENTS.md", 2, 0), workorder.RiskLow},
+	}
+	classes := []workorder.WorkClass{workorder.ClassDependencyUpgrade, workorder.ClassCVEPatch,
+		workorder.ClassMigration, workorder.ClassBugfix, workorder.ClassRefactor}
+	for _, tt := range tests {
+		for _, class := range classes { // no work class is exempt
+			res := New(nil).ScoreDiff(wo(class), Diff{Files: []File{tt.file}})
+			require.Equal(t, tt.level, res.Level, "%s %s: %v", tt.name, class, res.Reasons)
+		}
+	}
+}

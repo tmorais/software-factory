@@ -1,0 +1,52 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- /private/tmp/rv295/wt/agents/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /private/tmp/rv295/wt/agents
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 42 items
+
+agents/tests/test_golden_tasks.py::test_set_shape PASSED                 [  2%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[go-bugfix-slug-runs] PASSED [  4%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[go-bugfix-summary] PASSED [  7%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[go-feature-slug-limit] PASSED [  9%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[go-feature-transfer] PASSED [ 11%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[go-refactor-validation] PASSED [ 14%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[py-bugfix-duration-parts] PASSED [ 16%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[py-bugfix-median] PASSED [ 19%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[py-feature-format-duration] PASSED [ 21%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[py-feature-p75] PASSED [ 23%]
+agents/tests/test_golden_tasks.py::test_solvable_and_start_tree_fails[py-refactor-summary] PASSED [ 26%]
+agents/tests/test_golden_tasks.py::test_hidden_checks_and_solutions_never_reach_the_agent PASSED [ 28%]
+agents/tests/test_golden_tasks.py::test_record_and_visible_retry PASSED  [ 30%]
+agents/tests/test_golden_tasks.py::test_solving_agent_passes[go-bugfix-summary] PASSED [ 33%]
+agents/tests/test_golden_tasks.py::test_solving_agent_passes[py-refactor-summary] PASSED [ 35%]
+agents/tests/test_golden_tasks.py::test_model_error_records_only_its_type PASSED [ 38%]
+agents/tests/test_golden_tasks.py::test_api_key_reaches_only_the_model_client PASSED [ 40%]
+agents/tests/test_golden_tasks.py::test_key_is_not_in_the_container_configuration PASSED [ 42%]
+agents/tests/test_golden_tasks.py::test_refuses_a_network_with_anything_but_the_proxy[true factory-eval-egress local-agent-upgrader-1] PASSED [ 45%]
+agents/tests/test_golden_tasks.py::test_refuses_a_network_with_anything_but_the_proxy[true] PASSED [ 47%]
+agents/tests/test_golden_tasks.py::test_refuses_a_network_with_anything_but_the_proxy[true other] PASSED [ 50%]
+agents/tests/test_golden_tasks.py::test_refuses_a_network_with_anything_but_the_proxy[false factory-eval-egress] PASSED [ 52%]
+agents/tests/test_golden_tasks.py::test_interrupted_container_is_removed[error0] PASSED [ 54%]
+agents/tests/test_golden_tasks.py::test_interrupted_container_is_removed[error1] PASSED [ 57%]
+agents/tests/test_golden_tasks.py::test_kill_signals_become_an_exit PASSED [ 59%]
+agents/tests/test_golden_tasks.py::test_deadline_fires PASSED            [ 61%]
+agents/tests/test_golden_tasks.py::test_over_budget_stops_the_model_loop PASSED [ 64%]
+agents/tests/test_golden_tasks.py::test_time_limit_and_spend_cap PASSED  [ 66%]
+agents/tests/test_golden_tasks.py::test_unknown_spend_is_charged_in_full PASSED [ 69%]
+agents/tests/test_golden_tasks.py::test_budget_exceeded_stops_retries PASSED [ 71%]
+agents/tests/test_golden_tasks.py::test_list_price_is_per_request PASSED [ 73%]
+agents/tests/test_golden_tasks.py::test_timed_out_attempt_records_what_is_known[1000000-2.001] PASSED [ 76%]
+agents/tests/test_golden_tasks.py::test_timed_out_attempt_records_what_is_known[1000-1.0] PASSED [ 78%]
+agents/tests/test_golden_tasks.py::test_spend_cap_must_be_a_positive_number[nan] PASSED [ 80%]
+agents/tests/test_golden_tasks.py::test_spend_cap_must_be_a_positive_number[inf] PASSED [ 83%]
+agents/tests/test_golden_tasks.py::test_spend_cap_must_be_a_positive_number[-inf] PASSED [ 85%]
+agents/tests/test_golden_tasks.py::test_spend_cap_must_be_a_positive_number[0] PASSED [ 88%]
+agents/tests/test_golden_tasks.py::test_spend_cap_must_be_a_positive_number[-1] PASSED [ 90%]
+agents/tests/test_golden_tasks.py::test_paid_runs_are_explicit[env0-argv0] PASSED [ 92%]
+agents/tests/test_golden_tasks.py::test_paid_runs_are_explicit[env1-argv1] PASSED [ 95%]
+agents/tests/test_golden_tasks.py::test_paid_runs_are_explicit[env2-argv2] PASSED [ 97%]
+agents/tests/test_golden_tasks.py::test_returned_tree_is_untrusted PASSED [100%]
+
+============================= 42 passed in 12.30s ==============================

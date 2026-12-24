@@ -1,0 +1,4 @@
+# sha 790304b7dc89677d1a13059e34defab02cdfd177
+# cmd make test-e2e
+cd test/e2e && go test -count=1 ./...
+ok  	github.com/tmorais/software-factory/test/e2e	6.285s

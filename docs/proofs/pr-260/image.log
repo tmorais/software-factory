@@ -1,0 +1,8 @@
+scripts/test-verify-agent-image.sh
+== S230-4: the default agent has no Go and no pytest
+== S230-3: same entrypoint, healthcheck, port, user and package names; /ping answers
+== S230-1: make verify passes, no network, no .git
+== S230-2: failing go test
+== S230-2: failing python test
+PASS
+# image rc=0 131s

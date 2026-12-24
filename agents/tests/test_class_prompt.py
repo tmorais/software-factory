@@ -22,6 +22,8 @@ EXPECTED_GOALS = {
     "flaky-test": TASK + ".",
 }
 ONLINE = "Run `verify` after your change. Stop when it passes, or after 3 failed attempts, and explain why."
+EDITING = ("- Use `search` first, read only the lines you need, and change existing files with `edit_file`; "
+           "`write_file` is for new files.")
 LOCAL = "You have two model turns. Read required files first, then write. Factoryd verifies separately."
 
 
@@ -41,6 +43,7 @@ def test_dependency_upgrade_prompt_is_unchanged(local_only):  # spec: S231-1
         "Rules:\n"
         "- Never edit tests to make them pass by weakening assertions. The landing policy rejects that.\n"
         "- Never touch these paths: infra/prod/**, secrets/*.\n"
+        + ("" if local_only else EDITING + "\n") +
         f"- {LOCAL if local_only else ONLINE}\n"
         "- Finish with a short summary: what changed, why it is safe, what you could not verify.")
 
@@ -68,6 +71,7 @@ def test_rules_hold_for_every_class(work_class, local_only):  # spec: S231-3
         "Rules:",
         "- Never edit tests to make them pass by weakening assertions. The landing policy rejects that.",
         "- Never touch these paths: infra/prod/**, secrets/*.",
+        *([] if local_only else [EDITING]),
         f"- {LOCAL if local_only else ONLINE}",
         "- Finish with a short summary: what changed, why it is safe, what you could not verify.",
     ]

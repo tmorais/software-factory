@@ -37,7 +37,8 @@ ADR-0025) got a goal that contradicted its task.
 ### S231-1: dependency-upgrade keeps its prompt
 - **Given** a `dependency-upgrade` Work Order
 - **When** the prompt is built, with or without `local_only`
-- **Then** it equals the previous text exactly
+- **Then** it equals the previous text exactly, except that the default mode also has the tool rule of
+  [spec 256](256-agent-tools.md)
 - **Test level:** unit
 
 ### S231-2: every class gets its own role and goal

@@ -66,7 +66,7 @@ func main() {
 		ciURL        = flag.String("ci-url", envOr("CI_URL", "http://localhost:8091"), "ci-runner base URL for hybrid or -ci=container")
 		ciRoot       = flag.String("ci-root", envOr("CI_ROOT", "/ci"), "CI trees shared with ci-runner only (hybrid or -ci=container)")
 		riskMode     = flag.String("risk", envOr("FACTORY_RISK", "fake"), "risk scorer: fake | rules (deterministic diff rules from GitHub, ADR-0014 step 10; needs -agent=http or hybrid)")
-		landerMode   = flag.String("lander", envOr("FACTORY_LANDER", "fake"), "merge: fake | github (serial per-repo queue: update branch, re-verify, squash-merge, ADR-0014 step 6; needs -agent=http or hybrid; slot lock in Postgres with -store=postgres)")
+		landerMode   = flag.String("lander", envOr("FACTORY_LANDER", "fake"), "merge: fake | github (serial per-repo queue: update branch, re-verify, squash-merge, ADR-0014 step 6; needs -agent=http or hybrid; needs -risk=rules and -ci=container; slot lock in Postgres with -store=postgres)")
 		policyMode   = flag.String("policy", envOr("FACTORY_POLICY", "legacy"), "policy gate: legacy (Go green-lane rule) | cedar (policies/*.cedar in process, ADR-0018)")
 		fakeRisk     = flag.String("fake-risk", "low", "fake risk service level: low|medium|high (for -risk=fake)")
 		storeMode    = flag.String("store", envOr("FACTORY_STORE", "memory"), "Work Order store: memory | postgres (FACTORY_PG_DSN, ADR-0016)")
@@ -78,6 +78,10 @@ func main() {
 	)
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
+	if err := checkAdapters(api.AdapterModes{CI: *ciMode, Risk: *riskMode, Lander: *landerMode}); err != nil {
+		fatal(log, "adapter flags", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -143,7 +147,7 @@ func main() {
 		fatal(log, "ci", err)
 	}
 
-	land, closeLander, err := buildLander(ctx, log, *landerMode, *agentMode, *ciMode, *githubAPI, *storeMode, *pgDSN, ci, kill)
+	land, closeLander, err := buildLander(ctx, log, *landerMode, *agentMode, *githubAPI, *storeMode, *pgDSN, ci, kill)
 	if err != nil {
 		fatal(log, "lander", err)
 	}
@@ -323,11 +327,29 @@ func buildRisk(log *slog.Logger, mode, agentMode, ghAPI string, fakeLevel workor
 	}
 }
 
-// buildLander picks the merge port. fake stays default. github needs real commits (http or hybrid)
-// and a way to verify a head SHA that update-branch changes: with -ci=fake that re-check passes
-// anything, so it warns. The per-repo slot is a Postgres advisory lock when the store is
+// checkAdapters rejects flag combinations before anything is contacted: a real merge needs a real
+// risk score and real checks of the head it merges (P07, ADR-0014).
+func checkAdapters(m api.AdapterModes) error {
+	if m.Lander != "github" {
+		return nil
+	}
+	var missing []string
+	if m.Risk != "rules" {
+		missing = append(missing, "-risk=rules (FACTORY_RISK=rules)")
+	}
+	if m.CI != "container" {
+		missing = append(missing, "-ci=container (FACTORY_CI=container)")
+	}
+	if len(missing) > 0 {
+		return errors.New("-lander=github needs " + strings.Join(missing, " and "))
+	}
+	return nil
+}
+
+// buildLander picks the merge port. fake stays default. github needs real commits (http or hybrid);
+// checkAdapters has already required real risk and CI. The per-repo slot is a Postgres advisory lock when the store is
 // Postgres (correct across several factoryd), else an in-process mutex (single worker only).
-func buildLander(ctx context.Context, log *slog.Logger, mode, agentMode, ciMode, ghAPI, storeMode, dsn string, ci playbook.CI, kill killswitch.Checker) (playbook.Lander, func(), error) {
+func buildLander(ctx context.Context, log *slog.Logger, mode, agentMode, ghAPI, storeMode, dsn string, ci playbook.CI, kill killswitch.Checker) (playbook.Lander, func(), error) {
 	switch mode {
 	case "fake":
 		return fakes.Lander{}, func() {}, nil
@@ -341,9 +363,6 @@ func buildLander(ctx context.Context, log *slog.Logger, mode, agentMode, ciMode,
 		}
 		if tokens == nil {
 			return nil, nil, errors.New("-lander=github needs " + errNeedsGitHub)
-		}
-		if ciMode != "container" {
-			log.Warn("-lander=github without -ci=container: if update-branch changes the head, the re-check is fake and passes; only GitHub's required checks guard the merge")
 		}
 		l := &lander.Lander{GitHubAPI: ghAPI, Tokens: tokens, CI: ci, Kill: kill, Log: log}
 		if telemetry.Enabled() {

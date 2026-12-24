@@ -79,6 +79,8 @@ func DefaultConfig() Config {
 				"go.mod", "go.sum", "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
 				"requirements*.txt", "pyproject.toml", "poetry.lock", "uv.lock", "Pipfile", "Pipfile.lock",
 				"Cargo.toml", "Cargo.lock", "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "Gemfile.lock"}},
+			// The agent puts this file in its system prompt (spec 256), so a person reads every change to it.
+			{Name: "agent-instructions", Level: workorder.RiskHigh, Patterns: []string{"AGENTS.md", "**/AGENTS.md"}},
 		},
 		TestPatterns: []string{
 			"**/*_test.go", "**/test_*.py", "**/*_test.py", "**/*.test.*", "**/*.spec.*",
