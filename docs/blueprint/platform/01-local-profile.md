@@ -36,7 +36,7 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | `deploy/local/.env` | Interpolated by Compose into explicit per-service env allowlists (no `env_file`): factoryd gets GitHub vars and no model keys; the agent gets model vars and no GitHub credential; ci-runner gets nothing |
 | Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs hybrid or `-agent=http`) |
 | Policy gate | Go green-lane rule by default (`-policy=legacy`); Cedar policies in `policies/` evaluated in process with `-policy=cedar` / `FACTORY_POLICY=cedar` |
-| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs hybrid or `-agent=http`) |
+| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs hybrid or `-agent=http`, `-ci=container` and `-risk=rules`) |
 | Agent runner | [Hybrid by default](../decisions/ADR-0026-hybrid-routing.md). Single provider with `-agent=http` / `FACTORY_AGENT=http` |
 | CI | Fake by default; exact-SHA checkout + `ci-runner` + GitHub check runs with `-ci=container` / `FACTORY_CI=container` |
 | GitHub identity | GitHub App installation tokens when `GITHUB_APP_*` is set (overlay `docker-compose.github-app.yml`); `GITHUB_TOKEN` fallback |
@@ -97,6 +97,7 @@ In order. Each step should be demoable on its own.
 - If the repo has active GitHub Actions workflows, the SHA must also pass its check runs (success/neutral/skipped).
   Fail closed: if no run appears within the grace period (default 2 min), the check errors (`ChecksNotTriggered`)
   instead of passing an unverified SHA. Repos whose workflows skip pushes via path filters need an opt-out (not built).
+  The wait ends only when every workflow run of this repository for the head has completed (spec 230, S230-8).
   If local verify already failed, GitHub is read once, not waited on. Repos with no active workflows skip this.
 - Verify runs in its own process group; everything it started is killed when it returns or times out, and
   `init: true` reaps orphans in the long-lived containers.
@@ -125,10 +126,10 @@ In order. Each step should be demoable on its own.
   overlay also builds `agent-upgrader` from the `agent-selfhost` target (`ci-runner-selfhost` with the agent's
   entrypoint), tags it `software-factory/agent-upgrader-selfhost:local` and adds the `/gotmp` tmpfs. Networks, proxy
   and environment do not change, and the default profile keeps the plain `agent` image. `make test-verify-agent-image`
-  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it (not a required check).
+  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it on pushes to `main` only (not a required check).
 
 ## How step 6 works
-- `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
+- `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`, `-ci=container` and `-risk=rules`) swaps the fake for `internal/lander`. The
   workflow still checks the kill switch and the gate before `Land`; the Lander adds its own kill check right before the
   merge, because queueing and re-verification can take minutes (fail closed; a hit fails the land, it does not halt).
 - **One PR at a time per repo.** The slot is a Postgres session-level advisory lock keyed by repo (lowercased) when
@@ -159,8 +160,8 @@ In order. Each step should be demoable on its own.
   histograms. The `Land` activity gets its own 90 min StartToClose (queue wait + CI re-run), heartbeating every 20 s.
 - Known gaps: red checks after update-branch fail the Work Order instead of looping back to Auto-Fix; the risk score and
   gate decision are for the pre-update SHA (the update only adds base commits; a diff-level re-gate is not built);
-  a Land retried after update-branch already moved the head fails closed (`HeadMoved`); with `-ci=fake` the re-check
-  passes anything (startup warns); squash commit title is `<work order id> (#<pr>)`.
+  a Land retried after update-branch already moved the head fails closed (`HeadMoved`); the re-check runs in container CI,
+  which the real lander requires (spec 269); squash commit title is `<work order id> (#<pr>)`.
 - Live run (2026-12-11, tmorais/factory-sandbox#3, qwen3.8:27b, all real adapters): green lane → slot wait 28 ms, land 3.8 s, no
   update-branch, squash-merged by the App as `9a8a77d`; `land.completed` and `workorder.landed` in the audit chain.
   See "Live end-to-end run" below.
@@ -324,6 +325,7 @@ In order. Each step should be demoable on its own.
 - **Facts come from the risk scorer** (`RiskResult.Facts`, filled by `-risk=rules`): Cedar cannot glob against attribute
   values, so path matching stays in Go (the scorer's fnmatch-lax matcher, unchanged) and Cedar decides on the result.
   With `-risk=fake` there are no facts: startup warns, and only the green-lane/human split works.
+  The real lander refuses to start in that state (spec 269).
 - **Evidence (P09):** one `gate.decided` audit event with `attrs.outcome`, `engine` (`cedar-go` or `go`), `policy_ids`
   (determining policies, comma separated), `policy_version` (12-hex hash of the policy files) and `reason`;
   `gate.green-lane` is still emitted on allow. `make demo-audit` has `gate_outcome`, `policy_ids`, `policy_version` columns.
