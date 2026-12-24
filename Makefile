@@ -15,7 +15,7 @@ endif
 endif
 endif
 
-.PHONY: help security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help ci-performance security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -69,7 +69,7 @@ clean-setup: ## Remove agents/.venv (keeps .env)
 # deterministic and free of writes outside /tmp.
 verify: lint ## Lint + Go unit + Python unit (no network, no .git, no Docker; the ci-runner command)
 	go test -count=1 ./...
-	cd agents && $(PY) -m pytest -q -p no:cacheprovider
+	cd agents && $(PY) -P -m pytest -q -p no:cacheprovider
 
 test-verify-image: ## Build ci-runner-selfhost and run `make verify` in it with no network, read-only rootfs (spec 62)
 	scripts/test-verify-image.sh
@@ -82,8 +82,8 @@ test: test-go test-agents ## Unit tests (Go + Python)
 test-console: ## Console v1 (TypeScript): tsc strict build, then node:test on the compiled JS (needs Node 22+)
 	cd console && npm ci --ignore-scripts --no-audit --no-fund && npm test
 
-test-go: ## Go unit tests
-	go test ./...
+test-go: ## Go unit tests (CI sets GO_TEST_FLAGS=-count=1)
+	go test $(GO_TEST_FLAGS) ./...
 
 test-temporal-restart: ## Recover a gated run across Compose recreation (isolated Docker project)
 	cd test/e2e && go test -tags compose -count=1 -v -run ^TestTemporalRestart$$ .
@@ -92,7 +92,7 @@ test-e2e: ## End-to-end with an in-process Temporal server (separate module)
 	cd test/e2e && go test -count=1 ./...
 
 test-agents: ## Strands agent kit tests
-	cd agents && $(PY) -m pytest -q
+	cd agents && $(PY) -P -m pytest -q
 
 test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
@@ -108,10 +108,15 @@ security: ## Pinned security scanners, counts only; ARGS=--details for reports, 
 	@PY=$$(scripts/find-python.sh) || (echo "no Python >= 3.12: brew install python@3.13" && exit 1); \
 	  $$PY scripts/security_scan.py $(ARGS)
 
-lint: ## gofmt + go vet
+ci-performance: ## CI time of the ci workflow against its P99 objective; read-only unless ARGS=--act (spec 313, needs gh)
+	@PY=$$(scripts/find-python.sh) || (echo "no Python >= 3.12: brew install python@3.13" && exit 1); \
+	  $$PY scripts/ci_performance.py $(ARGS)
+
+lint: ## gofmt + go vet + workflow actions pinned to commit SHAs
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
 	go vet ./...
 	go vet -tags intake ./internal/intake/...
+	scripts/check-action-pins.sh
 
 up: ## Start Temporal dev server, flagd and Postgres
 	$(COMPOSE) up -d

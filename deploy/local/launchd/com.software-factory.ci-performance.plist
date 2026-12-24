@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template (spec 313): replace __REPO_DIR__ (a checkout used by this job only) and __HOME__, see docs/ci-performance.md. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.software-factory.ci-performance</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>cd "$1" &amp;&amp; git fetch -q origin main &amp;&amp; git checkout -q --detach origin/main &amp;&amp; exec "$(bash scripts/find-python.sh)" -I scripts/ci_performance.py --act</string>
+		<string>sh</string>
+		<string>__REPO_DIR__</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>GH_PROMPT_DISABLED</key>
+		<string>1</string>
+		<key>PATH</key>
+		<string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>__HOME__/Library/Logs/com.software-factory.ci-performance.log</string>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/Library/Logs/com.software-factory.ci-performance.log</string>
+</dict>
+</plist>

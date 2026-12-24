@@ -1,0 +1,20 @@
+=== RUN   TestSelfProfileRendersEligibleStack
+--- PASS: TestSelfProfileRendersEligibleStack (0.46s)
+=== RUN   TestSelfProfileExampleHoldsPlaceholdersOnly
+--- PASS: TestSelfProfileExampleHoldsPlaceholdersOnly (0.00s)
+=== RUN   TestSelfProfileMutationsAreVisibleInRender
+--- PASS: TestSelfProfileMutationsAreVisibleInRender (0.32s)
+=== RUN   TestSelfProfileOverlayChangesOnlyTheAgentToolchain
+--- PASS: TestSelfProfileOverlayChangesOnlyTheAgentToolchain (0.18s)
+=== RUN   TestFrontierModelDefaultsToOpus
+--- PASS: TestFrontierModelDefaultsToOpus (0.37s)
+=== RUN   TestAgentContextSizeReachesTheContainer
+--- PASS: TestAgentContextSizeReachesTheContainer (0.42s)
+=== RUN   TestTelemetryTopology
+--- PASS: TestTelemetryTopology (0.00s)
+=== RUN   TestTemporalStorageIsolation
+--- PASS: TestTemporalStorageIsolation (0.00s)
+=== RUN   TestComposePortBindingsAreConsistent
+--- PASS: TestComposePortBindingsAreConsistent (0.00s)
+PASS
+ok  	github.com/tmorais/software-factory/deploy/local	1.967s

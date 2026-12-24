@@ -191,10 +191,8 @@ func (a *AppTokenSource) exchange(ctx context.Context) (string, time.Time, error
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		// The body is GitHub's error JSON (no secrets); the JWT is never echoed.
 		e := fmt.Errorf("github app token exchange: %d %s", resp.StatusCode, strings.TrimSpace(string(raw)))
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
-			return "", time.Time{}, NonRetryable("GitHubAppAuthError", e)
-		}
-		return "", time.Time{}, e
+		// A rate limit is returned, not waited out here: the caller holds the token lock.
+		return "", time.Time{}, statusError("GitHubAppAuthError", resp.StatusCode, resp.Header, raw, e)
 	}
 	var out struct {
 		Token     string    `json:"token"`

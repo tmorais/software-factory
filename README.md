@@ -38,7 +38,7 @@ Real adapters landed `tmorais/factory-sandbox#3` end to end with no AWS account 
 | Container CI (`factoryd -ci=container`, exact-SHA checkout, `ci-runner`, GitHub check runs, `ci-runner-selfhost` offline `make verify`) | Built; Auto-Fix healed a failing check on `tmorais/factory-sandbox#2` |
 | Rules-only risk scorer (`factoryd -risk=rules`, GitHub compare diff rules, test-weakening & forbidden-path facts) | Built; live run on `tmorais/factory-sandbox#3` |
 | Cedar policy gate (`factoryd -policy=cedar`, embedded `policies/landing.cedar`, `cedar-go`, [ADR-0018](docs/blueprint/decisions/ADR-0018-cedar-go-in-process-policy-gate.md)) | Built; parity-tested against Go green-lane rule |
-| Serial merge queue `Lander` (`factoryd -lander=github`, per-repo PG advisory lock, update-branch re-verify, pinned squash-merge) | Built; live merge on `tmorais/factory-sandbox#3` |
+| Serial merge queue `Lander` (`factoryd -lander=github`, per-repo PG advisory lock, update-branch re-verify, pinned squash-merge). Each concurrent landing holds one pool connection; raise `pool_max_conns` in `FACTORY_PG_DSN` for more repos at once | Built; live merge on `tmorais/factory-sandbox#3` |
 | Postgres Work Order store (`factoryd -store=postgres`, on in `make up-app`, [ADR-0016](docs/blueprint/decisions/ADR-0016-pgx-postgres-work-order-store.md)) | Built; shared contract suite with memory store |
 | Audit sink (`factoryd -audit=postgres`, append-only SHA-256 hash chain, on in `make up-app`) | Built; `make demo-audit`, `make audit-verify` (`cmd/auditverify`) |
 | OpenTelemetry + Jaeger + Prometheus metrics (`make up-otel`, opt-in, [ADR-0019](docs/blueprint/decisions/ADR-0019-opentelemetry-collector-and-jaeger-local.md)) | Built; GenAI spans redacted by default |
@@ -139,6 +139,8 @@ Each attempt runs inside the existing Temporal agent activity.
 and `FACTORY_MODEL_PROVIDER=ollama`. Leave the legacy `ANTHROPIC_API_KEY` unset.
 Run Ollama with `OLLAMA_NO_CLOUD=1` and pull the writer model with `make ollama-pull`.
 Override `FACTORY_MODEL_ID` for the writer or `FACTORY_FRONTIER_MODEL_ID` for Claude.
+Claude plans and reviews on `claude-opus-5-6` by default, which requires 30-day data retention; a zero-retention
+organization can set `claude-opus-5-5`.
 The writer asks Ollama for a 16,384-token context (`FACTORY_MODEL_CONTEXT_TOKENS`, prompt plus answer);
 it must be larger than `FACTORY_MODEL_MAX_TOKENS`.
 Use `make up-app` to start the services. For host deployments set `FRONTIER_URL`,

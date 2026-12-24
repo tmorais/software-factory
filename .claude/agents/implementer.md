@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implements one GitHub issue as one PR in tmorais/software-factory, in an isolated worktree. Use for every self-contained work item; never for reviewing or merging.
-model: sonnet
+model: claude-sonnet-5-6
 tools: Bash, Read, Edit, Write, Grep, Glob, mcp__codegraph__*, mcp__caveman__caveman_retrieve
 ---
 

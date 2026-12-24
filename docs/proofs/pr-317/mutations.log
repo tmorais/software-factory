@@ -1,0 +1,86 @@
+== M1 refused accepted as completed [internal/agenthttp/runner.go] exit=1
+--- FAIL: TestHybrid (4.42s)
+    --- FAIL: TestHybrid/refused_plan (0.17s)
+    --- FAIL: TestHybrid/refused_implement (0.30s)
+    --- FAIL: TestHybrid/refused_review (0.31s)
+--- FAIL: TestFailureClassification (1.20s)
+    --- FAIL: TestFailureClassification/refused_pushes_nothing (0.28s)
+--- FAIL: TestFailedAttemptsCarryTheirSpend (3.15s)
+    --- FAIL: TestFailedAttemptsCarryTheirSpend/refused/run (0.27s)
+    --- FAIL: TestFailedAttemptsCarryTheirSpend/refused/autofix (0.27s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/agenthttp	23.076s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.468s
+FAIL
+== M2 refused accepted for hybrid roles [internal/agenthttp/runner.go] exit=1
+--- FAIL: TestHybrid (4.37s)
+    --- FAIL: TestHybrid/refused_plan (0.17s)
+    --- FAIL: TestHybrid/refused_implement (0.31s)
+    --- FAIL: TestHybrid/refused_review (0.30s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/agenthttp	22.454s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.483s
+FAIL
+== M3 empty-summary check removed [internal/agenthttp/runner.go] exit=1
+--- FAIL: TestHybrid (4.16s)
+    --- FAIL: TestHybrid/refused_plan_without_summary (0.17s)
+    --- FAIL: TestHybrid/refused_implement_without_summary (0.17s)
+    --- FAIL: TestHybrid/refused_review_without_summary (0.22s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/agenthttp	22.230s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.530s
+FAIL
+== M4 hybrid drops refused stage cost [internal/agenthttp/hybrid.go] exit=1
+--- FAIL: TestHybrid (4.22s)
+    --- FAIL: TestHybrid/refused_plan (0.17s)
+    --- FAIL: TestHybrid/refused_implement (0.17s)
+    --- FAIL: TestHybrid/refused_review (0.22s)
+    --- FAIL: TestHybrid/refused_plan_without_summary (0.16s)
+    --- FAIL: TestHybrid/refused_implement_without_summary (0.17s)
+    --- FAIL: TestHybrid/refused_review_without_summary (0.22s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/agenthttp	22.168s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.488s
+FAIL
+== M5 refused is retryable [internal/agenthttp/runner.go] exit=1
+--- FAIL: TestHybrid (4.20s)
+    --- FAIL: TestHybrid/refused_plan (0.17s)
+    --- FAIL: TestHybrid/refused_implement (0.17s)
+    --- FAIL: TestHybrid/refused_review (0.22s)
+--- FAIL: TestFailureClassification (1.08s)
+    --- FAIL: TestFailureClassification/refused_pushes_nothing (0.19s)
+--- FAIL: TestFailedAttemptsCarryTheirSpend (2.95s)
+    --- FAIL: TestFailedAttemptsCarryTheirSpend/refused/run (0.19s)
+    --- FAIL: TestFailedAttemptsCarryTheirSpend/refused/autofix (0.17s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/agenthttp	22.387s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.501s
+FAIL
+== M6 runner drops refused cost [internal/agenthttp/runner.go] exit=1
+--- FAIL: TestHybrid (4.20s)
+    --- FAIL: TestHybrid/refused_plan (0.17s)
+    --- FAIL: TestHybrid/refused_implement (0.17s)
+    --- FAIL: TestHybrid/refused_review (0.22s)
+--- FAIL: TestFailedAttemptsCarryTheirSpend (2.89s)
+    --- FAIL: TestFailedAttemptsCarryTheirSpend/refused/run (0.17s)
+    --- FAIL: TestFailedAttemptsCarryTheirSpend/refused/autofix (0.17s)
+FAIL
+FAIL	github.com/tmorais/software-factory/internal/agenthttp	22.255s
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.447s
+FAIL
+== M7 handler reports refusal completed [agents/src/factory_agents/dependency_upgrader/handler.py] exit=1
+FAILED tests/test_refusal.py::test_refused_frontier_role[5.0-refused-plan] - ...
+FAILED tests/test_refusal.py::test_refused_frontier_role[5.0-refused-review]
+FAILED tests/test_refusal.py::test_refused_single_provider_run[5.0-refused]
+3 failed, 6 passed in 0.32s
+== M8 handler drops refused cost [agents/src/factory_agents/dependency_upgrader/handler.py] exit=1
+FAILED tests/test_refusal.py::test_refused_frontier_role[5.0-refused-plan] - ...
+FAILED tests/test_refusal.py::test_refused_frontier_role[5.0-refused-review]
+FAILED tests/test_refusal.py::test_refused_single_provider_run[5.0-refused]
+3 failed, 6 passed in 0.21s
+== M9 compose frontier default removed [deploy/local/docker-compose.yml] exit=1
+--- FAIL: TestFrontierModelDefaultsToOpus (0.14s)
+FAIL
+FAIL	github.com/tmorais/software-factory/deploy/local	0.201s
+FAIL
+tree clean

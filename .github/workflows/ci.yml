@@ -31,17 +31,33 @@ jobs:
           --health-cmd "pg_isready -U factory -d factory"
           --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        id: go
         with:
-          go-version-file: go.mod
+          go-version-file: test/e2e/go.mod       # the newer of the two modules, so e2e downloads no second toolchain
+          cache: false                          # restored below; only this job, on main, saves it
+      # A saved key never changes, so the bucket starts a new entry every 3 days. That stays under Go's 5-day
+      # trim of unused build cache entries, and under the repository's 10 GB cache limit.
+      - id: bucket
+        run: echo "id=$(( $(date +%s) / 259200 ))" >> "$GITHUB_OUTPUT"
+      - id: gocache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum', 'test/e2e/go.sum') }}-${{ steps.bucket.outputs.id }}
+          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum', 'test/e2e/go.sum') }}-
       - run: make lint
       - name: Go tests, including the AWS import guard (internal/archtest)
-        run: make test-go
+        run: make test-go GO_TEST_FLAGS=-count=1  # a restored cache must not replay results
       - name: Postgres store contract and audit chain (must run, not skip)
         shell: bash                             # -eo pipefail: a failing test fails the step through tee
         run: |
@@ -57,15 +73,24 @@ jobs:
           grep -q -- '--- PASS: TestKillFlagWithFlagd ' intake.log || { echo "intake flagd test did not run"; exit 1; }
           ! grep -q -- '--- SKIP' intake.log || { echo "an intake test skipped"; exit 1; }
       - run: make test-e2e
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gocache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
   agents:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: pip install -e './agents[local,dev]'
@@ -81,14 +106,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
-      - uses: actions/setup-go@v5
+      - name: AWS unreachable from containers and builds (ADR-0014)
+        run: scripts/ci-check-aws-containers.sh
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+          cache: false                          # the go job is the only writer of the Go cache
       - name: Compose env from .env.example (no secrets)
         run: |
           cp deploy/local/.env.example deploy/local/.env
@@ -115,13 +145,21 @@ jobs:
     # Build the local-profile images (ADR-0014) so a broken Dockerfile fails the PR. Build only, no push.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
       - name: Console unit tests (TypeScript, node:test)
         run: make test-console
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: AWS unreachable from containers and builds (ADR-0014)
+        run: scripts/ci-check-aws-containers.sh
       - name: Build factoryd and agent images
         run: docker compose -f deploy/local/docker-compose.yml --profile app build
       - name: Agent image has no AWS extra and runs as non-root
@@ -157,19 +195,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
+      - name: AWS unreachable from containers and builds (ADR-0014)
+        run: scripts/ci-check-aws-containers.sh
       - run: make test-verify-agent-image
 
   egress:
     # Egress allow-list (local-profile step 12, ADR-0020): denials only, no secrets, no Ollama.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: No AWS credentials, *.amazonaws.com blocked (ADR-0014 fitness function)
+        run: |
+          scripts/ci-no-aws-credentials.sh
+          scripts/ci-block-aws.sh
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: AWS unreachable from containers and builds (ADR-0014)
+        run: scripts/ci-check-aws-containers.sh
       - name: Start the app profile with the default fakes
         run: docker compose -f deploy/local/docker-compose.yml --profile app up -d --build --wait
         env:
@@ -205,6 +255,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+          cache: false                          # the go job is the only writer of the Go cache
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"

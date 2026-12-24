@@ -1,0 +1,28 @@
+go test -count=1 ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.422s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	1.506s
+ok  	github.com/tmorais/software-factory/deploy/local	1.050s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	21.462s
+ok  	github.com/tmorais/software-factory/internal/api	3.339s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.381s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.181s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	20.459s
+ok  	github.com/tmorais/software-factory/internal/forge	1.622s
+ok  	github.com/tmorais/software-factory/internal/killswitch	9.691s
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
+ok  	github.com/tmorais/software-factory/internal/lander	1.587s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.342s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.157s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.072s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.261s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.102s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.181s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.091s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.076s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.159s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	2.393s

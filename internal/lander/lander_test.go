@@ -102,6 +102,14 @@ type ghFake struct {
 	mu       sync.Mutex
 	prs      map[string]*ghPR // "owner/repo#n"
 
+	// onCompare runs (locked) before each compare is answered; a non-nil reply replaces the answer.
+	onCompare func() *mergeReply
+
+	// limit, when set and true for a request, answers it with a secondary rate limit.
+	limit func(*http.Request) bool
+	// tooMany answers a request with a 429 that names no wait.
+	tooMany func(*http.Request) bool
+
 	mergeDelay time.Duration
 	inMerge    map[string]int
 	maxInMerge map[string]int
@@ -143,6 +151,15 @@ func (f *ghFake) reply(w http.ResponseWriter, code int, body any) {
 }
 
 func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
+	if f.limit != nil && f.limit(r) {
+		rep := limitedMerge()[0]
+		f.reply(w, rep.code, rep.body)
+		return
+	}
+	if f.tooMany != nil && f.tooMany(r) {
+		f.reply(w, http.StatusTooManyRequests, "slow down")
+		return
+	}
 	if r.URL.Path == "/graphql" {
 		var req struct {
 			Variables struct {
@@ -176,6 +193,12 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 	case parts[3] == "compare":
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.onCompare != nil {
+			if rep := f.onCompare(); rep != nil {
+				f.reply(w, rep.code, rep.body)
+				return
+			}
+		}
 		head := strings.SplitN(parts[4], "...", 2)[1]
 		behind := 0
 		for k, p := range f.prs {
@@ -946,6 +969,292 @@ func TestUpdatedHeadNeedsApproval(t *testing.T) {
 			res, err := l.Land(t.Context(), selfReq(1, sha2))
 			require.NoError(t, err)
 			require.Equal(t, sha2, res.LandedSHA)
+		})
+	}
+}
+
+// limitedMerge queues one rate-limited answer to the merge PUT.
+func limitedMerge() []mergeReply {
+	return []mergeReply{{403, "You have exceeded a secondary rate limit."}}
+}
+
+// requireDelayed asserts what Temporal records for a rate limit: retryable, with the delay.
+func requireDelayed(t *testing.T, err error) {
+	t.Helper()
+	info := temporal.GetDefaultFailureConverter().ErrorToFailure(err).GetApplicationFailureInfo()
+	require.Equal(t, forge.RateLimitedType, info.GetType(), "%v", err)
+	require.False(t, info.GetNonRetryable())
+	require.Positive(t, info.GetNextRetryDelay().AsDuration())
+}
+
+// spec: S292-5
+// spec: S292-6
+// spec: S292-9
+// spec: S292-10
+func TestRateLimitedMerge(t *testing.T) {
+	long := func(t *testing.T) context.Context {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		t.Cleanup(cancel)
+		return ctx
+	}
+	setup := func(t *testing.T, during func()) (*ghPR, *Lander) {
+		f := newFake(t)
+		p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: limitedMerge()})
+		l, _ := newLander(f, &fakeCI{passed: true})
+		l.Wait = func(context.Context, time.Duration) error { during(); return nil }
+		return p, l
+	}
+	t.Run("waited out, merged once", func(t *testing.T) {
+		waits := 0
+		p, l := setup(t, func() { waits++ })
+		res, err := l.Land(long(t), req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, sha1, res.LandedSHA)
+		require.Equal(t, 1, waits)
+		require.Equal(t, []any{sha1, sha1}, mergeShas(p), "one rejected PUT, one applied")
+		require.True(t, p.merged)
+	})
+	t.Run("too long for the deadline, the activity retry merges once", func(t *testing.T) {
+		p, l := setup(t, func() { t.Fatal("must not wait") })
+		_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+		requireDelayed(t, err) // not BaseProtection
+		require.False(t, p.merged)
+
+		res, err := l.Land(context.Background(), req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, sha1, res.LandedSHA)
+		require.Len(t, mergeShas(p), 2)
+	})
+	t.Run("heartbeats continue while waiting", func(t *testing.T) {
+		ctx := long(t)
+		beats := make(chan struct{})
+		_, l := setup(t, nil)
+		l.HeartbeatEvery = time.Millisecond
+		l.Heartbeat = func(context.Context) {
+			select {
+			case beats <- struct{}{}: // delivered only while the wait below is receiving
+			default:
+			}
+		}
+		beatDuringWait := false
+		l.Wait = func(context.Context, time.Duration) error {
+			select {
+			case <-beats:
+				beatDuringWait = true
+			case <-time.After(5 * time.Second):
+			}
+			return nil
+		}
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.True(t, beatDuringWait)
+	})
+	t.Run("rate limit from re-verification reaches Temporal", func(t *testing.T) {
+		f := newFake(t)
+		f.add("o/r", 1, ghPR{head: sha1, behind: 1})
+		limited := temporal.NewApplicationErrorWithOptions("limited", forge.RateLimitedType,
+			temporal.ApplicationErrorOptions{NextRetryDelay: time.Minute})
+		l, _ := newLander(f, &fakeCI{err: limited})
+		_, err := l.Land(long(t), req("o/r", 1, sha1))
+		requireDelayed(t, err)
+	})
+	// spec: S292-15
+	t.Run("the slot is held through the wait", func(t *testing.T) {
+		var l *Lander
+		waited := false
+		_, l = setup(t, func() {
+			waited = true
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+			defer cancel()
+			_, err := l.Locker.Acquire(ctx, "o/r")
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		})
+		_, err := l.Land(long(t), req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.True(t, waited)
+	})
+	t.Run("kill switch turned on during the wait", func(t *testing.T) {
+		kill := &flagKill{}
+		p, l := setup(t, func() { kill.on.Store(true) })
+		l.Kill = kill
+		_, err := l.Land(long(t), req("o/r", 1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.Len(t, mergeShas(p), 1, "no second PUT")
+		require.False(t, p.merged)
+	})
+}
+
+// spec: S292-11
+func TestBaseIsCheckedAgainAfterARateLimitedMerge(t *testing.T) {
+	// setup rate limits the first merge PUT and runs during inside the wait, holding the fake's lock.
+	setup := func(t *testing.T, repo string, during func(f *ghFake, p *ghPR)) (context.Context, *ghFake, *ghPR, *fakeCI, *Lander) {
+		f := newFake(t)
+		p := f.add(repo, 1, ghPR{head: sha1, updateTo: sha2, mergeQueue: limitedMerge()})
+		ci := &fakeCI{passed: true}
+		l, _ := newLander(f, ci)
+		var once sync.Once
+		l.Wait = func(context.Context, time.Duration) error {
+			once.Do(func() {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				during(f, p)
+			})
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		t.Cleanup(cancel)
+		return ctx, f, p, ci, l
+	}
+	baseMoves := func(_ *ghFake, p *ghPR) { p.behind = 1 }
+
+	t.Run("moved base is updated, reverified and merged once", func(t *testing.T) {
+		ctx, _, p, ci, l := setup(t, "o/r", baseMoves)
+		res, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, []any{sha1, sha2}, mergeShas(p), "the old head is not resent")
+		require.Equal(t, 1, p.updateCalls)
+		require.Equal(t, []string{sha2}, ci.calls)
+		require.Equal(t, sha2, res.LandedSHA)
+	})
+	t.Run("unmoved base is merged once", func(t *testing.T) {
+		compares := 0
+		ctx, _, p, ci, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+			f.onCompare = func() *mergeReply { compares++; return nil }
+		})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		require.NoError(t, err)
+		require.Equal(t, 1, compares, "the base is checked before the resend")
+		require.Equal(t, []any{sha1, sha1}, mergeShas(p))
+		require.Zero(t, p.updateCalls)
+		require.Empty(t, ci.calls)
+	})
+	t.Run("kill switch turned on during the base check", func(t *testing.T) {
+		kill := &flagKill{}
+		ctx, _, p, _, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+			f.onCompare = func() *mergeReply { kill.on.Store(true); return nil }
+		})
+		l.Kill = kill
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "KillSwitch", typ)
+		require.Len(t, mergeShas(p), 1, "no second PUT")
+	})
+	t.Run("rate-limited base check keeps its delay", func(t *testing.T) {
+		ctx, _, p, _, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+			f.onCompare = func() *mergeReply { return &limitedMerge()[0] }
+		})
+		_, err := l.Land(ctx, req("o/r", 1, sha1))
+		requireDelayed(t, err)
+		require.Len(t, mergeShas(p), 1, "no second PUT")
+	})
+	// 422 and 409 on the merge PUT mean something else; from the base check they keep their own type.
+	for _, code := range []int{http.StatusConflict, http.StatusUnprocessableEntity, http.StatusInternalServerError} {
+		t.Run(fmt.Sprintf("base check answers %d", code), func(t *testing.T) {
+			ctx, _, p, _, l := setup(t, "o/r", func(f *ghFake, _ *ghPR) {
+				f.onCompare = func() *mergeReply { return &mergeReply{code, "compare failed"} }
+			})
+			_, err := l.Land(ctx, req("o/r", 1, sha1))
+			var he *forge.HTTPError
+			require.ErrorAs(t, err, &he)
+			require.Equal(t, code, he.Status)
+			require.Contains(t, he.Path, "/compare/")
+			var ae *temporal.ApplicationError
+			if errors.As(err, &ae) {
+				require.Equal(t, "GitHubClientError", ae.Type())
+			}
+			require.Len(t, mergeShas(p), 1, "no second PUT")
+		})
+	}
+	t.Run("self-hosted landing with a moved base needs fresh approval", func(t *testing.T) {
+		ctx, _, p, _, l := setup(t, killswitch.DefaultSelfRepo, baseMoves)
+		l.Kill = killswitch.Static{}
+		_, err := l.Land(ctx, selfReq(1, sha1))
+		typ, _ := errTypeOf(t, err)
+		require.Equal(t, "HeadMoved", typ)
+		require.Equal(t, []any{sha1}, mergeShas(p))
+		require.False(t, p.merged)
+	})
+}
+
+// The reads that explain a 405 must not turn a rate limit into ChecksTimeout.
+//
+// spec: S292-14
+func TestRateLimitedReadsAfterARefusedMergeStayRetryable(t *testing.T) {
+	refused := []mergeReply{{405, "Required status check is expected."}}
+	for _, tc := range []struct {
+		name, suffix string
+		behind       int
+	}{
+		{"check runs", "/check-runs", 0},
+		{"required checks on the updated head", "/graphql", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.red = true
+			p := f.add("o/r", 1, ghPR{head: sha1, behind: tc.behind, updateTo: sha2, mergeQueue: refused})
+			f.limit = func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, tc.suffix) }
+			l, _ := newLander(f, &fakeCI{passed: true})
+			_, err := l.Land(context.Background(), req("o/r", 1, sha1))
+			requireDelayed(t, err)
+			require.Len(t, p.calls(), 1, "not polled again")
+		})
+	}
+}
+
+// A wait spent on the check-runs read must not by itself use up ChecksTimeout.
+//
+// spec: S292-16
+func TestRateLimitWaitAfterARefusedMergeIsFollowedByAnotherAttempt(t *testing.T) {
+	f := newFake(t)
+	p := f.add("o/r", 1, ghPR{head: sha1, mergeQueue: []mergeReply{{405, "Required status check is expected."}}})
+	limited := false
+	f.limit = func(r *http.Request) bool {
+		hit := !limited && strings.HasSuffix(r.URL.Path, "/check-runs")
+		limited = limited || hit
+		return hit
+	}
+	l, _ := newLander(f, &fakeCI{passed: true})
+	l.ChecksTimeout = 200 * time.Millisecond
+	l.Wait = func(context.Context, time.Duration) error { time.Sleep(2 * l.ChecksTimeout); return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+
+	res, err := l.Land(ctx, req("o/r", 1, sha1))
+	require.NoError(t, err)
+	require.Equal(t, sha1, res.LandedSHA)
+	require.Len(t, p.calls(), 2)
+}
+
+// A 429 that names no wait is not waited out, so the polling after a 405 reads again.
+//
+// spec: S292-14
+func TestBareTooManyRequestsAfterARefusedMergeIsPolledAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name, suffix string
+		behind       int
+		head         string
+	}{
+		{"check runs", "/check-runs", 0, sha1},
+		{"required checks on the updated head", "/graphql", 1, sha2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.optional = tc.behind > 0 // the red check on the updated head is not a required one
+			p := f.add("o/r", 1, ghPR{head: sha1, behind: tc.behind, updateTo: sha2,
+				mergeQueue: []mergeReply{{405, "Required status check is expected."}}})
+			limited := false
+			f.tooMany = func(r *http.Request) bool {
+				hit := !limited && strings.HasSuffix(r.URL.Path, tc.suffix)
+				limited = limited || hit
+				return hit
+			}
+			l, _ := newLander(f, &fakeCI{passed: true})
+			res, err := l.Land(context.Background(), req("o/r", 1, sha1))
+			require.NoError(t, err)
+			require.True(t, limited)
+			require.Equal(t, tc.head, res.LandedSHA)
+			require.Len(t, p.calls(), 2)
 		})
 	}
 }
