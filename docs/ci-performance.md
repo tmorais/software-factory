@@ -13,21 +13,25 @@ After a change that fixes CI time, move `BASELINE` in the script so older runs s
 
 ## Hourly job (macOS, manual step)
 
-Do not install it until #311 has merged and `BASELINE` holds its merge time (see the #313 comments).
-
 The job runs every hour with `--act`. On a breach it opens one issue, or comments on the open one once a day, and
 runs one unattended agent that comments a proposed fix there. The agent is Claude Code (`claude`, logged in) with
 Read, Grep and Glob only, on a temporary copy of `origin/main`. Each run is capped at 15 minutes and 3 USD, with at
 most 3 runs per issue. Nothing applies the proposal. To ask again, delete the proposal comment and
-`.ci-performance/cache/agent-<issue>.attempts`.
+`.ci-performance/cache/agent-<issue>.attempts` in the job's clone.
 
-Add a new issue to the project by hand (ADR-0021). Run these from the main checkout, not a worktree, after
-`make setup`:
+The job uses your `claude` and `gh` logins and posts under your account, without a kill-switch check
+([ADR-0030](blueprint/decisions/ADR-0030-unattended-ci-investigator.md)). Add a new issue to the project by hand
+(ADR-0021).
+
+Run it from a dedicated clone, never a developer checkout or worktree: before each run it moves the clone to
+`origin/main` (detached). It needs Python 3.12+ on the job's `PATH`, not `make setup`.
 
 ```sh
+D=~/.software-factory/ci-performance
+git clone https://github.com/tmorais/software-factory.git "$D"
 P=~/Library/LaunchAgents/com.software-factory.ci-performance.plist
-sed -e "s#__REPO_DIR__#$PWD#g" -e "s#__HOME__#$HOME#g" \
-  deploy/local/launchd/com.software-factory.ci-performance.plist > "$P"
+sed -e "s#__REPO_DIR__#$D#g" -e "s#__HOME__#$HOME#g" \
+  "$D/deploy/local/launchd/com.software-factory.ci-performance.plist" > "$P"
 launchctl bootstrap "gui/$(id -u)" "$P"
 ```
 

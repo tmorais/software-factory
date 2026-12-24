@@ -21,12 +21,13 @@ import subprocess  # nosec B404
 import sys
 import tarfile
 import tempfile
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 # Runs older than this are ignored. A change that fixes CI time moves it.
-BASELINE = "2026-12-11T00:00:00Z"
+BASELINE = "2026-12-24T00:02:37Z"
 OBJECTIVE_SECONDS = 360
 SAMPLE = 10  # also the minimum: fewer is "insufficient data", and the P99 of 10 runs is the slowest one
 TREND_DAYS = 14
@@ -295,7 +296,8 @@ def render_html(repo: str, pr: dict[str, Any], main: dict[str, Any], now: dateti
 
 def _code(name: str) -> str:
     """A job name comes from a pull request's workflow file: keep it inside one short code span."""
-    return "`" + (re.sub(r"[`\x00-\x1f\x7f]+", " ", name).strip()[:80] or "?") + "`"
+    # No angle brackets either: a marker is matched as raw text, code span or not.
+    return "`" + (re.sub(r"[`<>\x00-\x1f\x7f]+", " ", name).strip()[:80] or "?") + "`"
 
 
 def breach_text(pr: dict[str, Any], now: datetime) -> str:
@@ -391,14 +393,24 @@ def _sanitizer():
     return module
 
 
+# The comment goes out under the owner's account, so nothing in it may read as the owner deciding something.
+_AUTHORITY = re.compile(r"(?i)(?:approv|decision|lgtm)\w*|needs[\W_]*human")
+
+
 def publishable(text: str, export: Path) -> str:
-    """Agent output as a public comment: no secrets or local paths, no mentions, no forged markers."""
+    """Agent output as a block quote for a public comment: no secrets, local paths, mentions, HTML or markers, and
+    no wording of a decision or approval."""
+    # Fold look-alike forms and drop invisible characters first, so they cannot split a secret or a word.
+    text = "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf")
     for path in (str(export.resolve()), str(export)):
         text = text.replace(path + "/", "").replace(path, ".")
     sp = _sanitizer()
     host = sp.host_rule(sp.hostnames([]))
     text = sp.redact(text, [*sp.RULES, *([host] if host else [])])[0]
-    return re.sub(r"@(?=[\w-])", "@\u200b", text).replace("<!--", "<! --")[:60000].strip()
+    text = re.sub(r"&(?=#?\w+;)", "&amp;", text).replace("<", "&lt;")  # tags and entities show as written
+    text = _AUTHORITY.sub("[removed]", text)
+    text = re.sub(r"@(?=[\w-])", "@\u200b", text).strip()
+    return "\n".join(f"> {line}" for line in text.splitlines())[:60000]
 
 
 def investigate(gh: Runner, repo: str, number: int, pr: dict[str, Any], state: Path, agent: Agent,
@@ -420,8 +432,9 @@ def investigate(gh: Runner, repo: str, number: int, pr: dict[str, Any], state: P
         proposal = publishable(agent(prompt, root), root)
     if not proposal:
         raise ValueError("the agent returned nothing")
-    body = (f"{PROPOSAL_MARKER}\n**Proposed fix** from an unattended read-only agent. It is unverified: check it "
-            f"before acting.\n\n{proposal}\n")
+    body = (f"{PROPOSAL_MARKER}\n**Agent text: proposed fix.** The quoted text below was written by an unattended "
+            f"read-only agent, not by the owner or a reviewer (ADR-0030). It is unverified: check it before acting.\n\n"
+            f"{proposal}\n")
     gh(["api", "-X", "POST", comments, "-f", f"body={body}"])
     print(f"posted a proposal on issue #{number}")
 

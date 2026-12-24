@@ -3,14 +3,15 @@
 | Field | Value |
 |---|---|
 | Issue | #313 |
-| Pillar / ADR | P11 / ADR-0021 |
+| Pillar / ADR | P11 / ADR-0021, ADR-0030 |
 | Status | Implemented |
 
 ## Problem
 CI time of pull requests went from about 4 to 10 minutes and nothing flagged it (#308). The owner needs a
 measure of CI time against an objective, an alert when it is missed, and a proposed fix without asking (P11).
-The owner's comment of 2026-12-23 on #313 replaces the issue's sample of 100, minimum of 20, daily schedule and
-"no agents" line.
+A coordinator note of 2026-12-23 on #313, relaying the owner's chat request, replaces the issue's sample of 100,
+minimum of 20, daily schedule and "no agents" line. The owner then accepted the unattended use of their credentials
+([ADR-0030](../blueprint/decisions/ADR-0030-unattended-ci-investigator.md)).
 
 ## Scope
 - **In:** `scripts/ci_performance.py` (stdlib, reads GitHub through `gh api`, writes one offline HTML file), an
@@ -37,7 +38,7 @@ of a job that was not skipped, so queue time counts. The job that completed then
 runs is the slowest one. Fewer than 10 is "insufficient data". Pushes to `main` are computed the same way and
 reported apart.
 
-**Window.** Runs created at or after `BASELINE` (`2026-12-11T00:00:00Z`, moved by the fix that changes CI).
+**Window.** Runs created at or after `BASELINE` (`2026-12-24T00:02:37Z`, moved by the fix that changes CI).
 Per event, the script reads back until it has 10 qualifying runs and has covered the trend span of 14 UTC days
 (today included), never past the baseline. Job timings and the last finisher use the objective's sample.
 
@@ -58,8 +59,9 @@ author) exists:
   --max-budget-usd 3 --output-format json`, prompt on stdin, 900 s limit. The environment keeps only `HOME`, `PATH`,
   `USER`, `LANG`, `TMPDIR` and Claude's own login variables.
 - The prompt holds the percentiles, and per-job figures for names that the workflow in the export declares.
-- The reply is redacted (the rules of `scripts/sanitize_proof.py`, export paths, mentions, HTML comments), cut at
-  60 000 characters and posted as the proposal.
+- The reply is folded to NFKC without invisible characters and redacted (the rules of `scripts/sanitize_proof.py`,
+  export paths, mentions, HTML tags and entities). Wording of an approval or decision is removed, since the comment
+  carries the owner's name. It is block-quoted, cut at 60 000 characters and posted under a label naming it agent text.
 - A failed, unfinished or empty run posts nothing. `<cache-dir>/agent-<issue>.attempts` counts runs; after 3 no
   more are started for that issue.
 
@@ -134,7 +136,8 @@ author) exists:
 - **Given** the make target and the launchd template
 - **When** they are read
 - **Then** the make target never passes `--act`, the template is a valid plist that runs the script with `--act`
-  every hour, and it holds placeholders instead of local paths
+  every hour after moving its checkout to `origin/main` (not running if that fails), and it holds placeholders instead
+  of local paths
 - **Test level:** unit
 
 ### S313-12: one proposal per issue
@@ -161,6 +164,13 @@ author) exists:
 - **Given** a reply holding a token, local paths, an email, a mention and our marker
 - **When** it is posted
 - **Then** none of them appears in the comment
+- **Test level:** unit
+
+### S313-18: agent text cannot pass as the owner's
+- **Given** a reply with wording of an owner decision or approval, and job names holding an HTML comment marker
+- **When** the comments are posted
+- **Then** the whole reply is block-quoted under a label naming it agent text, that wording is removed, and no job name
+  forms a comment marker
 - **Test level:** unit
 
 ### S313-16: failed agent run
