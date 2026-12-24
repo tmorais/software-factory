@@ -100,7 +100,7 @@ def _run(payload: dict, agent: Agent, cfg: ModelConfig, order_id: str, limit: fl
                                        for k in ("inputTokens", "outputTokens")):
             raise RuntimeError("missing hybrid token usage")
         cost = guard.charge_usage(usage)
-        status = "completed"
+        status = "refused" if result.stop_reason == "refusal" else "completed"
     except BudgetExceeded as e:
         cost, status = guard.spent_usd, f"budget-exceeded: {e}"
     return {

@@ -290,6 +290,10 @@ func TestFailureClassification(t *testing.T) {
 			_ = os.WriteFile(filepath.Join(p["workspace"].(string), "x"), []byte("x"), 0o644)
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "budget-exceeded: spent $6 of $5"})
 		}, nil, "AgentNotCompleted"},
+		{"refused pushes nothing", func(w http.ResponseWriter, p map[string]any) { // spec: S315-5
+			_ = os.WriteFile(filepath.Join(p["workspace"].(string), "x"), []byte("x"), 0o644)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "refused", "summary": "APPROVE"})
+		}, nil, "AgentNotCompleted"},
 		{"empty plan", nil, func(w workorder.WorkOrder) workorder.WorkOrder { w.Plan.Units = nil; return w }, "EmptyPlan"},
 		{"unsafe id", nil, func(w workorder.WorkOrder) workorder.WorkOrder { w.ID = "../etc"; return w }, "BadWorkOrderID"},
 	}
@@ -353,6 +357,10 @@ func TestFailedAttemptsCarryTheirSpend(t *testing.T) { // spec: S66-3, S66-7
 			writeFile(p)
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "budget-exceeded: spent $6 of $5", "cost_usd": 6.0})
 		}, false, 6, true, "AgentNotCompleted"},
+		{"refused", func(w http.ResponseWriter, p map[string]any) { // spec: S315-5
+			writeFile(p)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "refused", "cost_usd": 1.25})
+		}, false, 1.25, true, "AgentNotCompleted"},
 		{"no changes", func(w http.ResponseWriter, _ map[string]any) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "cost_usd": 2.25})
 		}, false, 2.25, true, "NoChanges"},

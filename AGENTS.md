@@ -117,7 +117,7 @@ below apply to ordinary PRs, including the separate publication PR.
 - **Orca workers (ADR-0022).** Every agent that implements, changes, reviews or merges a PR starts as an Orca worker, so it is
   visible and tracked.
   Claude implementer (one worktree per issue; spec names the issue and points at `.claude/agents/implementer.md`): create the
-  Orca worktree, then run in it `orca terminal create --worktree <selector> --title <name> --command "claude --agent implementer --model claude-sonnet-5-5" --json`,
+  Orca worktree, then run in it `orca terminal create --worktree <selector> --title <name> --command "claude --agent implementer --model claude-sonnet-5-6" --json`,
   then `orca orchestration worker-start --terminal <handle> --spec-file <spec> --task-title <title>`. This runs the trimmed
   `implementer` agent (6 tools, 18.3K starting context vs 50.9K median for `general-purpose`, #174).
   Codex implementer: `orca orchestration worker-start --spec-file <spec> --agent codex --worktree new-child`.
