@@ -35,22 +35,16 @@ func (s *Server) intakeRoutes(mux *http.ServeMux) {
 // ownerOnly admits the owner token alone; the reviewer's delegation does not reach the inbox
 // (ADR-0028). It runs before the body is read or a candidate is looked up.
 func (s *Server) ownerOnly(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		token, ok := bearer(r)
-		if ok && s.Decisions.isOwner(token) {
-			next(w, r)
-			return
-		}
-		status, reason := http.StatusUnauthorized, "owner token required"
-		if ok {
-			status, reason = http.StatusForbidden, "forbidden"
-		}
+	gated := requireToken(s.Decisions.isOwner, func(w http.ResponseWriter, r *http.Request, status int, reason string) {
 		if r.Method == http.MethodPost && r.PathValue("id") != "" {
 			s.denyIntake(w, r, status, reason)
 			return
 		}
 		writeJSON(w, status, problem{Error: reason})
+	}, next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		gated(w, r)
 	}
 }
 
@@ -100,13 +94,20 @@ func (s *Server) denyIntake(w http.ResponseWriter, r *http.Request, status int, 
 	if token, ok := bearer(r); ok && s.Decisions.isOwner(token) {
 		actor = "owner"
 	}
+	s.denyAudited(w, r, &s.denied, status, reason, playbook.AuditEvent{Type: "intake.denied", Attrs: map[string]string{
+		"candidate": id, "actor": actor, "action": "decide"}})
+}
+
+// denyAudited records a refusal before answering; without the record it answers 503. The owner's refusals are
+// always recorded, everyone else's are bounded by window.
+func (s *Server) denyAudited(w http.ResponseWriter, r *http.Request, window *denials, status int, reason string, ev playbook.AuditEvent) {
 	now := time.Now().UTC()
 	emit := func(suppressed int) error {
 		if s.DecisionAudit == nil {
 			return errors.New("no audit sink")
 		}
-		ev := playbook.AuditEvent{Type: "intake.denied", At: now, Attrs: map[string]string{
-			"candidate": id, "actor": actor, "action": "decide", "status": strconv.Itoa(status)}}
+		ev.At, ev.Attrs["status"] = now, strconv.Itoa(status)
+		delete(ev.Attrs, "suppressed") // a retried emit must not keep an earlier count
 		if suppressed > 0 {
 			ev.Attrs["suppressed"] = strconv.Itoa(suppressed)
 		}
@@ -116,10 +117,10 @@ func (s *Server) denyIntake(w http.ResponseWriter, r *http.Request, status int, 
 		return s.DecisionAudit.Emit(ctx, ev)
 	}
 	var err error
-	if actor == "owner" {
+	if ev.Attrs["actor"] == "owner" {
 		err = emit(0)
 	} else {
-		err = s.denied.record(status, now, emit)
+		err = window.record(status, now, emit)
 	}
 	if err != nil {
 		status, reason = http.StatusServiceUnavailable, "decision audit unavailable"

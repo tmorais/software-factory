@@ -13,6 +13,9 @@ var (
 	principalPattern = regexp.MustCompile(`^agent://factory/[a-z0-9-]+@[a-z0-9-]+$`)
 )
 
+// ValidID reports whether id has the Work Order ID format.
+func ValidID(id string) bool { return idPattern.MatchString(id) }
+
 // ValidationError lists every rule a Work Order breaks, so callers fix all at once.
 type ValidationError struct {
 	Problems []string

@@ -544,6 +544,21 @@ stable for a static set. A Work Order updated between two page loads can move ac
   `host-edge` publishes `127.0.0.1:${FACTORY_CONSOLE_PORT:-8088}` (open `http://127.0.0.1:8088/`). `make egress-check` proves the console cannot reach the internet or
   any peer but factoryd, runs as uid 10001 on a read-only root, refuses `POST /v1`, and is published on loopback only by `host-edge`.
 
+## Submission and decision tokens (spec 320)
+
+`POST /v1/workorders` and `POST /v1/workorders/{id}/decision` need a bearer token: the owner's, or the reviewer's for
+feature, refactor and bugfix at A0 through A2. factoryd holds only the SHA-256 digests and no other container is given
+anything.
+
+- `make up-app`, `make up-otel` and `make run` use `FACTORY_DECISION_OWNER_SHA256` from the shell or
+  `deploy/local/.env`. With none set, `scripts/demo-token.sh` creates a throwaway token for the stack in the
+  git-ignored `deploy/local/.demo-token`; `make demo-create` and `make demo-sandbox` pass it to `curl` on stdin, and
+  `make down` removes it. That token is a full owner token: set your own digest on any stack with real credentials.
+- With your own digest: `make demo-create KEYCHAIN=<item>`.
+- Starting the stack with `docker compose` directly sets no throwaway token.
+- `scripts/console-demo.sh` keeps a token of its own in its state directory.
+- `make egress-check` checks that no submission or decision without a token is accepted.
+
 ## Feedback intake (spec 278, ADR-0028)
 
 A private inbox: you record feedback, decide on it, and only the text you approve becomes a GitHub issue. Off by default.

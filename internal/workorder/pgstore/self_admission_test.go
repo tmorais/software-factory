@@ -3,6 +3,7 @@ package pgstore_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -50,8 +52,9 @@ func instance(t *testing.T, cfgStore *pgstore.Store) (http.Handler, *spyRunner) 
 	spy := &spyRunner{}
 	s := &api.Server{
 		Store: cfgStore, Runner: spy, Now: time.Now, SelfModel: func(context.Context) error { return nil },
-		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Adapters: api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true},
+		Decisions: ownerAuth,
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Adapters:  api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true},
 	}
 	return s.Handler(), spy
 }
@@ -99,7 +102,7 @@ func race(t *testing.T, posts ...post) []int {
 		go func() {
 			defer wg.Done()
 			rr := httptest.NewRecorder()
-			req := httptest.NewRequest("POST", "/v1/workorders", bytes.NewReader(body(t, p.id, p.repo)))
+			req := asOwner(httptest.NewRequest("POST", "/v1/workorders", bytes.NewReader(body(t, p.id, p.repo))))
 			ready.Done()
 			<-barrier
 			p.handler.ServeHTTP(rr, req)
@@ -289,8 +292,9 @@ func scripted(t *testing.T, st *pgstore.Store, r api.Runner) http.Handler {
 	t.Helper()
 	return (&api.Server{
 		Store: st, Runner: r, Now: time.Now, SelfModel: func(context.Context) error { return nil },
-		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Adapters: api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true},
+		Decisions: ownerAuth,
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Adapters:  api.AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true},
 	}).Handler()
 }
 
@@ -304,7 +308,7 @@ func TestSelfRefusalFreesSlot(t *testing.T) {
 	defer cancel()
 	refuse := &scriptRunner{err: fmt.Errorf("invalid: %w", api.ErrStartRefused), onCall: cancel}
 	rr := httptest.NewRecorder()
-	scripted(t, a, refuse).ServeHTTP(rr, httptest.NewRequestWithContext(ctx, "POST", "/v1/workorders", bytes.NewReader(body(t, "wo-2026-000301", "tmorais/software-factory"))))
+	scripted(t, a, refuse).ServeHTTP(rr, asOwner(httptest.NewRequestWithContext(ctx, "POST", "/v1/workorders", bytes.NewReader(body(t, "wo-2026-000301", "tmorais/software-factory")))))
 	require.Equal(t, http.StatusBadGateway, rr.Code)
 	got, err := a.Get(context.Background(), "wo-2026-000301")
 	require.NoError(t, err)
@@ -328,7 +332,7 @@ func TestSelfRetryRefusalKeepsSlot(t *testing.T) {
 	}}
 	runner.err = errors.New("retry after a committed attempt: permission denied")
 	rr := httptest.NewRecorder()
-	scripted(t, a, runner).ServeHTTP(rr, httptest.NewRequest("POST", "/v1/workorders", bytes.NewReader(body(t, "wo-2026-000401", "tmorais/software-factory"))))
+	scripted(t, a, runner).ServeHTTP(rr, asOwner(httptest.NewRequest("POST", "/v1/workorders", bytes.NewReader(body(t, "wo-2026-000401", "tmorais/software-factory")))))
 	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
 	got, err := a.Get(context.Background(), "wo-2026-000401")
 	require.NoError(t, err)
@@ -383,4 +387,13 @@ func TestSelfSlotLocaleIndependent(t *testing.T) {
 	wo.ID, wo.Target.Repo = "wo-tr-2", "TMORAIS/SOFTWARE-FACTORY"
 	_, err = s.Create(ctx, wo)
 	require.ErrorIs(t, err, workorder.ErrSlotBusy)
+}
+
+var ownerToken = strings.Repeat("a", 64)
+
+var ownerAuth = api.DecisionAuth{OwnerSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(ownerToken)))}
+
+func asOwner(req *http.Request) *http.Request {
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	return req
 }

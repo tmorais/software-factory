@@ -57,6 +57,11 @@ port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 # curl never follows redirects or proxies: the destination is exactly $API.
 http() { curl -s --noproxy '*' --max-time 10 "$@"; }
 
+# The demo stack has its own throwaway owner token, whatever this shell or deploy/local/.env configures.
+demo_token() {
+  FACTORY_DECISION_OWNER_SHA256= KEYCHAIN= DEMO_ENV_FILE=/dev/null DEMO_TOKEN_FILE="$STATE_DIR/token" scripts/demo-token.sh "$1"
+}
+
 # verify_stack fails closed unless the target is the demo's own, healthy stack with exactly one worker, ours.
 verify_stack() {
   command -v docker >/dev/null || die "docker is required to verify the demo stack"
@@ -173,7 +178,8 @@ case "${1:-}" in
       sleep 1
     done
     # env -i: the worker inherits no credentials. Adapters are pinned on the command line, not read from env.
-    env -i PATH="$PATH" HOME="$HOME" "$bin" "${FACTORYD_FLAGS[@]}" &
+    digest=$(demo_token digest)
+    env -i PATH="$PATH" HOME="$HOME" FACTORY_DECISION_OWNER_SHA256="$digest" "$bin" "${FACTORYD_FLAGS[@]}" &
     echo $! >"$STATE_DIR/factoryd.pid"
     start_console
     echo "console-demo: private stack up. Console v1 http://127.0.0.1:$P_CONSOLE/  Temporal http://127.0.0.1:$P_UI/"
@@ -189,7 +195,7 @@ case "${1:-}" in
       tpl="${TEMPLATES[$((i % ${#TEMPLATES[@]}))]}"
       id=$(free_id)
       sed -E "s/\"id\": *\"wo-[0-9]{4}-[0-9]{6}\"/\"id\": \"$id\"/" "$tpl" |
-        http -f -XPOST "$API/v1/workorders" -H 'content-type: application/json' --data @- >/dev/null ||
+        http -f -XPOST "$API/v1/workorders" -H @<(demo_token header) -H 'content-type: application/json' --data @- >/dev/null ||
         die "submit of $id failed; stopping at $i of $n"
       echo "submitted $id ($(basename "$tpl" .json)) SIMULATED"
     done
@@ -208,8 +214,8 @@ EOF
     verify_stack
     status=$(http -f "$API/v1/workorders/$id" | jq -r .status) || die "cannot read $id"
     [ "$status" = awaiting-human ] || die "$id is '$status', not awaiting-human"
-    http -f -XPOST "$API/v1/workorders/$id/decision" -H 'content-type: application/json' \
-      --data "{\"approve\":$ok,\"by\":\"demo-operator\",\"reason\":\"console demo\"}" >/dev/null || die "decision for $id failed"
+    http -f -XPOST "$API/v1/workorders/$id/decision" -H @<(demo_token header) -H 'content-type: application/json' \
+      --data "{\"approve\":$ok,\"by\":\"owner\",\"reason\":\"console demo\"}" >/dev/null || die "decision for $id failed"
     echo "$id: $verdict sent"
     ;;
   *)

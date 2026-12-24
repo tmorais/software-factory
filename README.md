@@ -109,15 +109,21 @@ Flip the kill switch: set `defaultVariant` to `"on"` for `factory-kill-global` (
 `factory-kill-self-hosting`) in `deploy/flags/factory-flags.flagd.json` (flagd hot-reloads), then submit or advance a
 Work Order.
 
-Human gate demo: `go run ./cmd/factoryd -agent=fake -fake-risk=medium`, submit a Work Order with `risk_ceiling: medium`, then:
+Human gate demo: `FACTORY_AGENT=fake make run` (add `-fake-risk=medium` to `go run ./cmd/factoryd` for a gate), submit a
+Work Order with `risk_ceiling: medium`, then:
 
 ```bash
-curl -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"thiago"}'
+scripts/demo-token.sh header | curl -H @- -XPOST localhost:8080/v1/workorders/wo-2026-000123/decision -d '{"approve":true,"by":"owner"}'
 ```
 
-The demo uses an external target. For self-hosted decisions, `factoryd` requires a separate bearer credential per
-principal (`owner` vs `reviewer`, stored only as SHA-256 digests), the current `head_sha`, and a `proof_ref` digest on
-approval. Both identities default to disabled. See [decision setup and trust boundaries](docs/specs/69-decision-identity.md#contract).
+Submitting and deciding need a bearer token: the owner's, or the reviewer's for feature, refactor and bugfix at A0
+through A2. `by` is the token's identity. `factoryd` holds only SHA-256 digests (`FACTORY_DECISION_OWNER_SHA256`,
+`FACTORY_DECISION_REVIEWER_SHA256`). `make up-app`, `make up-otel`, `make run` and the console demo use the configured
+owner digest, and otherwise generate a throwaway token for that stack, which `make down` removes. With your own digest,
+keep the token in the macOS Keychain and pass `KEYCHAIN=<item>` to `make demo-create` or `make demo-sandbox`. Set your
+own digest on any stack with real credentials. For `tmorais/software-factory`, a decision also needs the current
+`head_sha` and, on approval, `proof_ref`. See the [token rule](docs/specs/320-decision-auth.md#contract) and
+[decision evidence](docs/specs/69-decision-identity.md#contract).
 
 ## Architecture
 
