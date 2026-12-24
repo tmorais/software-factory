@@ -61,7 +61,8 @@ the wait and the `*HTTPError` as its cause, so `errors.As` still finds the statu
   then the kill check, which stays last. A head that is now behind is not resent; `Land` updates and reverifies it
   as for any moved base (a self-hosted landing then needs fresh approval). If the compare fails or is itself
   limited for too long, nothing is resent and its error keeps its type and delay.
-- `forge.IsRateLimited(err) bool` — CI keeps a rate limit retryable instead of `RequiredChecksUnknown`.
+- `forge.IsRateLimited(err) bool` (a `GitHubRateLimited` error or any 429) — CI and the Lander return it
+  instead of `RequiredChecksUnknown` or `ChecksTimeout`.
 
 ## Scenarios
 
@@ -134,6 +135,37 @@ the wait and the `*HTTPError` as its cause, so `errors.As` still finds the statu
   refused as `HeadMoved` when self-hosted; a kill switch or a failed base check stops the resend
 - **Test level:** unit
 
+### S292-12: a wait does not age a run listing
+- **Given** CI read the workflow runs before the appear grace and then waited out a rate limit on the check runs
+- **When** a run appeared during the wait
+- **Then** grace and timeout are judged only on reads that began after they elapsed, so CI reads again instead of
+  passing, timing out or reporting `ChecksNotTriggered` on the older listing
+- **Test level:** unit
+
+### S292-13: every CI read and page keeps a rate limit retryable
+- **Given** a rate limit on the workflows, the workflow runs (any page), the check runs (any page) or the required
+  checks lookup, on the normal or the update path
+- **Then** CI returns it, retryable, never a pass, `ChecksTruncated`, `ChecksRepositoryUnknown` or
+  `RequiredChecksUnknown`; a 429 that names no wait stays retryable too
+- **Test level:** unit
+
+### S292-14: rate-limited reads after a refused merge
+- **Given** the merge is answered 405 for pending status checks and the check runs or required checks read is rate
+  limited for longer than the wait allows
+- **Then** `Land` returns the rate limit and does not keep polling into `ChecksTimeout`
+- **Test level:** unit
+
+### S292-15: the landing slot is held during a wait
+- **Given** `Land` is waiting out a rate limit
+- **Then** no other landing of the same repository gets the slot
+- **Test level:** unit
+
+### S292-16: a wait does not use up ChecksTimeout by itself
+- **Given** the merge is answered 405 and a wait on the check runs read outlasts `ChecksTimeout`
+- **Then** `Land` tries the merge once more, and reports `ChecksTimeout` only if an attempt that began after the
+  deadline is refused
+- **Test level:** unit
+
 ## Non-functional
 No new dependency, configuration or metric. Error messages hold what they held before (GitHub's error body, never a
 token). Known limits:
@@ -145,8 +177,8 @@ token). Known limits:
   point already does.
 - `Land` keeps the per-repo slot while it waits. Another PR of the same repository that waits longer than
   `SlotTimeout` (30 minutes) fails that activity attempt with a retryable error.
-- A wait inside the merge loop counts against `ChecksTimeout` (20 minutes). If the resent merge is then answered
-  405 with checks still pending, `Land` ends with `ChecksTimeout`.
+- A wait inside the merge loop counts against `ChecksTimeout` (20 minutes). If an attempt that began after that
+  deadline is answered 405 with checks still pending, `Land` ends with `ChecksTimeout`.
 - The 405 pending-checks polling in `merge` has the same property as a rate-limit wait without the new check:
   the base is compared before the first PUT, not before each later one. This change leaves that polling as it was.
   A rate-limit wait on a lookup inside it (check runs, required checks) lengthens the interval.

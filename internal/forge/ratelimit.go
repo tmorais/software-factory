@@ -24,10 +24,11 @@ const (
 	maxRateLimitResends = 3
 )
 
-// IsRateLimited reports whether err is a GitHub rate limit.
+// IsRateLimited reports whether err is a GitHub rate limit, including a 429 that names no wait.
 func IsRateLimited(err error) bool {
 	var ae *temporal.ApplicationError
-	return errors.As(err, &ae) && ae.Type() == RateLimitedType
+	var he *HTTPError
+	return errors.As(err, &ae) && ae.Type() == RateLimitedType || errors.As(err, &he) && he.Status == http.StatusTooManyRequests
 }
 
 // rateLimitWait reports whether a response is a rate limit and how long GitHub asks to wait (spec 292,

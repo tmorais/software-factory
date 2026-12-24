@@ -307,6 +307,9 @@ func (l *Lander) merge(ctx context.Context, gh forge.GitHub, repo, base string, 
 		if err := l.checkKill(ctx, req); err != nil { // before every PUT, so a kill during polling stops the next one
 			return "", err
 		}
+		// Taken before the requests, which can wait out a rate limit: ChecksTimeout ends only an attempt
+		// that began after it (spec 292).
+		asked := time.Now()
 		merged, err := put.MergePR(ctx, repo, req.PRNumber, sha, title)
 		if err == nil {
 			return merged, nil
@@ -328,17 +331,25 @@ func (l *Lander) merge(ctx context.Context, gh forge.GitHub, repo, base string, 
 		case http.StatusMethodNotAllowed:
 			switch {
 			case statusCheckHit.MatchString(body):
+				// A rate limit on either read is returned with its delay, so it cannot end as ChecksTimeout.
 				runs, cerr := gh.CheckRuns(ctx, repo, sha)
+				if forge.IsRateLimited(cerr) {
+					return "", cerr
+				}
 				if cerr == nil {
 					if sha != req.HeadSHA {
-						if failed, err := gh.RequiredFailures(ctx, req.PRNumber, sha, runs); err == nil && len(failed) > 0 {
+						failed, err := gh.RequiredFailures(ctx, req.PRNumber, sha, runs)
+						if forge.IsRateLimited(err) {
+							return "", err
+						}
+						if err == nil && len(failed) > 0 {
 							return "", redAfterUpdate(playbook.ChecksResult{HeadSHA: sha, Failures: failed})
 						}
 					} else if _, failed := forge.Summarize(runs); len(failed) > 0 {
 						return "", forge.NonRetryable("ChecksRed", fmt.Errorf("required checks failed on %s: %v", sha, failed))
 					}
 				}
-				if time.Now().After(deadline) {
+				if asked.After(deadline) {
 					return "", forge.NonRetryable("ChecksTimeout", fmt.Errorf("required checks did not pass on %s in %s: %s", sha, orDur(l.ChecksTimeout, 20*time.Minute), body))
 				}
 				if err := sleep(ctx, l.poll()); err != nil {
