@@ -39,7 +39,8 @@ type fakeGitHub struct {
 	mu          sync.Mutex
 	issues      []issue
 	posts       int
-	createFail  int // status to answer the next create with
+	createFail  int  // status to answer the next create with
+	rateLimit   bool // the failed create names a rate limit
 	labelFails  bool
 	afterCreate func()
 	updated     time.Time // when set, the list honours `since` against it
@@ -73,6 +74,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == base:
 		f.posts++
 		if f.createFail != 0 {
+			if f.rateLimit {
+				w.Header().Set("Retry-After", "1")
+			}
 			reply(f.createFail, map[string]string{"message": "no"})
 			f.createFail = 0
 			return
@@ -243,6 +247,22 @@ func TestCreateOutcomes(t *testing.T) {
 			requireState(t, e, id, intake.StatePromoted, 1)
 		})
 	}
+}
+
+// The shared client waits out a rate limit and resends (spec 292). A create must not: the resend would go out
+// behind the publisher's last kill and private checks (spec 278, publishing limit). The approval survives.
+func TestRateLimitedCreateIsNotResent(t *testing.T) {
+	gh := &fakeGitHub{createFail: http.StatusForbidden, rateLimit: true}
+	e := intaketest.NewEnv(intake.NewMemory(), gh.client(t))
+	id := approved(t, e)
+	require.NoError(t, e.Tick(context.Background()))
+	require.NoError(t, e.Tick(context.Background()))
+	_, posts := gh.snapshot()
+	require.Equal(t, 1, posts, "no resend and no immediate retry")
+	requireState(t, e, id, intake.StateApproved, 0)
+	e.Clock.Advance(10 * time.Minute)
+	require.NoError(t, e.Tick(context.Background()))
+	requireState(t, e, id, intake.StatePromoted, 1)
 }
 
 func TestCopiedMarkerIsIgnored(t *testing.T) { // spec: S278-8
