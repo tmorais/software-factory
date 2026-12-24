@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted |
 | Door | Two-way (pillar lead) for the inbox and its storage. Removing the owner gate for any source or class needs its own ADR |
 | Date | 2026-12-23 |
-| Deciders | Owner |
+| Deciders | Owner ([decision](https://github.com/tmorais/software-factory/issues/278#issuecomment-7994021719)) |
 | Pillars affected | P02 (planning), P08 (untrusted input), P10 (signals), P13 (paper cuts) |
 | Revisit trigger | More than 100 signals a week; the owner spends more than 5 minutes per decision; or the aws-profile milestone |
 
@@ -85,7 +85,8 @@ This amends ADR-0017 for the inbox only. The Work Order store in `aws` is still 
 - False candidates are at most 10% per source, the P10-D04 limit.
 
 ## Kill criterion (if Experimental)
-n/a (Proposed).
+Not experimental.
 
 ## History
 - 2026-12-23: proposed (#278). The engine changed from DynamoDB Local to ExtendDB during drafting, because of the licence.
+- 2026-12-23: accepted ([owner decision](https://github.com/tmorais/software-factory/issues/278#issuecomment-7994021719)).
