@@ -51,7 +51,7 @@ clean-setup: ## Remove agents/.venv (keeps .env)
 # deterministic and free of writes outside /tmp.
 verify: lint ## Lint + Go unit + Python unit (no network, no .git, no Docker; the ci-runner command)
 	go test -count=1 ./...
-	cd agents && $(PY) -m pytest -q -p no:cacheprovider
+	cd agents && $(PY) -P -m pytest -q -p no:cacheprovider
 
 test-verify-image: ## Build ci-runner-selfhost and run `make verify` in it with no network, read-only rootfs (spec 62)
 	scripts/test-verify-image.sh
@@ -74,7 +74,7 @@ test-e2e: ## End-to-end with an in-process Temporal server (separate module)
 	cd test/e2e && go test -count=1 ./...
 
 test-agents: ## Strands agent kit tests
-	cd agents && $(PY) -m pytest -q
+	cd agents && $(PY) -P -m pytest -q
 
 test-integration: ## Kill switch against a running flagd (make up first)
 	go test -count=1 -tags integration ./internal/killswitch/
