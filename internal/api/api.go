@@ -73,6 +73,7 @@ func isSelfTarget(repo string) bool {
 type Server struct {
 	Decisions     DecisionAuth
 	DecisionAudit playbook.AuditSink
+	denied        denials // bounds intake denial events (spec 278)
 	Adapters      AdapterModes
 	// SelfModel re-checks the agent's current model evidence at each self-hosting admission (spec 159).
 	// The startup verdict in Adapters.LocalModel only selects worker queues; nil here fails closed.
@@ -93,6 +94,9 @@ type Server struct {
 	// JaegerUIURL is the browser-facing base used for links only.
 	JaegerQueryURL string
 	JaegerUIURL    string
+
+	// Intake, when set, serves the owner-only feedback inbox (spec 278); nil = its routes are 404.
+	Intake Inbox
 
 	// Queue, when set, backs GET /v1/queue and the queue field of GET /v1/workorders/{id}.
 	Queue queueview.Reader
@@ -128,6 +132,9 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("GET /metrics", s.Metrics)
 	}
 	mux.HandleFunc("POST /v1/workorders/{id}/decision", s.decide)
+	if s.Intake != nil {
+		s.intakeRoutes(mux)
+	}
 	return mux
 }
 

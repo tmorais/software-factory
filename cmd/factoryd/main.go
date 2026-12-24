@@ -33,6 +33,8 @@ import (
 	"github.com/tmorais/software-factory/internal/audit/pgaudit"
 	"github.com/tmorais/software-factory/internal/cicontainer"
 	"github.com/tmorais/software-factory/internal/forge"
+	"github.com/tmorais/software-factory/internal/intake"
+	intakeaws "github.com/tmorais/software-factory/internal/intake/aws"
 	"github.com/tmorais/software-factory/internal/killswitch"
 	"github.com/tmorais/software-factory/internal/killswitch/flagdprovider"
 	"github.com/tmorais/software-factory/internal/lander"
@@ -73,6 +75,7 @@ func main() {
 		pgDSN        = flag.String("pg-dsn", envOr("FACTORY_PG_DSN", "postgres://factory:factory@localhost:5432/factory?sslmode=disable"), "Postgres DSN for -store=postgres and -audit=postgres")
 		temporalUI   = flag.String("temporal-ui", envOr("TEMPORAL_UI_URL", "http://localhost:8233"), "Temporal UI base URL for Factory Console links (browser-facing)")
 		jaegerQuery  = flag.String("jaeger-query", envOr("JAEGER_QUERY_URL", ""), "Jaeger query API base URL factoryd reads agent traces from (internal network; empty = off, ADR-0019)")
+		intakeMode   = flag.String("intake", envOr("FACTORY_INTAKE", "off"), "feedback intake: off | memory | dynamodb (spec 278; dynamodb needs FACTORY_INTAKE_DB_URL, _KEY_ID and _SECRET)")
 		jaegerUI     = flag.String("jaeger-ui", envOr("JAEGER_UI_URL", "http://localhost:16686"), "Jaeger UI base URL Factory Console links (browser-facing)")
 		auditMode    = flag.String("audit", envOr("FACTORY_AUDIT", "fake"), "audit sink: fake (log) | postgres (append-only hash-chained table, FACTORY_PG_DSN)")
 	)
@@ -201,22 +204,31 @@ func main() {
 		<-ctx.Done()
 		return
 	}
+	inbox, err := buildIntake(ctx, log, *intakeMode, *githubAPI, audit, kill)
+	if err != nil {
+		fatal(log, "intake", err)
+	}
+	apiServer := &api.Server{
+		Decisions:     api.DecisionAuth{OwnerSHA256: os.Getenv("FACTORY_DECISION_OWNER_SHA256"), ReviewerSHA256: os.Getenv("FACTORY_DECISION_REVIEWER_SHA256")},
+		DecisionAudit: audit,
+		Adapters:      modes,
+		SelfModel:     selfModelCheck(*agentMode, *agentURL),
+		Metrics:       telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
+		Store: store, Log: log, Now: time.Now,
+		Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
+		// Read model and Factory Console (ADR-0015, local-profile step 14).
+		Audit: auditReader(audit), Kill: kill, SelfRepo: envOr("FACTORY_SELF_REPO", ""), Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
+		TemporalUIURL: *temporalUI, Namespace: *namespace, Queue: queue,
+		JaegerQueryURL: *jaegerQuery, JaegerUIURL: *jaegerUI,
+	}
+	if inbox != nil {
+		apiServer.Intake = inbox // a nil *intake.Service must not become a non-nil Inbox
+		go inbox.Run(ctx)
+	}
 	srv := &http.Server{
 		Addr:              *addr,
 		ReadHeaderTimeout: 5 * time.Second,
-		Handler: (&api.Server{
-			Decisions:     api.DecisionAuth{OwnerSHA256: os.Getenv("FACTORY_DECISION_OWNER_SHA256"), ReviewerSHA256: os.Getenv("FACTORY_DECISION_REVIEWER_SHA256")},
-			DecisionAudit: audit,
-			Adapters:      modes,
-			SelfModel:     selfModelCheck(*agentMode, *agentURL),
-			Metrics:       telemetry.MetricsHandler(), OnCreated: telemetry.WorkOrderCreated(),
-			Store: store, Log: log, Now: time.Now,
-			Runner: api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()},
-			// Read model and Factory Console (ADR-0015, local-profile step 14).
-			Audit: auditReader(audit), Kill: kill, SelfRepo: envOr("FACTORY_SELF_REPO", ""), Probes: healthProbes(*agentMode, *agentURL, *ciMode, *ciURL),
-			TemporalUIURL: *temporalUI, Namespace: *namespace, Queue: queue,
-			JaegerQueryURL: *jaegerQuery, JaegerUIURL: *jaegerUI,
-		}).Handler(),
+		Handler:           apiServer.Handler(),
 	}
 	go func() {
 		<-ctx.Done()
@@ -228,6 +240,52 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal(log, "http", err)
 	}
+}
+
+// buildIntake wires the feedback inbox (spec 278, ADR-0028); off returns nil. It fails startup
+// rather than falling back: no GitHub credentials, no local database, or a target it may not use.
+func buildIntake(ctx context.Context, log *slog.Logger, mode, ghAPI string, audit playbook.AuditSink, kill killswitch.Checker) (*intake.Service, error) {
+	if mode == "off" {
+		return nil, nil
+	}
+	if mode != "memory" && mode != "dynamodb" {
+		return nil, fmt.Errorf("unknown -intake %q (off | memory | dynamodb)", mode)
+	}
+	var targets []string
+	for _, t := range strings.Split(envOr("FACTORY_INTAKE_TARGETS", "tmorais/factory-sandbox"), ",") {
+		if t = strings.TrimSpace(t); t == "" {
+			continue
+		}
+		if strings.EqualFold(t, killswitch.DefaultSelfRepo) || strings.EqualFold(t, os.Getenv("FACTORY_SELF_REPO")) {
+			return nil, errors.New("FACTORY_INTAKE_TARGETS may not name the factory's own repo before spec approval by digest exists (ADR-0028)")
+		}
+		targets = append(targets, t)
+	}
+	tokens, auth, err := githubTokens(os.Getenv, ghAPI)
+	if err != nil {
+		return nil, err
+	}
+	if tokens == nil {
+		return nil, errors.New("-intake needs " + errNeedsGitHub)
+	}
+	var store intake.Store = intake.NewMemory()
+	if mode == "dynamodb" {
+		db, err := intakeaws.New(intakeaws.Config{Endpoint: os.Getenv("FACTORY_INTAKE_DB_URL"),
+			KeyID: os.Getenv("FACTORY_INTAKE_DB_KEY_ID"), Secret: os.Getenv("FACTORY_INTAKE_DB_SECRET")})
+		if err != nil {
+			return nil, err
+		}
+		ectx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err := db.Ensure(ectx); err != nil {
+			return nil, err
+		}
+		store = db
+	}
+	s := intake.New(store, audit, kill, &intake.GitHubIssues{GH: forge.GitHub{Base: ghAPI, Tokens: tokens}}, targets, log)
+	s.Observe = telemetry.IntakeObserver()
+	log.Info("feedback intake enabled", "store", mode, "targets", targets, "github_auth", auth)
+	return s, nil
 }
 
 // buildStore picks the Work Order store. Memory stays the default; postgres

@@ -41,6 +41,11 @@
       "variants": {"on": true, "off": false},
       "defaultVariant": "off"
     },
+    "factory-kill-intake": {
+      "state": "ENABLED",
+      "variants": {"on": true, "off": false},
+      "defaultVariant": "off"
+    },
     "factory-kill-refactor": {
       "state": "ENABLED",
       "variants": {"on": true, "off": false},

@@ -38,6 +38,8 @@ jobs:
         run: |
           scripts/ci-no-aws-credentials.sh
           scripts/ci-block-aws.sh
+      - name: AWS unreachable from containers and builds (ADR-0014)
+        run: scripts/ci-check-aws-containers.sh
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         id: go
         with:
@@ -64,6 +66,14 @@ jobs:
           make test-pg | tee pg.log
           grep -q -- '--- PASS: TestPostgresStoreContract/CreateThenGet ' pg.log || { echo "Postgres contract suite did not run"; exit 1; }
           grep -q -- '--- PASS: TestPostgresAuditTamperDetected/middle_row_deleted ' pg.log || { echo "Postgres audit chain suite did not run"; exit 1; }
+      - name: Intake store contract and restart test (must run, not skip)
+        shell: bash
+        run: |
+          make test-intake | tee intake.log
+          grep -q -- '--- PASS: TestDatabaseStoreContract/ConcurrentReports ' intake.log || { echo "intake database contract did not run"; exit 1; }
+          grep -q -- '--- PASS: TestCandidateSurvivesContainerRecreation ' intake.log || { echo "intake restart test did not run"; exit 1; }
+          grep -q -- '--- PASS: TestKillFlagWithFlagd ' intake.log || { echo "intake flagd test did not run"; exit 1; }
+          ! grep -q -- '--- SKIP' intake.log || { echo "an intake test skipped"; exit 1; }
       - run: make test-e2e
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gocache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

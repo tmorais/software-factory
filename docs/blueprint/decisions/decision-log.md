@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 29 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 30 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -36,6 +36,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0025 — Self-hosting: the factory builds its own features](../decisions/ADR-0025-self-hosting-factory-builds-itself.md) | Experimental | Two-way | The cutover fitness function below breaches, a defect escapes the reviewer, or anyone proposes extending the delegation beyond this repo, A2 or the `local` profile |
 | [ADR-0026 — Default hybrid routing for factoryd](../decisions/ADR-0026-hybrid-routing.md) | Proposed | Two-way | Any unreviewed push, provider fallback or budget accounting gap |
 | [ADR-0027 — A separate security reviewer gates every change](../decisions/ADR-0027-mandatory-security-review.md) | Proposed | Two-way | A vulnerability the reviewer should have found is found in merged code, or the fitness function fails once |
+| [ADR-0028 — Feedback intake: a private inbox with an owner gate, stored in a local DynamoDB-compatible database](../decisions/ADR-0028-feedback-intake-and-owner-gate.md) | Accepted | Two-way | More than 100 signals a week; the owner spends more than 5 minutes per decision; or the aws-profile milestone |
 | [ADR-0029 — Pinned open-source scanners for dependencies and insecure code](../decisions/ADR-0029-security-scanners.md) | Accepted | Two-way | The job is red on `main` for more than 7 days, a finding escapes because of the count limit below, or CI moves to Buildkite (ADR-0011) |
 | [ADR-0030 — Unattended CI investigator that uses the owner's credentials](../decisions/ADR-0030-unattended-ci-investigator.md) | Accepted | Two-way | A posted comment leaks a secret or follows injected instructions, the agent needs another tool, the job leaves the owner's machine, or a separate bot identity becomes available |
 

@@ -1,4 +1,21 @@
-.PHONY: help ci-performance security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+# The intake targets take free text: their command-line variables are taken literally and kept out of MAKEFLAGS.
+# Keep this first, before anything that could expand one.
+# The goal list must be the one make builds from its arguments.
+ifneq ($(filter command environment,$(origin MAKECMDGOALS)),)
+$(error MAKECMDGOALS is set on the command line or in your environment; unset it)
+endif
+ifneq ($(filter intake-%,$(MAKECMDGOALS)),)
+$(foreach intake_guard_var,$(.VARIABLES),$(if $(filter command line,$(origin $(intake_guard_var))),$(eval override $(intake_guard_var) := $$(value $(intake_guard_var)))))
+override MAKEOVERRIDES =
+# A decision never takes its publish target from the environment.
+ifneq ($(filter intake-decide,$(MAKECMDGOALS)),)
+ifneq ($(filter environment,$(origin TARGET)),)
+$(error TARGET is set in your environment; pass TARGET= on the command line, or unset it)
+endif
+endif
+endif
+
+.PHONY: help ci-performance security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -37,6 +54,7 @@ setup-agents: ## Create agents/.venv with Python >= 3.12 and install agents[loca
 
 setup-env: ## Create deploy/local/.env from .env.example (never overwrites)
 	@test -f $(ENV) && echo "$(ENV) exists, leaving it" || (cp deploy/local/.env.example $(ENV) && echo "created $(ENV): review FACTORY_MODEL_PROVIDER")
+	@scripts/intake-key.sh $(ENV)
 
 ollama-pull: ## Pull the Ollama model named in deploy/local/.env (FACTORY_MODEL_ID, default qwen3.8:27b, ~17 GB)
 	@M=$$(sed -n 's/^FACTORY_MODEL_ID=//p' $(ENV) 2>/dev/null | tail -1); ollama pull $${M:-qwen3.8:27b}
@@ -83,6 +101,9 @@ test-pg: ## Postgres store contract, audit chain and lander lock tests against P
 	@echo "test-pg: Postgres at $(PG_HOSTPORT)"
 	@FACTORY_TEST_PG_DSN='$(PG_DSN)' go test -count=1 -v ./internal/workorder/pgstore/ ./internal/audit/pgaudit/ ./internal/lander/
 
+test-intake: ## Intake store contract and restart test against the intake database (needs Docker; starts its own)
+	@scripts/intake-test.sh
+
 security: ## Pinned security scanners, counts only; ARGS=--details for reports, --self-test (spec 255, needs network)
 	@PY=$$(scripts/find-python.sh) || (echo "no Python >= 3.12: brew install python@3.13" && exit 1); \
 	  $$PY scripts/security_scan.py $(ARGS)
@@ -94,6 +115,7 @@ ci-performance: ## CI time of the ci workflow against its P99 objective; read-on
 lint: ## gofmt + go vet + workflow actions pinned to commit SHAs
 	@test -z "$$(gofmt -l . | grep -v '^test/e2e/' )" || (gofmt -l . && exit 1)
 	go vet ./...
+	go vet -tags intake ./internal/intake/...
 	scripts/check-action-pins.sh
 
 up: ## Start Temporal dev server, flagd and Postgres
@@ -118,10 +140,51 @@ logs: ## Tail logs of the containerized stack
 	$(COMPOSE) --profile app --profile otel logs -f --tail=50
 
 down: ## Stop the local stack (all profiles)
-	$(COMPOSE) --profile app --profile otel down
+	$(COMPOSE) --profile app --profile otel --profile intake down
 
 run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real and needs FACTORY_CI=container and FACTORY_RISK=rules; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
 	go run ./cmd/factoryd
+
+## --- Feedback intake (spec 278, ADR-0028) ---
+
+up-intake: ## Start the app profile with the feedback inbox on (needs GitHub credentials in deploy/local/.env and the owner token digest)
+	FACTORY_INTAKE=dynamodb $(COMPOSE) --profile app --profile intake up -d --build --wait
+
+# Values reach scripts/intake.py through the environment, unexpanded (see the guard at the top of this file): user
+# text never becomes part of a shell command.
+intake-add intake-list intake-show intake-decide: export INTAKE_FILE = $(value FILE)
+intake-add intake-list intake-show intake-decide: export INTAKE_TARGET = $(value TARGET)
+intake-add intake-list intake-show intake-decide: export INTAKE_GROUP = $(value GROUP)
+intake-add intake-list intake-show intake-decide: export INTAKE_REF = $(value REF)
+intake-add intake-list intake-show intake-decide: export INTAKE_URL = $(value URL)
+intake-add intake-list intake-show intake-decide: export INTAKE_PRIVATE = $(value PRIVATE)
+intake-add intake-list intake-show intake-decide: export INTAKE_STATE = $(value STATE)
+intake-add intake-list intake-show intake-decide: export INTAKE_LIMIT = $(value LIMIT)
+intake-add intake-list intake-show intake-decide: export INTAKE_CURSOR = $(value CURSOR)
+intake-add intake-list intake-show intake-decide: export INTAKE_ID = $(if $(filter override,$(origin ID)),$(value ID))
+intake-add intake-list intake-show intake-decide: export INTAKE_ACTION = $(value ACTION)
+intake-add intake-list intake-show intake-decide: export INTAKE_REV = $(value REV)
+intake-add intake-list intake-show intake-decide: export INTAKE_CLASS = $(value CLASS)
+intake-add intake-list intake-show intake-decide: export INTAKE_UNTIL = $(value UNTIL)
+intake-add intake-list intake-show intake-decide: export INTAKE_OF = $(value OF)
+intake-add intake-list intake-show intake-decide: export INTAKE_API = $(value API)
+intake-add intake-list intake-show intake-decide: export INTAKE_KEYCHAIN = $(value KEYCHAIN)
+
+# With KEYCHAIN=item the token goes from the Keychain straight into the CLI's stdin.
+intake_cli = if [ -n "$$INTAKE_KEYCHAIN" ]; then /usr/bin/security find-generic-password -s "$$INTAKE_KEYCHAIN" -w | python3 scripts/intake.py $(1); \
+	else python3 scripts/intake.py $(1); fi
+
+intake-add: ## Record feedback: FILE=f (title on line 1) [GROUP= REF= URL= TARGET= PRIVATE=1 KEYCHAIN=item]
+	@$(call intake_cli,add)
+
+intake-list: ## List candidates [STATE= LIMIT= CURSOR=]
+	@$(call intake_cli,list)
+
+intake-show: ## Show a candidate and its evidence: ID=cand-…
+	@$(call intake_cli,show)
+
+intake-decide: ## Decide: ID= REV= ACTION=approve|decline|needs-info|snooze|duplicate [FILE= CLASS= TARGET= UNTIL= OF=]; approve needs TARGET=
+	@$(call intake_cli,decide)
 
 demo-create: ## Submit the example Work Order
 	curl -s -XPOST localhost:8080/v1/workorders -H 'content-type: application/json' --data @$(WO) | jq .
