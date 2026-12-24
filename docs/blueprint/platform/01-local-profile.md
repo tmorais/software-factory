@@ -36,7 +36,7 @@ external: github.com (repo, checks, merge), api.anthropic.com (if provider=anthr
 | `deploy/local/.env` | Interpolated by Compose into explicit per-service env allowlists (no `env_file`): factoryd gets GitHub vars and no model keys; the agent gets model vars and no GitHub credential; ci-runner gets nothing |
 | Risk scorer | Fake by default; deterministic rules over the GitHub diff with `-risk=rules` / `FACTORY_RISK=rules` (needs hybrid or `-agent=http`) |
 | Policy gate | Go green-lane rule by default (`-policy=legacy`); Cedar policies in `policies/` evaluated in process with `-policy=cedar` / `FACTORY_POLICY=cedar` |
-| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs hybrid or `-agent=http`) |
+| Merge | Fake by default; serial per-repo queue that squash-merges on GitHub with `-lander=github` / `FACTORY_LANDER=github` (needs hybrid or `-agent=http`, `-ci=container` and `-risk=rules`) |
 | Agent runner | [Hybrid by default](../decisions/ADR-0026-hybrid-routing.md). Single provider with `-agent=http` / `FACTORY_AGENT=http` |
 | CI | Fake by default; exact-SHA checkout + `ci-runner` + GitHub check runs with `-ci=container` / `FACTORY_CI=container` |
 | GitHub identity | GitHub App installation tokens when `GITHUB_APP_*` is set (overlay `docker-compose.github-app.yml`); `GITHUB_TOKEN` fallback |
@@ -97,6 +97,7 @@ In order. Each step should be demoable on its own.
 - If the repo has active GitHub Actions workflows, the SHA must also pass its check runs (success/neutral/skipped).
   Fail closed: if no run appears within the grace period (default 2 min), the check errors (`ChecksNotTriggered`)
   instead of passing an unverified SHA. Repos whose workflows skip pushes via path filters need an opt-out (not built).
+  The wait ends only when every workflow run of this repository for the head has completed (spec 230, S230-8).
   If local verify already failed, GitHub is read once, not waited on. Repos with no active workflows skip this.
 - Verify runs in its own process group; everything it started is killed when it returns or times out, and
   `init: true` reaps orphans in the long-lived containers.
@@ -125,10 +126,10 @@ In order. Each step should be demoable on its own.
   overlay also builds `agent-upgrader` from the `agent-selfhost` target (`ci-runner-selfhost` with the agent's
   entrypoint), tags it `software-factory/agent-upgrader-selfhost:local` and adds the `/gotmp` tmpfs. Networks, proxy
   and environment do not change, and the default profile keeps the plain `agent` image. `make test-verify-agent-image`
-  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it (not a required check).
+  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it on pushes to `main` only (not a required check).
 
 ## How step 6 works
-- `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`) swaps the fake for `internal/lander`. The
+- `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`, `-ci=container` and `-risk=rules`) swaps the fake for `internal/lander`. The
   workflow still checks the kill switch and the gate before `Land`; the Lander adds its own kill check right before the
   merge, because queueing and re-verification can take minutes (fail closed; a hit fails the land, it does not halt).
 - **One PR at a time per repo.** The slot is a Postgres session-level advisory lock keyed by repo (lowercased) when
@@ -159,8 +160,8 @@ In order. Each step should be demoable on its own.
   histograms. The `Land` activity gets its own 90 min StartToClose (queue wait + CI re-run), heartbeating every 20 s.
 - Known gaps: red checks after update-branch fail the Work Order instead of looping back to Auto-Fix; the risk score and
   gate decision are for the pre-update SHA (the update only adds base commits; a diff-level re-gate is not built);
-  a Land retried after update-branch already moved the head fails closed (`HeadMoved`); with `-ci=fake` the re-check
-  passes anything (startup warns); squash commit title is `<work order id> (#<pr>)`.
+  a Land retried after update-branch already moved the head fails closed (`HeadMoved`); the re-check runs in container CI,
+  which the real lander requires (spec 269); squash commit title is `<work order id> (#<pr>)`.
 - Live run (2026-12-11, tmorais/factory-sandbox#3, qwen3.8:27b, all real adapters): green lane → slot wait 28 ms, land 3.8 s, no
   update-branch, squash-merged by the App as `9a8a77d`; `land.completed` and `workorder.landed` in the audit chain.
   See "Live end-to-end run" below.
@@ -280,6 +281,7 @@ In order. Each step should be demoable on its own.
 | Dependency manifests and lockfiles (exempt for `dependency-upgrade`, `cve-patch`) | any | medium |
 | Test file deleted, net-shrunk (more lines removed than added), a test declaration removed (net), or a skip marker added (invariant 7) | any | high |
 | Source changed with no test file changed (`feature`, `bugfix` only) | any | medium |
+| Test tooling (spec 266): `conftest.py`, pytest configuration files, modules and packages named after the runner | any | high |
 | Truncated or empty diff | | high / medium |
 
 - Green lane stays as before (`GreenLaneEligible`, invariant 5): only `low` within the ceiling lands without a human.
@@ -324,6 +326,7 @@ In order. Each step should be demoable on its own.
 - **Facts come from the risk scorer** (`RiskResult.Facts`, filled by `-risk=rules`): Cedar cannot glob against attribute
   values, so path matching stays in Go (the scorer's fnmatch-lax matcher, unchanged) and Cedar decides on the result.
   With `-risk=fake` there are no facts: startup warns, and only the green-lane/human split works.
+  The real lander refuses to start in that state (spec 269).
 - **Evidence (P09):** one `gate.decided` audit event with `attrs.outcome`, `engine` (`cedar-go` or `go`), `policy_ids`
   (determining policies, comma separated), `policy_version` (12-hex hash of the policy files) and `reason`;
   `gate.green-lane` is still emitted on allow. `make demo-audit` has `gate_outcome`, `policy_ids`, `policy_version` columns.
@@ -388,17 +391,19 @@ GitHub App auth, Postgres store and audit, Work Order `wo-2026-900001` on `tmora
 ## How step 13 works
 
 Decision: ADR-0014 fitness function ("AWS is optional"), invariant 9. CI proves the `local` profile needs nothing from AWS.
-No new tool, so no new ADR: the guards are a Go test, a pytest and two shell scripts, all in the repo.
+No new tool, so no new ADR: the guards are a Go test, a pytest and three shell scripts, all in the repo.
 
 | Guard | Where | What it checks |
 |---|---|---|
 | Go import guard | `internal/archtest/aws_imports_test.go` (in `make test-go`) | `go list -test -deps ./...`: no package outside an `aws` path element reaches `github.com/aws/aws-sdk-go-v2/...`, directly or transitively |
 | Python import guard | `agents/tests/test_aws_imports.py` (in `make test-agents`) | `ast` walk of `agents/src`: `boto3`, `botocore`, `aioboto3`, `bedrock_agentcore`, `strands.models.bedrock` appear only in `dependency_upgrader/app.py` (AgentCore entrypoint) and `kit/models.py` (explicit `bedrock` provider branch) |
 | No credentials | `scripts/ci-no-aws-credentials.sh` | fails on any `AWS_*` variable (except `AWS_EC2_METADATA_DISABLED`, which CI sets) or a `~/.aws` directory |
-| AWS blocked | `scripts/ci-block-aws.sh` | sinkholes `<service>.<region>.amazonaws.com` (about 25 services x 12 regions plus global STS/IAM/S3) in `/etc/hosts`, then asserts `sts.amazonaws.com` and `bedrock-runtime.us-east-1.amazonaws.com` fail and GitHub, PyPI and the Go proxy still answer |
+| AWS blocked | `scripts/ci-block-aws.sh` | sinkholes `<service>.<region>.amazonaws.com` (about 25 services x 12 regions plus global STS/IAM/S3) in `/etc/hosts`, then asserts `sts.amazonaws.com` and `bedrock-runtime.us-east-1.amazonaws.com` fail and GitHub, PyPI and the Go proxy still answer; for containers and image builds, rejects DNS queries for any `*.amazonaws.com` name with iptables (`DOCKER-USER`, plus root's non-loopback queries in `OUTPUT` for user-defined networks) |
+| AWS blocked in containers | `scripts/ci-check-aws-containers.sh` | from a container on the default and on a user-defined network and from an image build with the current builder: `sts.amazonaws.com` and `bedrock-runtime.us-east-1.amazonaws.com` fail, `github.com` answers |
 | Compose demo | job `compose-demo` | `.env.example` (provider `ollama`, everything else fake), `make up-app`, `make demo-create`, poll until `status=landed`, `make audit-verify` |
 
-The `go`, `agents` and `compose-demo` jobs run the credential check and the block first. The workflow sets
+Every job in `ci.yml` runs the credential check and the block first; the jobs that run containers or build images
+then run `ci-check-aws-containers.sh`. The workflow sets
 `AWS_EC2_METADATA_DISABLED=true` and nothing else AWS.
 
 **Why a Go test instead of depguard.** `go list -deps` also catches transitive imports (a helper that re-exports the SDK), needs no
@@ -418,7 +423,7 @@ cd agents && python -m pytest -q tests/test_aws_imports.py
 scripts/ci-no-aws-credentials.sh        # fails if your shell has AWS_* set or ~/.aws exists
 cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-create   # then poll demo-get; make audit-verify
 ```
-`ci-block-aws.sh` edits `/etc/hosts` and refuses to run unless `CI=true`.
+`ci-block-aws.sh` edits `/etc/hosts` and iptables and refuses to run unless `CI=true`.
 
 **Proven to fail** (not committed): a `_ "github.com/aws/aws-sdk-go-v2/aws"` import in `internal/api` made
 `TestAWSSDKOnlyInAWSAdapters` fail naming `internal/api` and `cmd/factoryd`; `import boto3` appended to `kit/budget.py` failed

@@ -136,7 +136,7 @@ missing, validated when present.
 ### S70-13: Preflight before output (#201, ADR-0025, S49-17, S114-17)
 - **Given** a valid spec and issue, including a local issue file
 - **When** the CLI or `make wo-from-spec` runs
-- **Then** require successful completed checks on factory `main` (go, agents, compose-demo, images, egress
+- **Then** require successful completed checks on factory `main` (go, agents, compose-demo, images, egress, agent-image
   from ci.yml) and a clear global kill flag, plus a clear self-hosting flag for the factory target.
   Read GitHub with `gh` and local flagd with `curl` on port 8013. A failed, missing, pending or
   unreadable result exits nonzero naming the check or flag on stderr before writing a pointer or JSON.

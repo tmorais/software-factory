@@ -1,0 +1,3 @@
+# sha 790304b7dc89677d1a13059e34defab02cdfd177
+# cmd make lint
+go vet ./...

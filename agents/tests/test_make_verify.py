@@ -3,8 +3,10 @@
 The image behaviour itself (no network, no .git, read-only rootfs, twice) is `make test-verify-image`.
 """
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +36,31 @@ def test_verify_runs_lint_go_and_python_unit_and_stops_on_failure():  # spec: S6
     assert joined.index("go vet") < joined.index("go test") < joined.index("pytest")
     # A failing command must stop make: no ignored-error prefix or swallowed exit status.
     assert not any(c.lstrip().startswith("-") or "|| true" in c for c in cmds)
+
+
+@needs_make
+@pytest.mark.parametrize("target", ["test-agents", "verify"])
+def test_make_starts_pytest_in_isolation_from_the_working_directory(target):  # spec: S266-1
+    out = subprocess.run(["make", "-n", target], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    runs = [line for line in out.splitlines() if "pytest" in line]
+    assert len(runs) == 1, runs
+    cmd = shlex.split(runs[0].split("&&")[-1])
+    interpreter = cmd[: cmd.index("-m")]
+    assert cmd[len(interpreter) :][:2] == ["-m", "pytest"], cmd
+    # Start the recipe's interpreter with the recipe's flags, from the recipe's directory.
+    probe = "import os, sys; print('' in sys.path or os.getcwd() in sys.path)"
+    seen = subprocess.run([*interpreter, "-c", probe], cwd=ROOT / "agents", capture_output=True, text=True, check=True)
+    assert seen.stdout.strip() == "False", interpreter
+
+
+@needs_make
+def test_isolation_keeps_every_test_collected():  # spec: S266-2
+    def collected(*flags):
+        cmd = [sys.executable, *flags, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"]
+        out = subprocess.run(cmd, cwd=ROOT / "agents", capture_output=True, text=True, check=True).stdout
+        return [line for line in out.splitlines() if "::" in line]
+
+    assert collected("-P") == collected() != []
 
 
 @needs_make
