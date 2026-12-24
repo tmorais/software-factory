@@ -1,0 +1,38 @@
+# sha 790304b7dc89677d1a13059e34defab02cdfd177
+# cmd env PYTEST_ADDOPTS=--junitxml=/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T//proof-314/unit-py.xml -rs make test
+go test ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.951s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	4.040s
+ok  	github.com/tmorais/software-factory/deploy/local	2.646s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	38.682s
+ok  	github.com/tmorais/software-factory/internal/api	3.745s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.883s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.329s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	30.382s
+ok  	github.com/tmorais/software-factory/internal/forge	3.797s
+ok  	github.com/tmorais/software-factory/internal/killswitch	9.887s
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
+ok  	github.com/tmorais/software-factory/internal/lander	1.404s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.961s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.580s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.287s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.456s
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.588s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.358s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.273s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.229s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.319s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	6.640s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/rv314/agents/.venv/bin/python -m pytest -q
+........................................................................ [ 16%]
+........................................................................ [ 33%]
+........................................................................ [ 50%]
+........................................................................ [ 66%]
+........................................................................ [ 83%]
+........................................................................ [100%]
+432 passed in 37.11s
