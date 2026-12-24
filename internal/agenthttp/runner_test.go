@@ -24,17 +24,18 @@ import (
 )
 
 type fixture struct {
-	t        *testing.T
-	remote   string // bare repo path
-	runner   *Runner
-	agent    func(w http.ResponseWriter, payload map[string]any)
-	body     string
-	ghMu     sync.Mutex
-	ghCalls  []string
-	ghAuth   []string
-	openPRs  []int
-	nextPR   int
-	agentReq []map[string]any
+	t          *testing.T
+	remote     string // bare repo path
+	runner     *Runner
+	agent      func(w http.ResponseWriter, payload map[string]any)
+	body       string
+	ghMu       sync.Mutex
+	ghCalls    []string
+	ghAuth     []string
+	openPRs    []int
+	nextPR     int
+	limitPosts int // pull request POSTs answered with a rate limit
+	agentReq   []map[string]any
 }
 
 func sh(t *testing.T, dir string, args ...string) string {
@@ -89,6 +90,12 @@ func newFixture(t *testing.T) *fixture {
 		defer f.ghMu.Unlock()
 		f.ghCalls = append(f.ghCalls, r.Method+" "+r.URL.Path)
 		f.ghAuth = append(f.ghAuth, r.Header.Get("Authorization"))
+		if r.Method == http.MethodPost && f.limitPosts > 0 {
+			f.limitPosts--
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		switch r.Method {
 		case http.MethodGet:
 			out := []map[string]int{}

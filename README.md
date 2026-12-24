@@ -38,7 +38,7 @@ Real adapters landed `tmorais/factory-sandbox#3` end to end with no AWS account 
 | Container CI (`factoryd -ci=container`, exact-SHA checkout, `ci-runner`, GitHub check runs, `ci-runner-selfhost` offline `make verify`) | Built; Auto-Fix healed a failing check on `tmorais/factory-sandbox#2` |
 | Rules-only risk scorer (`factoryd -risk=rules`, GitHub compare diff rules, test-weakening & forbidden-path facts) | Built; live run on `tmorais/factory-sandbox#3` |
 | Cedar policy gate (`factoryd -policy=cedar`, embedded `policies/landing.cedar`, `cedar-go`, [ADR-0018](docs/blueprint/decisions/ADR-0018-cedar-go-in-process-policy-gate.md)) | Built; parity-tested against Go green-lane rule |
-| Serial merge queue `Lander` (`factoryd -lander=github`, per-repo PG advisory lock, update-branch re-verify, pinned squash-merge) | Built; live merge on `tmorais/factory-sandbox#3` |
+| Serial merge queue `Lander` (`factoryd -lander=github`, per-repo PG advisory lock, update-branch re-verify, pinned squash-merge). Each concurrent landing holds one pool connection; raise `pool_max_conns` in `FACTORY_PG_DSN` for more repos at once | Built; live merge on `tmorais/factory-sandbox#3` |
 | Postgres Work Order store (`factoryd -store=postgres`, on in `make up-app`, [ADR-0016](docs/blueprint/decisions/ADR-0016-pgx-postgres-work-order-store.md)) | Built; shared contract suite with memory store |
 | Audit sink (`factoryd -audit=postgres`, append-only SHA-256 hash chain, on in `make up-app`) | Built; `make demo-audit`, `make audit-verify` (`cmd/auditverify`) |
 | OpenTelemetry + Jaeger + Prometheus metrics (`make up-otel`, opt-in, [ADR-0019](docs/blueprint/decisions/ADR-0019-opentelemetry-collector-and-jaeger-local.md)) | Built; GenAI spans redacted by default |

@@ -3,11 +3,16 @@ package rules
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 
+	"github.com/tmorais/software-factory/internal/forge"
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/workorder"
 )
@@ -216,6 +221,32 @@ func TestFactsForPolicyGate(t *testing.T) {
 
 	clean := s.ScoreDiff(wo(workorder.ClassBugfix, "infra/prod/**"), Diff{Files: []File{mod("a.go", 1, 1), mod("a_test.go", 2, 0)}})
 	require.Equal(t, playbook.DiffFacts{}, clean.Facts)
+}
+
+// spec: S292-9
+func TestScoreKeepsGitHubErrorsOutermost(t *testing.T) {
+	for _, tc := range []struct {
+		name, header, value, typ string
+		nonRetryable             bool
+		delay                    time.Duration
+	}{
+		{"rate limit", "Retry-After", "90", forge.RateLimitedType, false, 90 * time.Second},
+		{"permission", "X-Accepted-GitHub-Permissions", "contents=read", "GitHubClientError", true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set(tc.header, tc.value)
+				w.WriteHeader(http.StatusForbidden)
+			}))
+			defer srv.Close()
+			s := New(GitHubDiff{GH: forge.GitHub{Base: srv.URL, Tokens: forge.StaticToken("t")}})
+			_, err := s.Score(context.Background(), playbook.RiskRequest{HeadSHA: "abc"})
+			info := temporal.GetDefaultFailureConverter().ErrorToFailure(err).GetApplicationFailureInfo()
+			require.Equal(t, tc.typ, info.GetType())
+			require.Equal(t, tc.nonRetryable, info.GetNonRetryable())
+			require.Equal(t, tc.delay, info.GetNextRetryDelay().AsDuration())
+		})
+	}
 }
 
 // spec: S256-10

@@ -1,0 +1,4 @@
+# sha 790304b7dc89677d1a13059e34defab02cdfd177
+# cmd /opt/homebrew/bin/python3.14 -I scripts/ci_performance.py --out /var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T//proof-314/dashboard.html --cache-dir /var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T//proof-314/cache
+insufficient data: pull request runs n=1 P50=260 P95=260 P99=260 (objective 360 s); main n=1 P99=612
+/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/proof-314/dashboard.html
