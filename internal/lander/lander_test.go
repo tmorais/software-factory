@@ -107,6 +107,8 @@ type ghFake struct {
 
 	// limit, when set and true for a request, answers it with a secondary rate limit.
 	limit func(*http.Request) bool
+	// tooMany answers a request with a 429 that names no wait.
+	tooMany func(*http.Request) bool
 
 	mergeDelay time.Duration
 	inMerge    map[string]int
@@ -152,6 +154,10 @@ func (f *ghFake) serve(w http.ResponseWriter, r *http.Request) {
 	if f.limit != nil && f.limit(r) {
 		rep := limitedMerge()[0]
 		f.reply(w, rep.code, rep.body)
+		return
+	}
+	if f.tooMany != nil && f.tooMany(r) {
+		f.reply(w, http.StatusTooManyRequests, "slow down")
 		return
 	}
 	if r.URL.Path == "/graphql" {
@@ -1218,4 +1224,37 @@ func TestRateLimitWaitAfterARefusedMergeIsFollowedByAnotherAttempt(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, sha1, res.LandedSHA)
 	require.Len(t, p.calls(), 2)
+}
+
+// A 429 that names no wait is not waited out, so the polling after a 405 reads again.
+//
+// spec: S292-14
+func TestBareTooManyRequestsAfterARefusedMergeIsPolledAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name, suffix string
+		behind       int
+		head         string
+	}{
+		{"check runs", "/check-runs", 0, sha1},
+		{"required checks on the updated head", "/graphql", 1, sha2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.optional = tc.behind > 0 // the red check on the updated head is not a required one
+			p := f.add("o/r", 1, ghPR{head: sha1, behind: tc.behind, updateTo: sha2,
+				mergeQueue: []mergeReply{{405, "Required status check is expected."}}})
+			limited := false
+			f.tooMany = func(r *http.Request) bool {
+				hit := !limited && strings.HasSuffix(r.URL.Path, tc.suffix)
+				limited = limited || hit
+				return hit
+			}
+			l, _ := newLander(f, &fakeCI{passed: true})
+			res, err := l.Land(context.Background(), req("o/r", 1, sha1))
+			require.NoError(t, err)
+			require.True(t, limited)
+			require.Equal(t, tc.head, res.LandedSHA)
+			require.Len(t, p.calls(), 2)
+		})
+	}
 }

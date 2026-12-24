@@ -61,8 +61,8 @@ the wait and the `*HTTPError` as its cause, so `errors.As` still finds the statu
   then the kill check, which stays last. A head that is now behind is not resent; `Land` updates and reverifies it
   as for any moved base (a self-hosted landing then needs fresh approval). If the compare fails or is itself
   limited for too long, nothing is resent and its error keeps its type and delay.
-- `forge.IsRateLimited(err) bool` (a `GitHubRateLimited` error or any 429) — CI and the Lander return it
-  instead of `RequiredChecksUnknown` or `ChecksTimeout`.
+- `forge.IsRateLimited(err) bool` — CI keeps a rate limit retryable instead of `RequiredChecksUnknown`, and the
+  Lander returns it instead of polling into `ChecksTimeout`.
 
 ## Scenarios
 
@@ -152,7 +152,8 @@ the wait and the `*HTTPError` as its cause, so `errors.As` still finds the statu
 ### S292-14: rate-limited reads after a refused merge
 - **Given** the merge is answered 405 for pending status checks and the check runs or required checks read is rate
   limited for longer than the wait allows
-- **Then** `Land` returns the rate limit and does not keep polling into `ChecksTimeout`
+- **Then** `Land` returns the rate limit and does not keep polling into `ChecksTimeout`. A 429 that names no wait
+  is not waited out, so it is polled again
 - **Test level:** unit
 
 ### S292-15: the landing slot is held during a wait
