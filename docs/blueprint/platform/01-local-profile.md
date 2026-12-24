@@ -281,6 +281,7 @@ In order. Each step should be demoable on its own.
 | Dependency manifests and lockfiles (exempt for `dependency-upgrade`, `cve-patch`) | any | medium |
 | Test file deleted, net-shrunk (more lines removed than added), a test declaration removed (net), or a skip marker added (invariant 7) | any | high |
 | Source changed with no test file changed (`feature`, `bugfix` only) | any | medium |
+| Test tooling (spec 266): `conftest.py`, pytest configuration files, modules and packages named after the runner | any | high |
 | Truncated or empty diff | | high / medium |
 
 - Green lane stays as before (`GreenLaneEligible`, invariant 5): only `low` within the ceiling lands without a human.

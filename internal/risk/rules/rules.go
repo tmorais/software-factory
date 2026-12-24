@@ -59,6 +59,14 @@ func DefaultConfig() Config {
 				".factory/**", "CODEOWNERS", "**/CODEOWNERS"}},
 			{Name: "secrets", Level: workorder.RiskHigh, Patterns: []string{
 				".env", ".env.*", "*.pem", "*.key", "id_rsa*", "**/secrets/**"}},
+			// What decides which test runner runs and what it collects (spec 266): its configuration,
+			// conftest.py, and modules or packages that carry the runner's name.
+			{Name: "test-tooling", Level: workorder.RiskHigh, Patterns: []string{
+				"conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg",
+				"pytest.py", "pytest.pyc", "pytest.so", "pytest.*.so", "pytest.pyd", "pytest.*.pyd",
+				"_pytest.py", "_pytest.pyc", "_pytest.so", "_pytest.*.so", "_pytest.pyd", "_pytest.*.pyd",
+				"pytest/**", "_pytest/**", "**/pytest/__init__.*", "**/pytest/__main__.*",
+				"**/_pytest/__init__.*", "**/_pytest/__main__.*"}},
 			{Name: "auth-security", Level: workorder.RiskMedium, Patterns: []string{
 				"**/auth/**", "**/authn/**", "**/authz/**", "**/security/**", "**/iam/**"}},
 			{Name: "container-build", Level: workorder.RiskMedium, Patterns: []string{
