@@ -64,8 +64,8 @@ test: test-go test-agents ## Unit tests (Go + Python)
 test-console: ## Console v1 (TypeScript): tsc strict build, then node:test on the compiled JS (needs Node 22+)
 	cd console && npm ci --ignore-scripts --no-audit --no-fund && npm test
 
-test-go: ## Go unit tests
-	go test ./...
+test-go: ## Go unit tests (CI sets GO_TEST_FLAGS=-count=1)
+	go test $(GO_TEST_FLAGS) ./...
 
 test-temporal-restart: ## Recover a gated run across Compose recreation (isolated Docker project)
 	cd test/e2e && go test -tags compose -count=1 -v -run ^TestTemporalRestart$$ .
