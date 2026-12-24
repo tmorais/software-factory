@@ -97,6 +97,7 @@ In order. Each step should be demoable on its own.
 - If the repo has active GitHub Actions workflows, the SHA must also pass its check runs (success/neutral/skipped).
   Fail closed: if no run appears within the grace period (default 2 min), the check errors (`ChecksNotTriggered`)
   instead of passing an unverified SHA. Repos whose workflows skip pushes via path filters need an opt-out (not built).
+  The wait ends only when every workflow run of this repository for the head has completed (spec 230, S230-8).
   If local verify already failed, GitHub is read once, not waited on. Repos with no active workflows skip this.
 - Verify runs in its own process group; everything it started is killed when it returns or times out, and
   `init: true` reaps orphans in the long-lived containers.
@@ -125,7 +126,7 @@ In order. Each step should be demoable on its own.
   overlay also builds `agent-upgrader` from the `agent-selfhost` target (`ci-runner-selfhost` with the agent's
   entrypoint), tags it `software-factory/agent-upgrader-selfhost:local` and adds the `/gotmp` tmpfs. Networks, proxy
   and environment do not change, and the default profile keeps the plain `agent` image. `make test-verify-agent-image`
-  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it (not a required check).
+  runs verify in it as compose runs the service, with no network. CI job `agent-image` runs it on pushes to `main` only (not a required check).
 
 ## How step 6 works
 - `factoryd -lander=github` (`FACTORY_LANDER=github`, requires `-agent=http`, `-ci=container` and `-risk=rules`) swaps the fake for `internal/lander`. The

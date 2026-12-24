@@ -5,6 +5,11 @@ on:
   pull_request:
   push:
     branches: [main]
+# A newer push to a pull request cancels its older run. Each push to main gets its own group: in a shared group a
+# pending run is replaced even without cancel-in-progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 env:
@@ -147,6 +152,8 @@ jobs:
 
   agent-image:
     # spec: S230-6. The self-hosting agent image runs `make verify` as compose runs it: no secrets, no model, no AWS.
+    # Main only (#308): it is the slowest job, so pull requests skip it and a break shows after the merge.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
