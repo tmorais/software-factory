@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -220,6 +221,9 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 	}
 	start := time.Now()
 	for {
+		// Taken before the reads, which can wait out a rate limit: grace and timeout are judged only on
+		// listings read after they elapsed (spec 292).
+		waited := time.Since(start)
 		// Workflow runs are read first: once all read completed, the check runs read next include their jobs.
 		var workflowRuns []forge.WorkflowRun
 		if !quick {
@@ -231,7 +235,6 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 		if err != nil {
 			return nil, err
 		}
-		waited := time.Since(start)
 		if quick {
 			_, failed := forge.Summarize(runs) // completed failures only; the SHA already failed locally
 			return failed, nil
@@ -256,6 +259,10 @@ func (c *CI) githubChecks(ctx context.Context, repo, sha string, quick bool, upd
 			}
 			if updatePR > 0 && len(failed) > 0 {
 				required, err := gh.RequiredFailures(ctx, updatePR, sha, runs)
+				var he *forge.HTTPError // a 429 that names no wait is retryable too
+				if forge.IsRateLimited(err) || errors.As(err, &he) && he.Status == http.StatusTooManyRequests {
+					return nil, err // retryable: not knowing yet is not the same as unknown
+				}
 				if err != nil {
 					return nil, forge.NonRetryable("RequiredChecksUnknown", fmt.Errorf("confirm required checks on %s: %w", sha, err))
 				}

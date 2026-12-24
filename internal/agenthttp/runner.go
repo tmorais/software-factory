@@ -51,6 +51,8 @@ type Runner struct {
 	// Heartbeat is called every HeartbeatEvery while the activity works. Default activity.RecordHeartbeat.
 	Heartbeat      func(ctx context.Context)
 	HeartbeatEvery time.Duration
+	// Wait sleeps through a GitHub rate limit; nil uses a real timer.
+	Wait func(context.Context, time.Duration) error
 	// Audit receives agent.push-refused when the pre-push check refuses a change (optional).
 	Audit playbook.AuditSink
 	// MaxPaths and MaxAddedLines cap the pre-push check; zero means the defaults.
@@ -125,7 +127,9 @@ func (r *Runner) Run(ctx context.Context, req playbook.AgentRequest) (playbook.A
 	if err := r.checkKill(ctx, wo); err != nil {
 		return playbook.AgentResult{}, charged(err, ar, true)
 	}
-	res.PRNumber, err = r.gh().EnsurePR(ctx, wo.Target.Repo, branch, wo.Target.BaseBranch,
+	gh := r.gh()
+	gh.BeforeResend = func(ctx context.Context) error { return r.checkKill(ctx, wo) }
+	res.PRNumber, err = gh.EnsurePR(ctx, wo.Target.Repo, branch, wo.Target.BaseBranch,
 		fmt.Sprintf("[factory] %s: %s", wo.WorkClass, firstLine(task)), prBody(wo, ar, link))
 	return res, charged(err, ar, true)
 }
@@ -347,7 +351,7 @@ func (r *Runner) gh() forge.GitHub {
 	if api == "" {
 		api = "https://api.github.com"
 	}
-	return forge.GitHub{Base: api, Tokens: r.Tokens, HTTP: r.httpClient()}
+	return forge.GitHub{Base: api, Tokens: r.Tokens, HTTP: r.httpClient(), Wait: r.Wait}
 }
 
 func (r *Runner) httpClient() *http.Client {

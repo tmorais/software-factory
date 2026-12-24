@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
+
+	"go.temporal.io/sdk/temporal"
 )
 
 // HTTPError is a non-2xx GitHub response. Callers that must tell 405 from 409 from 422
@@ -28,16 +32,55 @@ type GitHub struct {
 	Base   string      // e.g. https://api.github.com
 	Tokens TokenSource // per-call credential (static token or GitHub App installation)
 	HTTP   *http.Client
+	// Wait sleeps through a rate limit (spec 292). nil uses a timer that ends with ctx.
+	Wait func(ctx context.Context, d time.Duration) error
+	// BeforeResend runs after a rate-limit wait and before the request is sent again; its error ends
+	// the request. Writers set it to their kill check, so no write relies on a check older than the wait.
+	BeforeResend func(ctx context.Context) error
 }
 
+// do sends one request. A rate-limited request was rejected, so it is safe to send again: do waits and
+// resends while the context deadline leaves room, else returns the RateLimitedType error for Temporal.
 func (g GitHub) do(ctx context.Context, method, path string, body any, out any) error {
-	var rdr io.Reader
+	var payload []byte
 	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
 			return err
 		}
-		rdr = bytes.NewReader(b)
+	}
+	wait := g.Wait
+	if wait == nil {
+		wait = sleepContext
+	}
+	var last time.Duration
+	for resends := 0; ; resends++ {
+		err := g.send(ctx, method, path, payload, out)
+		var limited *temporal.ApplicationError
+		if !errors.As(err, &limited) || limited.Type() != RateLimitedType {
+			return err
+		}
+		d := max(limited.NextRetryDelay(), 2*last) // back off further if GitHub limits us again
+		deadline, ok := ctx.Deadline()
+		if resends >= maxRateLimitResends || !ok || d >= maxRateLimitWait || time.Until(deadline) < d+rateLimitMargin {
+			return err
+		}
+		if err := wait(ctx, d); err != nil {
+			return err
+		}
+		if g.BeforeResend != nil {
+			if err := g.BeforeResend(ctx); err != nil {
+				return err
+			}
+		}
+		last = d
+	}
+}
+
+func (g GitHub) send(ctx context.Context, method, path string, payload []byte, out any) error {
+	var rdr io.Reader
+	if payload != nil {
+		rdr = bytes.NewReader(payload)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(g.Base, "/")+path, rdr)
 	if err != nil {
@@ -50,7 +93,7 @@ func (g GitHub) do(ctx context.Context, method, path string, body any, out any) 
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
-	if body != nil {
+	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	client := g.HTTP
@@ -66,16 +109,14 @@ func (g GitHub) do(ctx context.Context, method, path string, body any, out any) 
 	if resp.StatusCode >= 300 {
 		e := error(&HTTPError{Method: method, Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw)),
 			Msg: fmt.Sprintf("github %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))})
-		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
+		_, limited := rateLimitWait(resp.StatusCode, resp.Header, raw, time.Now())
+		if !limited && (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound) {
 			if need := resp.Header.Get("X-Accepted-GitHub-Permissions"); need != "" {
 				e = &HTTPError{Method: method, Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw)),
 					Msg: fmt.Sprintf("github %s %s: %d: token lacks permission (GitHub accepts: %s)", method, path, resp.StatusCode, need)}
 			}
 		}
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
-			return NonRetryable("GitHubClientError", e)
-		}
-		return e
+		return statusError("GitHubClientError", resp.StatusCode, resp.Header, raw, e)
 	}
 	if out != nil {
 		return json.Unmarshal(raw, out)
