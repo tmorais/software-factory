@@ -32,7 +32,8 @@ Definitions:
   request number from the event. Renames and copies (as `git diff-tree -M -C` reports them) do not qualify.
 - **Parent:** the first commit, walking back from the head, that is not proof-only. At most 20 commits are walked.
 - **Required list:** `go`, `agents`, `compose-demo`, `images`, `egress`, `security`. `work-item` is not listed:
-  it is a separate workflow that runs in full on every head, so no result of the parent stands in for it.
+  it is a separate workflow that runs in full on every head, so no result of the parent stands in for it
+  and none is looked up.
 
 Skip only when all of these hold:
 1. The event is a `pull_request` into `main`, and the head is proof-only.
@@ -42,7 +43,7 @@ Skip only when all of these hold:
 4. Every check run on exactly the parent SHA with a name in the required list, all attempts included, is
    `completed` with `success`, from the GitHub Actions app, and in the check suite of a run of
    `.github/workflows/ci.yml` with event `pull_request`, head SHA equal to the parent and this pull request as its
-   only pull request. Each name has at least one.
+   only pull request. Each name has at least one, and all of them belong to that one run.
 5. Both listings (check runs, workflow runs) are read to the end within 10 pages of 100.
 
 **A parent that skipped its own steps.** It cannot be evidence. The parent is by definition not proof-only, so a
@@ -86,7 +87,7 @@ text and API answers are never printed.
 ### S310-5: parent checks
 - **Given** a required check that is failed, missing, skipped, cancelled, pending, duplicated with a different
   result, from another app, on another SHA, or from a run that is not a `pull_request` run of this `ci.yml` and
-  this pull request
+  this pull request, or checks spread over more than one run
 - **When** a heavy job decides
 - **Then** full run
 - **Test level:** unit

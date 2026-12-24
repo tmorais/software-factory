@@ -106,7 +106,7 @@ def evidence(fetch, repo: str, parent: str, number: int) -> int:
         if r["path"] == WORKFLOW and r["event"] == "pull_request" and r["head_sha"] == parent
         and [p["number"] for p in r["pull_requests"]] == [number] and type(r["id"]) is int
     }
-    used = []
+    used = set()
     for name in REQUIRED:
         named = [c for c in checks if c["name"] == name]
         if not named:
@@ -117,8 +117,10 @@ def evidence(fetch, repo: str, parent: str, number: int) -> int:
                 raise Full("a required check is not green on the parent")
             if c["check_suite"]["id"] not in suites:
                 raise Full("a parent check is not from a run of this pull request")
-            used.append(suites[c["check_suite"]["id"]])
-    return max(used)
+            used.add(suites[c["check_suite"]["id"]])
+    if len(used) != 1:
+        raise Full("the parent checks come from more than one run")
+    return used.pop()
 
 
 def github(env):

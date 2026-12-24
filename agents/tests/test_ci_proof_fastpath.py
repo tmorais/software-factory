@@ -301,6 +301,19 @@ def test_same_result_duplicates_and_unlisted_checks_are_fine(tmp_path: Path, rep
 
 
 # spec: S310-6
+def test_checks_spread_over_two_runs_run_in_full(tmp_path: Path, repo: Repo) -> None:
+    # spec: S310-5
+    def checks(parent):
+        return [check(n, parent, check_suite={"id": 1}) if n != "go" else check(n, parent, check_suite={"id": 2})
+                for n in fast.REQUIRED]
+
+    parent = repo.git("rev-parse", "pr")
+    repo.proof()
+    head = repo.checkout_merge()
+    runs = [workflow_run(parent, id=10, check_suite_id=1), workflow_run(parent, id=11, check_suite_id=2)]
+    assert decide(tmp_path, repo, head, api(checks(parent), runs)) == FULL
+
+
 def test_second_page_is_read(tmp_path: Path, repo: Repo) -> None:
     repo.proof()
     checks = lambda p: [check("x", p)] * 100 + [check(n, p) for n in REQUIRED] + [check("go", p, conclusion="failure")]
