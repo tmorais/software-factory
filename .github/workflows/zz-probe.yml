@@ -1,0 +1,19 @@
+# Temporary probe for #310, removed before review.
+name: zz-probe
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  zz-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          sleep 20
+          probe() { echo "== $1"; gh api -i "$1" > out.txt 2>&1; echo "exit=$?"; grep -iE '^(HTTP|x-accepted-github-permissions)|^gh:' out.txt; sed -n '/^{/,$p' out.txt | jq -c "$2"; }
+          probe "repos/$REPO/commits/$SHA/check-runs?filter=all&per_page=100" '{message,total_count,check_runs:[.check_runs[]?|{name,status,conclusion,head_sha,app:.app.id,suite:.check_suite.id}]}'
+          probe "repos/$REPO/actions/runs?head_sha=$SHA&per_page=100" '{message,total_count,workflow_runs:[.workflow_runs[]?|{id,path,event,status,head_sha,check_suite_id,prs:[.pull_requests[]?.number]}]}'
