@@ -15,8 +15,8 @@ process. `GET /v1/system` reports health at the time of the request, but not whe
 - **Out:** build version or commit, uptime as a duration, a Console view of the field, metrics.
 
 ## Contract
-- `api.Server` gains an optional `StartedAt time.Time`. `cmd/factoryd` sets it once from the clock at startup.
-- `api.System` gains `started_at`, an RFC 3339 timestamp in UTC. It is omitted when `StartedAt` is the zero time.
+- `api.Server` gains an optional `StartedAt time.Time`. `cmd/factoryd` captures the clock once, at startup, and sets it on the Server through a small function that a unit test in `cmd/factoryd` can call.
+- `api.System` gains `started_at` with the JSON option `omitzero`: an RFC 3339 timestamp in UTC, omitted when `StartedAt` is the zero time. `checked_at` keeps using the wall clock.
 - No other field, route or status code changes.
 
 ## Scenarios
@@ -28,15 +28,21 @@ process. `GET /v1/system` reports health at the time of the request, but not whe
 - **Test level:** unit
 
 ### S325-2: Start time does not move
-- **Given** a Server with a StartedAt and a clock that advances between requests
+- **Given** a Server with a StartedAt, and time passing between two requests
 - **When** GET /v1/system is requested twice
-- **Then** started_at is identical in both responses while checked_at advances
+- **Then** started_at is identical in both responses while checked_at is later in the second
 - **Test level:** unit
 
 ### S325-3: Unknown start time is absent
 - **Given** a Server without a StartedAt
 - **When** GET /v1/system is requested
 - **Then** the response is 200 and has no started_at key
+- **Test level:** unit
+
+### S325-4: factoryd sets the start time
+- **Given** the function in cmd/factoryd that sets the start time on the API server
+- **When** it is called with a known startup time
+- **Then** GET /v1/system on that server reports started_at equal to that time, and factoryd's main uses the same function
 - **Test level:** unit
 
 ## Non-functional
