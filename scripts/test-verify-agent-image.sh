@@ -73,7 +73,7 @@ probe='import os
 from pathlib import Path
 pids = [p for p in Path("/proc").iterdir() if p.name.isdigit()
         and (p / "cmdline").read_bytes().split(b"\0")[0].endswith(b"python")
-        and b"factory_agents.dependency_upgrader.local" in (p / "cmdline").read_bytes()]
+        and b"factory_agents.dependency_upgrader.local" in (p / "cmdline").read_bytes().split(b"\0")]  # not this probe
 assert pids, "no service process"
 for p in pids:
     try:
