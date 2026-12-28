@@ -82,6 +82,12 @@ In order. Each step should be demoable on its own.
 - Trust boundary: git metadata lives in the `gitdata` volume (factoryd only). The agent's tree has no `.git`; hooks and
   fsmonitor are disabled; the token goes per command as an HTTP header, never into a URL or git config.
 - The agent container gets an explicit env allowlist (no `GITHUB_TOKEN`); factoryd gets no model keys.
+- Agent isolation (spec 298): the agent's Anthropic calls go through `model-gateway`, which holds `ANTHROPIC_API_KEY`
+  and serves `POST /v1/messages` only. `POST /invocations` on the agent and frontier needs the stack's token: `make`
+  creates it in `deploy/local/.agent-token`, gives factoryd the token and the services its SHA-256. A stack or agent
+  started without `make` refuses every invocation until `FACTORY_AGENT_TOKEN` and `FACTORY_AGENT_TOKEN_SHA256` are
+  set. Verification commands inherit only `PATH`, `HOME`, `LANG` and the toolchain variables. The self-hosting overlay
+  publishes no Temporal port. Check with `make test-agent-isolation`.
 - Risk (unless `-risk=rules`), merge and CI (unless `-ci=container`) are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
 - Known gaps: verification commands that call git find no repo (neither the agent's tree nor the CI tree has `.git`); the diff is not checked against
   `forbidden_paths` before push (Cedar gate, step 9); tokens spent in a failed attempt are not charged to the budget; factoryd pushes every file the agent leaves, so a
@@ -462,7 +468,7 @@ cp deploy/local/.env.example deploy/local/.env && make up-app && make demo-creat
 - **Published ports:** Docker cannot publish ports from containers on internal-only networks, so `host-edge` (socat) listens on `127.0.0.1:8080` and `127.0.0.1:8090` and relays to factoryd and the agent over `agent-net`. factoryd now binds loopback only (it was all interfaces). factoryd to agent traffic does not use `host-edge`.
 - With the `otel` profile, `host-edge-otel` forwards loopback ports 4317 and 4318 (OTLP), 8889 (metrics) and 16686 (Jaeger UI and API) over `obs`. Jaeger and the Collector have no direct external route.
 - **Jaeger** now has `read_only: true`; the in-memory all-in-one image started and served traces with no writable path (uid 10001).
-- **Check:** `make egress-check` (needs `make up-app`) runs inside agent, factoryd and ci-runner. It proves direct connects fail, the proxy answers 403 for example.com, `*.amazonaws.com` (sts, bedrock-runtime, s3), the metadata address, GitHub (from the agent), other host ports and a second model provider, that factoryd reaches only GitHub, that the agent cannot resolve temporal, flagd, postgres or ci-runner, and that ci-runner cannot resolve any proxy. With Ollama up it also checks the model endpoint answers 200 through the proxy; `EGRESS_CHECK_SKIP_MODEL=1` skips that (CI).
+- **Check:** `make egress-check` (needs `make up-app`) runs inside agent, factoryd and ci-runner. It proves direct connects fail, the proxy answers 403 for example.com, `*.amazonaws.com` (sts, bedrock-runtime, s3), the metadata address, GitHub (from the agent), other host ports and a second model provider, that factoryd reaches only GitHub, that the agent cannot resolve temporal, flagd, postgres or ci-runner, and that ci-runner cannot resolve any proxy. The agent never reaches api.anthropic.com (it uses `model-gateway`), and on Ollama only `POST /api/chat`, `GET /api/tags` and `GET /api/version` pass (spec 298). With Ollama up it also checks the model endpoint answers 200 through the proxy; `EGRESS_CHECK_SKIP_MODEL=1` skips that (CI).
 - **Check, otel profile (#60, `docs/specs/60-egress-check-otel.md`):** `EGRESS_CHECK_OTEL=1 make egress-check` after `make up-otel` also probes Jaeger and the Collector from their own network namespace (no internet egress by IP or DNS, published ports on `127.0.0.1` only, factoryd reaches the Jaeger query API). Only `host-edge-otel` publishes the four telemetry ports (#73).
 - **Trust boundaries:** the agent sees only the model endpoint and the collector; factoryd sees only GitHub and its internal peers; ci-runner sees `citree`. Proxy containers hold no secrets and are non-root, read-only, no capabilities. Proxy access logs (host, port, status; no payloads, TLS stays end to end) go to container logs.
 - **Gaps:** (1) the allow-list is by host and port, not content: an allowed host can still receive exfiltrated data (GitHub accepts pushes by design; Ollama on the host is trusted). (2) The proxies and the collector sit on `default` and so have direct egress themselves; only the agent, factoryd and ci-runner are confined. (3) Agent-side verify commands that download dependencies now fail unless the host is added (the ci-runner never could). (4) Postgres, temporal and flagd also join `default` to publish their ports; they hold no model or GitHub credentials. (5) Not a defence against a kernel or Docker escape; plain Docker, trusted repos only (ADR-0014). (6) Squid needs IPv6 disabled in its own netns to reach `host.docker.internal` when it has an unroutable AAAA record. (7) `host.docker.internal:11434` allows whatever listens on that port, bound to the host.
@@ -492,7 +498,7 @@ and `GET /v1/system`. `GET /v1/workorders/{id}` is unchanged.
 - **Timeline.** `pgaudit.Sink.EventsFor` (Postgres, at most 500 events, chain order) and the same method on `fakes.Audit`.
   Attribute values are cut at 500 characters and keys that look like prompts or secrets (`prompt`, `token`, `secret`,
   `api_key`, ...) become `[redacted]`. Without an audit reader the page says "Audit read path unavailable".
-- **Flag.** `-temporal-ui` / `TEMPORAL_UI_URL` (browser-facing, default `http://localhost:8233`) builds the Temporal links.
+- **Flag.** `-temporal-ui` / `TEMPORAL_UI_URL` (browser-facing, default `http://localhost:8233`) builds the Temporal links. The self-hosting overlay sets it to `off`: it publishes no Temporal port (spec 298).
 
 ### Stats, metrics and live data
 - `/v1/stats` (window: Go duration or `Nd`, default `24h`, 1m..30d, else 400) reads the store (newest 1000 rows updated in the
@@ -543,6 +549,21 @@ stable for a static set. A Work Order updated between two page loads can move ac
 - **Network:** service `console` sits on the new `internal: true` network `console-net` with factoryd and `host-edge`; no proxy, no `default` network, so no route out.
   `host-edge` publishes `127.0.0.1:${FACTORY_CONSOLE_PORT:-8088}` (open `http://127.0.0.1:8088/`). `make egress-check` proves the console cannot reach the internet or
   any peer but factoryd, runs as uid 10001 on a read-only root, refuses `POST /v1`, and is published on loopback only by `host-edge`.
+
+## Submission and decision tokens (spec 320)
+
+`POST /v1/workorders` and `POST /v1/workorders/{id}/decision` need a bearer token: the owner's, or the reviewer's for
+feature, refactor and bugfix at A0 through A2. factoryd holds only the SHA-256 digests and no other container is given
+anything.
+
+- `make up-app`, `make up-otel` and `make run` use `FACTORY_DECISION_OWNER_SHA256` from the shell or
+  `deploy/local/.env`. With none set, `scripts/demo-token.sh` creates a throwaway token for the stack in the
+  git-ignored `deploy/local/.demo-token`; `make demo-create` and `make demo-sandbox` pass it to `curl` on stdin, and
+  `make down` removes it. That token is a full owner token: set your own digest on any stack with real credentials.
+- With your own digest: `make demo-create KEYCHAIN=<item>`.
+- Starting the stack with `docker compose` directly sets no throwaway token.
+- `scripts/console-demo.sh` keeps a token of its own in its state directory.
+- `make egress-check` checks that no submission or decision without a token is accepted.
 
 ## Feedback intake (spec 278, ADR-0028)
 

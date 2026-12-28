@@ -13,3 +13,5 @@ deploy/local/secrets
 .claude/worktrees/
 .proofs/
 .ci-performance/
+deploy/local/.demo-token
+deploy/local/.agent-token

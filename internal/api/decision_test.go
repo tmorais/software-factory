@@ -51,7 +51,7 @@ func TestSelfDecision(t *testing.T) {
 		{"reject", "owner", owner, head, "", 202},
 		{"reject basic", "owner", owner, head, "", 202},
 		{"reject prose", "owner", owner, head, "", 202},
-		{"spoof", reviewer, "", head, proof, 403},
+		{"spoof", reviewer, "", head, proof, 401},
 		{"wrong", "owner", agent, head, proof, 403},
 		{"unlisted", "mallory", owner, head, proof, 403},
 		{"duplicate", "owner", owner, head, proof, 403},
@@ -71,8 +71,9 @@ func TestSelfDecision(t *testing.T) {
 			s, _, store := newServer()
 			f := &decisionRunner{head: head}
 			s.Runner = f
-			if tc.name != "audit unavailable" {
-				s.DecisionAudit = f
+			s.DecisionAudit = f
+			if tc.name == "audit unavailable" {
+				s.DecisionAudit = nil
 			}
 			s.Decisions = DecisionAuth{digest(owner), digest(agent)}
 			if tc.name == "disabled" {
