@@ -1,0 +1,6 @@
+Command: make wo-from-spec ISSUE=325 SPEC=docs/specs/325-system-started-at.md WO_ID=wo-2026-000901 OUT=$TMPDIR/wo-325.json
+Attempt 1 (main CI still running): exit 2
+  wocompile: preflight: main check compose-demo is not green (in_progress )
+Attempt 2 (main CI green): exit 0, no output
+Result: work_class=feature autonomy_level=A2; plan units S325-1, S325-2, S325-3, S325-4 and "Spec: docs/specs/325-system-started-at.md".
+The Work Order was not submitted.

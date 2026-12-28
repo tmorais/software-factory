@@ -1,0 +1,41 @@
+go test  ./...
+?   	github.com/tmorais/software-factory/cmd/auditverify	[no test files]
+ok  	github.com/tmorais/software-factory/cmd/factoryd	4.664s
+ok  	github.com/tmorais/software-factory/cmd/wocompile	2.896s
+ok  	github.com/tmorais/software-factory/deploy/local	2.391s
+ok  	github.com/tmorais/software-factory/internal/agenthttp	23.975s
+ok  	github.com/tmorais/software-factory/internal/api	3.501s
+ok  	github.com/tmorais/software-factory/internal/archtest	0.754s
+ok  	github.com/tmorais/software-factory/internal/audit/pgaudit	0.160s
+ok  	github.com/tmorais/software-factory/internal/cicontainer	21.080s
+ok  	github.com/tmorais/software-factory/internal/forge	2.308s
+ok  	github.com/tmorais/software-factory/internal/intake	0.880s
+ok  	github.com/tmorais/software-factory/internal/intake/aws	0.300s
+?   	github.com/tmorais/software-factory/internal/intake/intaketest	[no test files]
+ok  	github.com/tmorais/software-factory/internal/killswitch	10.011s
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdprovider	[no test files]
+?   	github.com/tmorais/software-factory/internal/killswitch/flagdtest	[no test files]
+ok  	github.com/tmorais/software-factory/internal/lander	1.595s
+ok  	github.com/tmorais/software-factory/internal/playbook	0.499s
+?   	github.com/tmorais/software-factory/internal/playbook/fakes	[no test files]
+ok  	github.com/tmorais/software-factory/internal/policy/cedar	0.458s
+ok  	github.com/tmorais/software-factory/internal/queueview	0.184s
+ok  	github.com/tmorais/software-factory/internal/risk/rules	0.396s
+?   	github.com/tmorais/software-factory/internal/secretscan	[no test files]
+ok  	github.com/tmorais/software-factory/internal/selfruntime	0.374s
+ok  	github.com/tmorais/software-factory/internal/telemetry	0.299s
+ok  	github.com/tmorais/software-factory/internal/wocompile	0.192s
+ok  	github.com/tmorais/software-factory/internal/workorder	0.270s
+ok  	github.com/tmorais/software-factory/internal/workorder/pgstore	0.185s
+?   	github.com/tmorais/software-factory/internal/workorder/storetest	[no test files]
+?   	github.com/tmorais/software-factory/policies	[no test files]
+ok  	github.com/tmorais/software-factory/scripts	7.841s
+cd agents && /private/var/folders/6_/n7t6m_gx4vx8kxmfbmj99tjr0000gn/T/wt329/agents/.venv/bin/python -P -m pytest -q
+........................................................................ [ 14%]
+........................................................................ [ 29%]
+........................................................................ [ 44%]
+........................................................................ [ 58%]
+........................................................................ [ 73%]
+........................................................................ [ 88%]
+.........................................................                [100%]
+489 passed in 47.50s
