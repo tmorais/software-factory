@@ -3,11 +3,15 @@ package playbook_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
 
 	"github.com/tmorais/software-factory/internal/playbook"
 	"github.com/tmorais/software-factory/internal/playbook/fakes"
@@ -157,6 +161,7 @@ func TestFailedAttemptBudget(t *testing.T) {
 		require.NotEmpty(t, ev[0].Attrs["cost_reason"])
 	})
 
+	// spec: S324-4
 	t.Run("S66-7 estimates accumulate toward the cap", func(t *testing.T) { // spec: S66-7
 		w := wo(workorder.A3)
 		w.Policy.Budget.MaxUSD = 8
@@ -189,4 +194,64 @@ func indexOf(s []string, v string) int {
 		}
 	}
 	return -1
+}
+
+// spec: S324-3
+// spec: S159-5
+func TestSelfAttemptAccounting(t *testing.T) {
+	lost := errors.New("agent reply lost")
+	for _, tc := range []struct {
+		name                   string
+		failure                error
+		autoFix, legacy, retry bool
+		charge, total          float64
+	}{
+		{name: "lost reply", failure: lost, charge: 8, total: 8},
+		{name: "lost auto-fix reply after seven dollars", failure: lost, autoFix: true, charge: 1, total: 8},
+		{name: "partial spend exceeds remaining allowance", failure: playbook.WithAttemptCost(lost, 2, false), autoFix: true, charge: 2, total: 9},
+		{name: "known cost retries", failure: known(1), retry: true, charge: 1, total: 8},
+		{name: "legacy estimate retries", failure: lost, legacy: true, retry: true, charge: 2, total: 9},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := selfWO(workorder.A2)
+			w.Target.Repo = "TMORAIS/software-factory"
+			w.Policy.Budget.MaxUSD = 8
+			agent := &fakes.Agent{CostUSD: 7, Fail: []error{tc.failure}}
+			ci := &fakes.CI{}
+			if tc.autoFix {
+				ci.FailFirst = 1
+				agent.Fail = []error{nil, tc.failure}
+			}
+			h := newHarness(t, w, playbook.Ports{Agent: agent, CI: ci})
+			calls := map[string]int{}
+			h.env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, _ converter.EncodedValues) {
+				calls[info.ActivityType.Name]++
+			})
+			if tc.legacy {
+				h.env.OnGetVersion("self-unknown-spend", workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+			}
+			st := h.run(t, w)
+			require.InDelta(t, tc.total, st.SpentUSD, 0.001)
+			events := h.attemptEvents()
+			require.Len(t, events, 1)
+			attrs := events[0].Attrs
+			require.Equal(t, fmt.Sprintf("%.2f", tc.charge), attrs["cost_usd"])
+			if tc.retry {
+				require.Equal(t, 2, calls["RunAgent"])
+				require.Contains(t, h.auditTypes(), "agent.completed")
+				return
+			}
+			require.Equal(t, workorder.StatusHalted, st.Status)
+			require.Contains(t, st.Reason, "reconciliation")
+			require.Equal(t, 1, calls["RunAgent"])
+			if tc.autoFix {
+				require.Equal(t, 1, calls["AutoFix"])
+			} else {
+				require.Equal(t, 0, calls["AutoFix"])
+			}
+			require.Equal(t, "false", attrs["cost_known"])
+			require.Contains(t, attrs["cost_reason"], "reserved")
+			require.NotContains(t, h.auditTypes(), "autofix.pushed")
+		})
+	}
 }

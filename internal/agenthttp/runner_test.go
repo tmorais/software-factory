@@ -522,12 +522,10 @@ func TestSandboxBody(t *testing.T) { // spec: S110-3
 	require.NotContains(t, f.body, "Closes")
 }
 
-// spec: S159-2 — the agent is told what earlier attempts left of max_usd, never less than nothing.
-func TestAgentIsSentTheRemainingBudget(t *testing.T) {
-	for spent, want := range map[float64]float64{0: 5, 3.5: 1.5, 9: 0} {
-		f := newFixture(t)
-		_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo(), SpentUSD: spent})
-		require.NoError(t, err)
-		require.InDelta(t, want, f.agentReq[0]["remaining_usd"], 1e-9, "spent %v", spent)
-	}
+// spec: S324-4
+func TestOrdinaryInvocationKeepsItsPayload(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo(), SpentUSD: 3.5})
+	require.NoError(t, err)
+	require.NotContains(t, f.agentReq[0], "remaining_usd")
 }

@@ -284,6 +284,7 @@ def test_deadline_fires():  # spec: S258-5
     assert fired.wait(5)
 
 
+# spec: S324-4
 def test_over_budget_stops_the_model_loop(wired):  # spec: S258-5
     model, box, cfg = wired(*[("list_dir", {"path": "."})] * 5)
     row = runner.run_task({**TASKS["py-bugfix-median"], "max_usd": 0.000001}, box, cfg, 300)

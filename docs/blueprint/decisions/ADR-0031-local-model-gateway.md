@@ -50,8 +50,9 @@ What stays:
 - **Negative / costs:** one more container and two more internal networks in the app profile. Another model API call
   (for example `count_tokens`) is refused until the route list here and in the Caddyfile changes.
 - **Risks and mitigations:**
-  - Spend through the one allowed route → only a token holder is served, and the agent loop stops before its next model
-    call once the order's cap is reached, so at most the call in flight passes it (P12, spec 159).
+  - Spend through the one allowed route → only a token holder is served, and the self-hosted agent loop stops before its next model
+    call once the order's cap is reached, so at most the call in flight passes it (P12, spec 159). If an attempt on a self-hosted
+    order cannot report complete spend, the workflow reserves the remaining allowance and halts for reconciliation.
   - The agent reaches the gateway over plain HTTP → the network holds only those two containers. It carries the stack's agent token.
   - A gateway failure stops Anthropic runs → the agent waits for its health check; failed calls fail the invocation.
 

@@ -81,7 +81,10 @@ def handle(payload: dict) -> dict:
             raise PayloadError("implementation requires local Ollama")
         worker = local_worker(wo, ws, build_model(cfg))
         return _run(payload, worker, cfg, wo.id, min(remaining, wo.max_usd))
-    # What earlier attempts left of the order's max_usd; absent (evals, direct callers) means all of it.
+    # Self admission uses the same repository identity in factoryd (spec 324).
+    if wo.repo.lower() != "tmorais/software-factory":
+        return _run(payload, build_agent(wo, ws, model=build_model(cfg)), cfg, wo.id, wo.max_usd)
+
     remaining = payload.get("remaining_usd", wo.max_usd)
     if type(remaining) not in (float, int) or not math.isfinite(remaining) or remaining < 0:
         raise PayloadError("invalid remaining budget")

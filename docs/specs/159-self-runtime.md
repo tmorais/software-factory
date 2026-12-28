@@ -25,13 +25,13 @@ POST /v1/workorders validates before checking runtime eligibility, then reserves
 - **Test level:** unit and rendered Compose, TestSelfProfile in cmd/factoryd/self_profile_test.go and deploy/local/self_profile_test.go, fake agent HTTP tests
 
 ### S159-2: The run stops at the order's cap
-- **Given** an implementer run with `max_usd`, and `remaining_usd` from factoryd (`max_usd` less what earlier attempts of the order spent, never below 0)
+- **Given** a self-hosted implementer run with `max_usd`, and `remaining_usd` from factoryd (`max_usd` less what earlier attempts of the order spent, never below 0)
 - **When** the spend of the run reaches the lower of the two
 - **Then** no further model call is made, the status is `budget-exceeded`, the full spend is reported and nothing is pushed. At most the call already in flight passes the cap. A `remaining_usd` that is not a finite number of at least 0 is refused.
 - **Test level:** unit with a scripted model, agents/tests/test_run_limits.py; internal/agenthttp
 
 ### S159-3: The run stops at its other limits
-- **Given** an implementer run
+- **Given** a self-hosted implementer run
 - **When** it has made 50 model calls, had 3 failed `verify` calls (a timeout or a command that cannot start counts), or is 25 minutes old
 - **Then** no further model call is made. `verify` gets only the time left until the deadline and is not started after it. The deadline is checked between calls: a model call in flight is not cut, and the 15 minutes up to factoryd's 40-minute HTTP timeout are its margin.
 - **Test level:** unit with a scripted model, agents/tests/test_run_limits.py
@@ -43,6 +43,13 @@ The limits are fixed constants. The turn limit is derived, not measured, because
 - **When** the last `verify` passed and nothing was written or edited after it
 - **Then** the status is `completed`; otherwise it is `limit-reached: <reason>`, the spend is reported and charged, and factoryd pushes nothing.
 - **Test level:** unit, agents/tests/test_run_limits.py; internal/agenthttp
+
+### S159-5: Reserve the remaining self-hosting allowance when usage is incomplete
+- **Given** a self-hosted Work Order whose agent or Auto-Fix attempt fails without complete cost information
+- **When** the workflow accounts for the attempt
+- **Then** it reserves the unused allowance or the reported partial cost, whichever is greater. It records `cost_known=false` and the reservation reason, halts for reconciliation and makes no further attempt. A kill switch halt keeps its reason.
+- **And** known costs retain the usual retry and budget checks. Histories that already processed the failure replay their recorded behavior.
+- **Test level:** Temporal testsuite, internal/playbook/failed_attempt_test.go
 
 ## Implementation map
 Add deploy/local/self-hosting.env.example and wire deploy/local/docker-compose.yml factoryd and agent-upgrader. Use cmd/factoryd/main.go main and github_auth.go githubTokens, internal/api/api.go AdapterModes.missingForSelfHosting, internal/api/temporal.go AdapterModes.WorkerQueues and TemporalRunner.SelfHostingReady. Verify effective agent settings via agents/src/factory_agents/kit/http_runtime.py make_server and models.py ModelConfig.from_env with tests in agents/tests/test_self_profile.py. Require fresh evidence and reject drift at execution. Drain incompatible pollers before rollout.

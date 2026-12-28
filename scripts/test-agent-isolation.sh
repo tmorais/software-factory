@@ -250,6 +250,7 @@ PY
 pass "S298-8: a verification command sees no service variable; S298-9: cannot read the service's environment"
 
 # spec: S298-16
+# spec: S324-5
 # spec: S298-17
 # A real invocation: the service holds the token while its own verification command probes for it.
 # The sender makes itself non-dumpable first, so it is not a place to read the token from.

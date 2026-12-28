@@ -223,16 +223,16 @@ func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, bran
 }
 
 func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree string, spentUSD float64) (agentResponse, error) {
+	payload := map[string]any{"work_order": wo, "task": task, "workspace": tree}
 	// Admission evidence can go stale: before a self-hosting run spends tokens, ask the agent again
 	// which model it will call (spec 159). Drift is not retryable and nothing falls back.
 	if strings.EqualFold(wo.Target.Repo, killswitch.DefaultSelfRepo) {
 		if err := selfruntime.Verify(ctx, nil, r.AgentURL); err != nil {
 			return agentResponse{costKnown: true}, forge.NonRetryable("SelfRuntimeDrift", err)
 		}
+		payload["remaining_usd"] = max(0, wo.Policy.Budget.MaxUSD-spentUSD)
 	}
-	// The agent stops the run itself once it has spent what earlier attempts left of max_usd (spec 159).
-	return r.call(ctx, r.AgentURL, map[string]any{"work_order": wo, "task": task, "workspace": tree,
-		"remaining_usd": max(0, wo.Policy.Budget.MaxUSD-spentUSD)}, wo.ID, "")
+	return r.call(ctx, r.AgentURL, payload, wo.ID, "")
 }
 func (r *Runner) call(ctx context.Context, url string, payload map[string]any, id, role string) (agentResponse, error) {
 	notSent := agentResponse{costKnown: true} // failed before the agent was called: spent nothing

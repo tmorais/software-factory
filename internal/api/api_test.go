@@ -182,6 +182,7 @@ func TestCreateAdapterAdmission(t *testing.T) {
 	}
 }
 
+// spec: S324-1
 // spec: S159-1
 func TestSelfAdmissionRechecksCurrentModel(t *testing.T) {
 	real := AdapterModes{Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar", Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, PinnedModel: true}

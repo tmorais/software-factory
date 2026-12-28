@@ -44,7 +44,6 @@ No fixed set of tasks shows whether a model, prompt or tool change makes the fac
 - **Then** a task starts only if spend so far plus its `max_usd` fits the run cap; the rest are `skipped`.
 - A task stopped by its budget, during an attempt or before a retry, is `budget`, not `failed`; `list_usd` and
   `cost_usd` both show the spend at the stop.
-- A task stopped by another run limit (spec 159) without a passing tree is `limit`; it is not retried.
 - The model is not called again once an attempt's spend is over what the task has left.
 - A task past its time limit is `timeout`: its container ends itself and reports the usage it has. A timed-out attempt returns no tree, so the diff is the
   last finished attempt's. An unknown or

@@ -17,20 +17,26 @@ import (
 )
 
 // spec: S109-4
+// spec: S324-1
+// spec: S324-2
+// spec: S159-2
 // spec: S159-1
 func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 	for _, tc := range []struct {
-		name, model string
-		endpoint    string
-		self        bool
-		wantCalls   int32
-		wantErr     bool
+		name, model      string
+		endpoint         string
+		self             bool
+		wantCalls        int32
+		wantErr          bool
+		spent, remaining float64
 	}{
-		{"pinned model", "claude-sonnet-5-6", "http://model-gateway:8088", true, 1, false},
-		{"previous local model", "qwen3.8:27b", "http://model-gateway:8088", true, 0, true},
-		{"gateway bypassed", "claude-sonnet-5-6", "https://api.anthropic.com", true, 0, true},
-		{"wrong port", "claude-sonnet-5-6", "http://model-gateway:9999", true, 0, true},
-		{"drift ignored for ordinary targets", "claude-sonnet-5-5", "http://model-gateway:8088", false, 1, false},
+		{"pinned model", "claude-sonnet-5-6", "http://model-gateway:8088", true, 1, false, 0, 5},
+		{"prior spend", "claude-sonnet-5-6", "http://model-gateway:8088", true, 1, false, 3.5, 1.5},
+		{"no allowance", "claude-sonnet-5-6", "http://model-gateway:8088", true, 1, false, 9, 0},
+		{"previous local model", "qwen3.8:27b", "http://model-gateway:8088", true, 0, true, 0, 0},
+		{"gateway bypassed", "claude-sonnet-5-6", "https://api.anthropic.com", true, 0, true, 0, 0},
+		{"wrong port", "claude-sonnet-5-6", "http://model-gateway:9999", true, 0, true, 0, 0},
+		{"drift ignored for ordinary targets", "claude-sonnet-5-5", "http://model-gateway:8088", false, 1, false, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -44,6 +50,9 @@ func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 					invocations.Add(1)
 					var p map[string]any
 					require.NoError(t, json.NewDecoder(r.Body).Decode(&p))
+					if tc.self {
+						require.InDelta(t, tc.remaining, p["remaining_usd"], 1e-9)
+					}
 					require.NoError(t, os.WriteFile(filepath.Join(p["workspace"].(string), "requirements.txt"), []byte("requests==2.32.3\n"), 0o644))
 					_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "cost_usd": 0.0, "model": "ollama/test", "summary": "bumped"})
 				}
@@ -55,7 +64,7 @@ func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 				w.Target.Repo = killswitch.DefaultSelfRepo
 				w.Plan.Contracts = []string{"issue:" + killswitch.DefaultSelfRepo + "#159", "spec:docs/specs/159-self-runtime.md"}
 			}
-			_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: w})
+			_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: w, SpentUSD: tc.spent})
 			require.Equal(t, tc.wantCalls, invocations.Load())
 			if tc.wantErr {
 				require.Equal(t, "SelfRuntimeDrift", nonRetryableType(err))

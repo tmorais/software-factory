@@ -139,7 +139,7 @@ func (r *run) once() workflow.Context {
 const (
 	// maxAgentAttempts matches the former activity retry policy (2 attempts).
 	maxAgentAttempts = 2
-	// unknownAttemptFraction of max_usd is charged when a failed attempt cannot report its spend.
+	// unknownAttemptFraction of max_usd is charged for unknown spend outside self-hosting and on replay.
 	unknownAttemptFraction = 0.25
 )
 
@@ -177,7 +177,13 @@ func (r *run) agentStep(step, label string, act, req any) (AgentResult, workorde
 		}
 		c, nonRetryable := attemptCostOf(err)
 		attrs := map[string]string{"attempt_id": fmt.Sprintf("%s#%d", step, n), "error": truncateAttr(err.Error())}
-		if !c.Known {
+		// Preserve the retry decision already recorded by older histories.
+		reserve := !c.Known && strings.EqualFold(r.wo.Target.Repo, killswitch.DefaultSelfRepo) &&
+			workflow.GetVersion(r.ctx, "self-unknown-spend", workflow.DefaultVersion, 1) == 1
+		if reserve {
+			c.CostUSD = max(c.CostUSD, r.wo.Policy.Budget.MaxUSD-r.st.SpentUSD)
+			attrs["cost_reason"] = "incomplete spend: remaining allowance reserved"
+		} else if !c.Known {
 			c.CostUSD += unknownAttemptFraction * r.wo.Policy.Budget.MaxUSD
 			attrs["cost_reason"] = fmt.Sprintf("agent did not report its spend: charged %.0f%% of max_usd", unknownAttemptFraction*100)
 		}
@@ -189,6 +195,9 @@ func (r *run) agentStep(step, label string, act, req any) (AgentResult, workorde
 		var failure *temporal.ApplicationError
 		if errors.As(err, &failure) && failure.Type() == "KillSwitch" {
 			return out, workorder.StatusHalted, r.haltedDuring(label, failure)
+		}
+		if reserve {
+			return out, workorder.StatusHalted, "self-hosting spend requires reconciliation"
 		}
 		if over {
 			return out, workorder.StatusHalted, r.overBudgetReason()

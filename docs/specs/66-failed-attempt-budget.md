@@ -33,7 +33,7 @@ needs this closed before the factory builds its own code.
   Attempt id: `agent#<n>`, `autofix-<k>#<n>`.
 - Audit: new event `agent.attempt.failed` with `attempt_id`, `cost_usd`, `cost_known`, `error`, and `cost_reason` when
   unknown. `autofix.pushed` gains `cost_usd`. No Work Order field changes (invariant 1 not touched).
-- **Unknown-spend policy:** charge a conservative estimate of 25% of `policy.budget.max_usd` per unknown attempt,
+- **Unknown-spend policy:** Self-hosting follows S159-5. For other targets charge a conservative estimate of 25% of `policy.budget.max_usd` per unknown attempt,
   recorded with `cost_known=false` and a reason. It is a constant in `workflow.go`, not a Work Order field. Two unknown
   attempts therefore use half the budget, and the Work Order halts when the estimate pushes spend over the cap.
 - Before a retry the kill switch is checked again (invariant 3).
@@ -84,7 +84,7 @@ needs this closed before the factory builds its own code.
 - **Test level:** e2e (Temporal testsuite)
 
 ### S66-7: An unreported spend is charged as an estimate
-- **Given** an attempt that fails without a reported cost (timeout, crash, transport error, or unreadable usage in
+- **Given** a non-self attempt that fails without a reported cost (timeout, crash, transport error, or unreadable usage in
   the agent)
 - **When** the workflow charges it
 - **Then** it adds 25% of `max_usd`, the audit event has `cost_known=false` and `cost_reason`, and the estimate
