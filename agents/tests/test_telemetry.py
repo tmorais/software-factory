@@ -28,7 +28,7 @@ def exporter(monkeypatch):
 
 
 def _post(handler, headers=None):
-    srv = make_server(handler, host="127.0.0.1", port=0)
+    srv = make_server(handler, host="127.0.0.1", port=0, token_digest=None)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         req = urllib.request.Request(

@@ -14,15 +14,17 @@ docker build -q --target agent-selfhost -t "$IMAGE" -f deploy/docker/agent.Docke
 
 fail() { echo "FAIL: $*"; exit 1; }
 
-# The agent's verify tool passes the server's whole environment to `make verify`, so set what compose sets.
+# The service starts with what compose sets; its verify tool passes `make verify` an allowlist of it (spec 298).
 # Keep in step with the agent-upgrader service; values are synthetic (self-hosting.env.example). No HOME.
 ENVS=(FACTORY_MODEL_PROVIDER=ollama FACTORY_MODEL_ID=qwen3.8:27b FACTORY_MODEL_MAX_TOKENS=8192
   FACTORY_MODEL_CONTEXT_TOKENS=16384
-  OLLAMA_HOST=http://host.docker.internal:11434 ANTHROPIC_API_KEY=
+  OLLAMA_HOST=http://host.docker.internal:11434 ANTHROPIC_API_KEY=gateway-placeholder
+  ANTHROPIC_BASE_URL=http://model-gateway:8088
+  FACTORY_AGENT_TOKEN_SHA256=0000000000000000000000000000000000000000000000000000000000000000
   OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 OTEL_SERVICE_NAME=factory-agent
   HTTP_PROXY=http://egress-agent:3128 HTTPS_PROXY=http://egress-agent:3128
   http_proxy=http://egress-agent:3128 https_proxy=http://egress-agent:3128
-  NO_PROXY=otel-collector,localhost,127.0.0.1 no_proxy=otel-collector,localhost,127.0.0.1)
+  NO_PROXY=model-gateway,otel-collector,localhost,127.0.0.1 no_proxy=model-gateway,otel-collector,localhost,127.0.0.1)
 RUN=(docker run --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true
   --tmpfs /tmp --tmpfs /gotmp:exec,nosuid,nodev,size=1g -v /workspace)
 for e in "${ENVS[@]}"; do RUN+=(-e "$e"); done
@@ -64,6 +66,23 @@ for _ in $(seq 30); do
   sleep 1
 done
 [ "${status:-}" = 200 ] || { docker logs "$cid"; fail "/ping did not answer"; }
+
+# spec: S298-9. A verification command cannot read the service process's environment.
+echo "== S298-9: the service process is non-dumpable"
+probe='import os
+from pathlib import Path
+pids = [p for p in Path("/proc").iterdir() if p.name.isdigit()
+        and (p / "cmdline").read_bytes().split(b"\0")[0].endswith(b"python")
+        and b"factory_agents.dependency_upgrader.local" in (p / "cmdline").read_bytes()]
+assert pids, "no service process"
+for p in pids:
+    try:
+        (p / "environ").read_bytes()
+    except PermissionError:
+        continue
+    raise SystemExit("readable environment: " + p.name)
+print("NOT_DUMPABLE_OK")'
+docker exec "$cid" python -c "$probe" | grep -q NOT_DUMPABLE_OK || fail "the service environment is readable"
 
 # The tree as the agent's workspace holds it: files only, no .git.
 tree() { git ls-files -z --cached --others --exclude-standard --deduplicate | COPYFILE_DISABLE=1 tar -c --null -T - -f -; }

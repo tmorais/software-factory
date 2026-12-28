@@ -8,7 +8,6 @@ Both modes end themselves at `timeout_s`, whether or not the runner is still the
 """
 from __future__ import annotations
 
-import ctypes
 import json
 import math
 import os
@@ -22,10 +21,10 @@ from strands.hooks import BeforeModelCallEvent
 from factory_agents.dependency_upgrader import handler
 from factory_agents.evals.trees import pack, read_tree, unpack, write_tree
 from factory_agents.kit.budget import BudgetGuard
+from factory_agents.kit.process import not_dumpable
 from factory_agents.kit.workspace import Workspace
 
 CHECK_FAILED = 3
-_PR_SET_DUMPABLE = 4
 
 
 def _counts(usage: dict) -> dict:
@@ -108,9 +107,7 @@ def run_check(root: Path, command: str, timeout_s: int) -> tuple[bool, str]:
 
 
 def main(mode: str) -> int:
-    # Not dumpable: processes the agent starts cannot read this one's memory, environment or descriptors.
-    if ctypes.CDLL(None).prctl(_PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
-        raise RuntimeError("prctl(PR_SET_DUMPABLE) failed")
+    not_dumpable()
     out = os.dup(1)  # not inherited by children
     os.dup2(2, 1)  # anything the agent or Strands prints goes to stderr, never into the reply
     files = unpack(sys.stdin.buffer.read())

@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+# Spec 298 container test: the shipped compose services and Caddyfile, a fake model upstream that answers as
+# api.anthropic.com, a fake Ollama, and synthetic keys and tokens. Its own project and image tags, no published port,
+# and every network internal, so nothing here can reach a real model.
+#   make test-agent-isolation        (needs Docker and openssl)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PROJECT=${PROJECT:-factory-isolation-test}
+tmp=$(mktemp -d /private/tmp/factory-isolation.XXXXXX 2>/dev/null || mktemp -d)
+chmod 755 "$tmp" # mounted read-only into containers that run as other users
+KEY=sk-synthetic-model-key
+TOKEN=synthetic-agent-token
+DIGEST=$(printf '%s' "$TOKEN" | openssl dgst -sha256 -r | cut -d' ' -f1)
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=api.anthropic.com \
+  -addext subjectAltName=DNS:api.anthropic.com -keyout "$tmp/key.pem" -out "$tmp/ca.pem" >/dev/null 2>&1
+chmod 644 "$tmp/key.pem" "$tmp/ca.pem" # a throwaway key for the fake upstream
+
+cat >"$tmp/fake.py" <<'PY'
+import json, ssl, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+class H(BaseHTTPRequestHandler):
+    def _seen(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        print("SEEN " + json.dumps({"method": self.command, "path": self.path,
+                                    "headers": {k.lower(): v for k, v in self.headers.items()}}), flush=True)
+
+    def _ok(self):
+        self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"{}")
+
+    def do_GET(self):
+        self._seen()
+        self._ok()
+
+    def do_POST(self):
+        self._seen()
+        if sys.argv[1] == "ollama":
+            return self._ok()
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        def event(kind, **data):
+            self.wfile.write(f"event: {kind}\ndata: {json.dumps({'type': kind, **data})}\n\n".encode()); self.wfile.flush()
+        usage = {"input_tokens": 1, "output_tokens": 1}
+        event("message_start", message={"id": "msg_1", "type": "message", "role": "assistant", "model": "fake",
+                                        "content": [], "stop_reason": None, "stop_sequence": None, "usage": usage})
+        event("content_block_start", index=0, content_block={"type": "text", "text": ""})
+        event("content_block_delta", index=0, delta={"type": "text_delta", "text": "first"})
+        time.sleep(3)
+        event("content_block_delta", index=0, delta={"type": "text_delta", "text": "second"})
+        event("content_block_stop", index=0)
+        event("message_delta", delta={"stop_reason": "end_turn", "stop_sequence": None}, usage=usage)
+        event("message_stop")
+
+    def log_message(self, *a):
+        pass
+
+srv = ThreadingHTTPServer(("0.0.0.0", 11434 if sys.argv[1] == "ollama" else 443), H)
+if sys.argv[1] != "ollama":
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain("/fake/ca.pem", "/fake/key.pem")
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+srv.serve_forever()
+PY
+
+{
+  echo "services:"
+  for s in egress-agent egress-frontier; do printf '  %s:\n    image: %s/egress\n' "$s" "$PROJECT"; done
+  cat <<YAML
+  agent-upgrader:
+    image: $PROJECT/agent
+  model-gateway:
+    image: $PROJECT/model-gateway
+    environment:
+      SSL_CERT_FILE: /fake/ca.pem   # trust the throwaway certificate
+    volumes: ["$tmp:/fake:ro"]
+  fake-anthropic:
+    profiles: ["app"]
+    image: $PROJECT/agent
+    entrypoint: ["python", "/fake/fake.py", "anthropic"]
+    healthcheck: {disable: true}
+    volumes: ["$tmp:/fake:ro"]
+    networks: {gateway-egress: {aliases: [api.anthropic.com]}}
+  fake-ollama:
+    profiles: ["app"]
+    image: $PROJECT/agent
+    entrypoint: ["python", "/fake/fake.py", "ollama"]
+    healthcheck: {disable: true}
+    volumes: ["$tmp:/fake:ro"]
+    networks: [default]
+networks:
+  default:
+    internal: true
+YAML
+} >"$tmp/override.yml"
+
+# Only this file is interpolated: deploy/local/.env is never read.
+envfile() { # provider digest
+  printf '%s\n' "FACTORY_MODEL_PROVIDER=$1" "FACTORY_MODEL_ID=claude-sonnet-5-6" "ANTHROPIC_API_KEY=$KEY" \
+    "OLLAMA_HOST=http://fake-ollama:11434" "FACTORY_AGENT_TOKEN_SHA256=$2" >"$tmp/env"
+}
+dc() { env -i PATH="$PATH" HOME="$HOME" docker compose -p "$PROJECT" --env-file "$tmp/env" \
+  -f deploy/local/docker-compose.yml -f "$tmp/override.yml" --profile app "$@"; }
+cleanup() { dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+trap cleanup EXIT
+fail() { echo "FAIL: $*"; dc logs --tail=30 model-gateway egress-agent egress-frontier agent-upgrader || true; exit 1; }
+pass() { echo "  PASS  $*"; }
+agent() { dc exec -T -e TOKEN="$TOKEN" -e KEY="$KEY" agent-upgrader python -; }
+up() { dc up -d --wait "$@" >"$tmp/up.log" 2>&1 || { cat "$tmp/up.log"; fail "up $*"; }; }
+
+envfile anthropic "$DIGEST"
+dc build -q egress-agent model-gateway agent-upgrader
+up fake-anthropic agent-upgrader
+
+# spec: S298-1
+agent <<'PY' || fail "S298-1 streaming through the gateway"
+import asyncio, time
+from factory_agents.kit.models import ModelConfig, build_model
+
+async def main():
+    seen = []
+    async for ev in build_model(ModelConfig.from_env()).stream([{"role": "user", "content": [{"text": "hi"}]}]):
+        text = ev.get("contentBlockDelta", {}).get("delta", {}).get("text")
+        if text:
+            seen.append((text, time.monotonic()))
+    assert [t for t, _ in seen] == ["first", "second"], seen
+    assert seen[1][1] - seen[0][1] >= 2, "the reply was buffered"
+
+asyncio.run(main())
+PY
+dc logs egress-frontier | grep -q "CONNECT api.anthropic.com:443" || fail "S298-1: not through the egress proxy"
+pass "S298-1: the Strands SDK streams through gateway and proxy, incrementally"
+
+# spec: S298-4
+agent <<'PY' || fail "S298-4 request with its own credentials"
+import urllib.request
+req = urllib.request.Request("http://model-gateway:8088/v1/messages?beta=true", data=b'{"x":1}', headers={
+    "x-api-key": "attacker-key", "Authorization": "Bearer attacker", "Cookie": "a=b", "Proxy-Authorization": "Basic eA=="})
+urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20).read()
+PY
+dc logs --no-log-prefix fake-anthropic >"$tmp/seen"
+python3 -I - "$tmp/seen" "$KEY" <<'PY' || fail "S298-4: the upstream saw something else"
+import json, sys
+seen = [json.loads(l[5:]) for l in open(sys.argv[1]) if l.startswith("SEEN ")]
+assert len(seen) == 2, seen
+for r in seen:
+    assert (r["method"], r["path"]) == ("POST", "/v1/messages"), r
+    assert r["headers"]["x-api-key"] == sys.argv[2], "key"
+    assert not {"authorization", "cookie", "proxy-authorization"} & set(r["headers"]), r["headers"].keys()
+PY
+pass "S298-4: the upstream saw the gateway's key only, on /v1/messages"
+
+# spec: S298-2
+# spec: S298-3
+# spec: S298-6
+# spec: S298-10
+agent <<'PY' || fail "S298-2/3/6/10"
+import json, os, socket, urllib.error, urllib.request
+direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def status(url, method="GET", data=None, headers={}):
+    try:
+        return direct.open(urllib.request.Request(url, data=data, method=method, headers=headers), timeout=8).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+key = os.environ["KEY"]
+assert os.environ["ANTHROPIC_API_KEY"] == "gateway-placeholder"
+# This exec's own KEY aside, nothing the container was started with holds the key.
+assert key.encode() not in open("/proc/1/environ", "rb").read()
+for method, path in (("GET", "/v1/messages"), ("PUT", "/v1/messages"), ("POST", "/v1/messages/count_tokens"),
+                     ("POST", "/v1/messages/batches"), ("POST", "/V1/MESSAGES"), ("GET", "/v1/models"), ("POST", "/")):
+    got = status("http://model-gateway:8088" + path, method, b"{}" if method != "GET" else None)
+    assert got == 403, (method, path, got)
+s = socket.create_connection(("egress-agent", 3128), timeout=10)
+s.sendall(b"CONNECT api.anthropic.com:443 HTTP/1.1\r\nHost: api.anthropic.com:443\r\n\r\n")
+line = s.makefile("rb").readline()
+assert b" 403 " in line, line
+
+url = "http://127.0.0.1:8080/invocations"
+for headers in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": os.environ["TOKEN"]}):
+    assert status(url, "POST", b"{}", headers) == 401, headers
+# Authenticated: the empty payload gets as far as validation.
+assert status(url, "POST", b"{}", {"Authorization": "Bearer " + os.environ["TOKEN"]}) == 400
+PY
+pass "S298-2: no model key in the agent; S298-3: other paths and methods 403; S298-6: no model host on its proxy"
+pass "S298-10: missing, wrong and malformed tokens 401; the right one is accepted"
+
+# spec: S298-8
+# spec: S298-9
+agent <<'PY' || fail "S298-8/9 verification command"
+from pathlib import Path
+from factory_agents.kit.workspace import Workspace
+Path("/tmp/probe.py").write_text('''
+import os
+from pathlib import Path
+bad = [k for k in os.environ if k.startswith(("ANTHROPIC", "FACTORY", "OLLAMA", "OTEL")) or "proxy" in k.lower()]
+assert not bad, bad
+service = [p for p in Path("/proc").iterdir() if p.name.isdigit()
+           and (p / "cmdline").read_bytes().split(b"\\0")[0].endswith(b"python")
+           and b"factory_agents.dependency_upgrader.local" in (p / "cmdline").read_bytes()]
+assert service, "no service process"
+for p in service:
+    try:
+        (p / "environ").read_bytes()
+    except PermissionError:
+        continue
+    raise SystemExit("service environment is readable")
+print("PROBE_OK")
+''')
+ok, out, _ = Workspace(Path("/tmp"), [], "python /tmp/probe.py").verify_detailed()
+assert ok and "PROBE_OK" in out, out
+PY
+pass "S298-8: a verification command sees no service variable; S298-9: cannot read the service's environment"
+
+# spec: S298-5
+dc stop fake-anthropic >/dev/null
+agent <<'PY' || fail "S298-5: the failed call"
+import urllib.error, urllib.request
+req = urllib.request.Request("http://model-gateway:8088/v1/messages", data=b"BODY-MARKER", headers={"x-api-key": "HEADER-MARKER"})
+try:
+    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=60)
+    raise SystemExit("expected an upstream error")
+except urllib.error.HTTPError as e:
+    assert e.code in (502, 503, 504), e.code
+PY
+dc logs model-gateway >"$tmp/gateway.log"
+if grep -Eq "BODY-MARKER|HEADER-MARKER|gateway-placeholder|$KEY" "$tmp/gateway.log"; then fail "S298-5: logged"; fi
+pass "S298-5: a failed upstream call logs no header or body"
+
+# spec: S298-11
+envfile anthropic not-a-digest
+up agent-upgrader
+agent <<'PY' || fail "S298-11 malformed digest"
+import os, urllib.error, urllib.request
+direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+try:
+    direct.open(urllib.request.Request("http://127.0.0.1:8080/invocations", data=b"{}",
+                headers={"Authorization": "Bearer " + os.environ["TOKEN"]}), timeout=8)
+    raise SystemExit("accepted")
+except urllib.error.HTTPError as e:
+    assert e.code == 401, e.code
+assert direct.open("http://127.0.0.1:8080/ping", timeout=8).status == 200
+PY
+pass "S298-11: a malformed digest refuses every invocation; /ping answers"
+
+# spec: S298-3
+# spec: S298-7
+envfile ollama "$DIGEST"
+up fake-ollama agent-upgrader model-gateway egress-agent
+agent <<'PY' || fail "S298-3/7 ollama"
+import socket, urllib.error, urllib.request
+def status(url, method="GET", proxied=True):
+    opener = urllib.request.build_opener() if proxied else urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        return opener.open(urllib.request.Request(url, data=b"{}" if method == "POST" else None, method=method), timeout=15).status
+    except urllib.error.HTTPError as e:
+        return e.code
+base = "http://fake-ollama:11434"
+for method, path, want in (("POST", "/api/chat", 200), ("GET", "/api/tags", 200), ("GET", "/api/version", 200),
+                           ("GET", "/api/chat", 403), ("POST", "/api/tags", 403), ("POST", "/api/pull", 403),
+                           ("POST", "/api/create", 403), ("DELETE", "/api/delete", 403), ("POST", "/api/chat/x", 403),
+                           ("POST", "/api/chat/../pull", 403), ("GET", "/", 403)):
+    got = status(base + path, method)
+    assert got == want, (method, path, got)
+s = socket.create_connection(("egress-agent", 3128), timeout=10)
+s.sendall(b"CONNECT fake-ollama:11434 HTTP/1.1\r\nHost: fake-ollama:11434\r\n\r\n")
+line = s.makefile("rb").readline()
+assert b" 403 " in line, line
+assert status("http://model-gateway:8088/v1/messages", "POST", proxied=False) == 403, "gateway open with ollama"
+PY
+pass "S298-7: Ollama inference and listing only, no tunnel; S298-3: the gateway is closed with provider ollama"
+echo "PASS"

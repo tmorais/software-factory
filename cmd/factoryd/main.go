@@ -355,6 +355,7 @@ func buildAgent(log *slog.Logger, audit playbook.AuditSink, mode, url, ghAPI, ws
 		return &agenthttp.Runner{
 			Hybrid: hybrid, Kill: kill, AgentURL: url, Tokens: tokens, GitHubAPI: ghAPI,
 			WorkspaceRoot: wsRoot, GitRoot: gitRoot, Log: log, Audit: audit,
+			AgentToken: os.Getenv("FACTORY_AGENT_TOKEN"), // spec 298; unset -> the agent answers 401
 		}, nil
 	default:
 		return nil, errors.New("-agent must be hybrid, fake or http, got " + mode)

@@ -91,6 +91,7 @@ services:
       FLAGD_HOST: flagd
       AGENT_URL: http://agent-upgrader:8080
       FRONTIER_URL: http://frontier:8080
+      FACTORY_AGENT_TOKEN: ${FACTORY_AGENT_TOKEN:-}       # sent to the agent and frontier (spec 298); `make` supplies it
       FACTORY_AGENT: ${FACTORY_AGENT:-hybrid}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}           # from deploy/local/.env via interpolation; factoryd only
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}                      # GitHub App (step 4) wins over GITHUB_TOKEN; key file comes from
@@ -151,6 +152,7 @@ services:
       FACTORY_MODEL_PROVIDER: anthropic
       FACTORY_MODEL_ID: ${FACTORY_FRONTIER_MODEL_ID:-claude-opus-5-6}
       ANTHROPIC_API_KEY: ${FACTORY_FRONTIER_API_KEY:-}
+      FACTORY_AGENT_TOKEN_SHA256: ${FACTORY_AGENT_TOKEN_SHA256:-}
       HTTPS_PROXY: http://egress-frontier:3128
       NO_PROXY: localhost,127.0.0.1
     networks: [frontier-net, frontier-egress]
@@ -171,7 +173,7 @@ services:
     command: ["proxy"]
     environment:
       EGRESS_MODEL_PROVIDER: anthropic
-    networks: [default, frontier-egress]
+    networks: [default, frontier-egress, gateway-egress]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: ["ALL"]
@@ -192,20 +194,25 @@ services:
       FACTORY_MODEL_MAX_TOKENS: ${FACTORY_MODEL_MAX_TOKENS:-8192}
       FACTORY_MODEL_CONTEXT_TOKENS: ${FACTORY_MODEL_CONTEXT_TOKENS:-16384}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # The model key stays in model-gateway (spec 298); the SDK only needs some value here.
+      ANTHROPIC_BASE_URL: http://model-gateway:8088
+      ANTHROPIC_API_KEY: gateway-placeholder
+      FACTORY_AGENT_TOKEN_SHA256: ${FACTORY_AGENT_TOKEN_SHA256:-}   # empty -> every invocation is refused (spec 298)
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FACTORY_OTEL_HTTP:-}   # OTLP/HTTP; empty = off. Strands GenAI spans, content redacted
       OTEL_SERVICE_NAME: factory-agent
-      HTTP_PROXY: http://egress-agent:3128   # the only way out: model endpoint allow-list (ADR-0020)
+      HTTP_PROXY: http://egress-agent:3128   # Ollama only; Anthropic goes through model-gateway (ADR-0020)
       HTTPS_PROXY: http://egress-agent:3128
       http_proxy: http://egress-agent:3128
       https_proxy: http://egress-agent:3128
-      NO_PROXY: otel-collector,localhost,127.0.0.1
-      no_proxy: otel-collector,localhost,127.0.0.1
-    networks: [agent-net, agent-egress]   # both internal; model traffic goes through egress-agent (ADR-0020)
+      NO_PROXY: model-gateway,otel-collector,localhost,127.0.0.1
+      no_proxy: model-gateway,otel-collector,localhost,127.0.0.1
+    networks: [agent-net, agent-egress, model]   # all internal (ADR-0020)
     volumes:
       - workspace:/workspace
     depends_on:
       egress-agent:
+        condition: service_healthy
+      model-gateway:
         condition: service_healthy
     restart: on-failure
     read_only: true
@@ -213,6 +220,30 @@ services:
       - /tmp
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
+
+  # Holds the agent's model key and forwards POST /v1/messages to api.anthropic.com, nothing else (spec 298).
+  model-gateway:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/model-gateway.Dockerfile
+    image: software-factory/model-gateway:local
+    environment:
+      FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}   # anything but anthropic -> everything is refused
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      HTTPS_PROXY: http://egress-frontier:3128              # allows api.anthropic.com:443 only
+    networks: [model, gateway-egress]                       # both internal
+    depends_on:
+      egress-frontier:
+        condition: service_healthy
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 256m
 
   otel-collector:
     # Telemetry is opt-in (ADR-0019): only started by `make up-otel`. Receives OTLP from factoryd (gRPC) and the agent
@@ -249,6 +280,7 @@ services:
     command: ["proxy"]
     environment:
       EGRESS_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}
+      EGRESS_MODEL_VIA_GATEWAY: "1"   # anthropic is reached through model-gateway only, never from here (spec 298)
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       EGRESS_ALLOW: ${FACTORY_EGRESS_ALLOW_AGENT:-}   # extra host:port entries, comma separated
     networks: [default, agent-egress]
@@ -379,6 +411,10 @@ networks:
     internal: true   # factoryd, agent, telemetry collector, host-edge
   agent-egress:
     internal: true   # agent + egress-agent only
+  model:
+    internal: true   # agent + model-gateway only
+  gateway-egress:
+    internal: true   # model-gateway + egress-frontier only
   gh-egress:
     internal: true   # factoryd + egress-factoryd only
   ci:

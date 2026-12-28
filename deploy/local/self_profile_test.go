@@ -80,7 +80,7 @@ func TestSelfProfileRendersEligibleStack(t *testing.T) {
 	require.Equal(t, "qwen3.8:27b", a["FACTORY_MODEL_ID"])
 	require.Equal(t, "http://host.docker.internal:11434", a["OLLAMA_HOST"])
 	require.Equal(t, "16384", a["FACTORY_MODEL_CONTEXT_TOKENS"]) // spec: S243-5
-	require.Empty(t, a["ANTHROPIC_API_KEY"])
+	require.Equal(t, "gateway-placeholder", a["ANTHROPIC_API_KEY"]) // no real key in the agent (spec 298)
 	require.Equal(t, "http://otel-collector:4318", a["OTEL_EXPORTER_OTLP_ENDPOINT"])
 	for k := range a {
 		require.NotContains(t, k, "GITHUB", "the agent never sees GitHub credentials")

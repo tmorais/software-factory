@@ -10,7 +10,7 @@ from factory_agents.kit.models import ModelConfig
 
 
 def _ping(cfg):
-    srv = make_server(lambda p: {}, host="127.0.0.1", port=0, evidence=cfg)
+    srv = make_server(lambda p: {}, host="127.0.0.1", port=0, evidence=cfg, token_digest=None)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/ping") as r:
