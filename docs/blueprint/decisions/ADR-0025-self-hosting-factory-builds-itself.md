@@ -55,4 +55,4 @@ Any breach of the fitness function, a failed shadow or budget drill, or two cons
 ## History
 - 2026-12-13: owner approved in session; owner comment "approved." on #49.
 - 2026-12-17 — The [owner confirmed the model and waiver scope](https://github.com/tmorais/software-factory/pull/77#issuecomment-7806275827) on PR #77.
-- 2026-12-28: implementing model changed from local Ollama `qwen3.8:27b` to Claude Sonnet 5.6 through the model gateway, proposed in [#324](https://github.com/tmorais/software-factory/issues/324). Pending the owner's answer on that issue; it must not merge before that answer.
+- 2026-12-28: implementing model changed from local Ollama `qwen3.8:27b` to Claude Sonnet 5.6 through the model gateway, proposed in [#324](https://github.com/tmorais/software-factory/issues/324). The owner [answered "Approved"](https://github.com/tmorais/software-factory/issues/324#issuecomment-8164325656) there on 2026-12-28.
