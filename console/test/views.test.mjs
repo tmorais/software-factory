@@ -174,6 +174,10 @@ test("check time and local diagnostic destinations", () => { // spec: S96-2
   const good = detail({ temporal_url, jaeger_url });
   assert.ok(good.includes(temporal_url) && good.includes(jaeger_url));
   assert.deepEqual(detail({ temporal_url: temporal_url + "?secret", jaeger_url: jaeger_url + "&token=x" }), detail({}));
+  // spec: S298-14. The self-hosting profile sends no Temporal link: both views render without one.
+  const none = systemView(ok({ checked_at: "2026-01-01T00:00:00Z", kill_switch: [], components: [] }));
+  assert.match(textOf(none), /Checked.*2026-01-01/);
+  assert.ok(![...links(none), ...detail({})].some((href) => href.includes(":8233")));
 });
 
 test("keyboard users can scroll the narrow fleet", () => { // spec: S96-3

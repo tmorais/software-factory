@@ -127,7 +127,8 @@ async def main():
 
 asyncio.run(main())
 PY
-dc logs egress-frontier | grep -q "CONNECT api.anthropic.com:443" || fail "S298-1: not through the egress proxy"
+dc logs egress-frontier >"$tmp/proxy.log" # a file: `| grep -q` under pipefail can fail on a match
+grep -q "CONNECT api.anthropic.com:443" "$tmp/proxy.log" || fail "S298-1: not through the egress proxy"
 pass "S298-1: the Strands SDK streams through gateway and proxy, incrementally"
 
 # spec: S298-4

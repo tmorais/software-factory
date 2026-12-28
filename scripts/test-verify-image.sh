@@ -39,7 +39,7 @@ echo "== S62-6: non-root, read-only rootfs"
 # spec: S62-1
 echo "== S62-1, S62-2, S62-3: make verify, no network, no .git"
 out1=$(verify_once 2>&1) || { echo "$out1" | tail -40; echo "FAIL: make verify exited non-zero"; exit 1; }
-echo "$out1" | grep -q NO_GIT_OK || { echo "FAIL: tree had .git"; exit 1; }
+grep -q NO_GIT_OK <<<"$out1" ||{ echo "FAIL: tree had .git"; exit 1; }
 
 echo "== S62-1: a failure makes verify non-zero (gofmt violation)"
 if tree | "${RUN[@]}" --entrypoint sh "$IMAGE" -c \

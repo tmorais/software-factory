@@ -234,3 +234,18 @@ func TestConsoleParity(t *testing.T) {
 		require.NotContains(t, get(h, path).Body.String(), ".invalid")
 	}
 }
+
+// spec: S298-14
+func TestTemporalLinkIsAbsentWhenTheUIIsOff(t *testing.T) {
+	s, _, _ := consoleServer(t)
+	s.TemporalUIURL = "off" // what the self-hosting overlay sets
+	seed(t, s, "wo-1", "acme/widget", "bugfix")
+	h := s.Handler()
+	for _, path := range []string{"/v1/system", "/v1/workorders/wo-1"} {
+		res := get(h, path)
+		require.Equal(t, http.StatusOK, res.Code, path)
+		require.NotContains(t, res.Body.String(), `"temporal_url"`, path)
+		require.NotContains(t, res.Body.String(), `"temporal_ui"`, path)
+		require.NotContains(t, res.Body.String(), "off/namespaces", path)
+	}
+}

@@ -4,8 +4,8 @@ Status: Approved (owner approval on #298, 2026-12-28)
 Issue: #298 · Pillar: P08 · ADR: ADR-0014, ADR-0020
 
 ## Problem
-The agent service runs model-written commands. In the local stack it should hold nothing worth taking, accept work
-from factoryd only, and reach nothing it does not need (P08; egress control, ADR-0020).
+The agent service runs model-written commands. This spec sets its boundary in the local stack: which credentials it
+holds, who may send it work, what its commands inherit and where it can connect (P08; egress control, ADR-0020).
 
 ## Design
 - **Model gateway.** A `model-gateway` service (app profile; Caddy) is the only holder of `ANTHROPIC_API_KEY` besides

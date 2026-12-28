@@ -82,7 +82,7 @@ for p in pids:
         continue
     raise SystemExit("readable environment: " + p.name)
 print("NOT_DUMPABLE_OK")'
-docker exec "$cid" python -c "$probe" | grep -q NOT_DUMPABLE_OK || fail "the service environment is readable"
+docker exec "$cid" python -c "$probe" >/dev/null || fail "the service environment is readable"
 
 # The tree as the agent's workspace holds it: files only, no .git.
 tree() { git ls-files -z --cached --others --exclude-standard --deduplicate | COPYFILE_DISABLE=1 tar -c --null -T - -f -; }
