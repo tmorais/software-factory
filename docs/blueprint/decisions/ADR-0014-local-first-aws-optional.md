@@ -38,7 +38,7 @@ contracts, and AWS SDKs live only inside `aws` adapters.
 | Work Order store | DynamoDB | Postgres in Compose (in-memory for tests) | Built: `factoryd -store=postgres` → `internal/workorder/pgstore` (pgx, ADR-0016); in-memory stays default |
 | Kill switch / flags | flagd synced from S3 (ADR-0012) | flagd reading `deploy/flags/*.json` | Exists |
 | Agent runner | Strands agent on AgentCore Runtime (ADR-0006, ADR-0010) | Strands agent in a plain Docker container, HTTP entrypoint, workspace volume | Built: `factoryd -agent=http` → `internal/agenthttp` (clone, agent, push, PR); fake stays default |
-| Model access | AgentCore Gateway + Bedrock, LiteLLM for other providers (ADR-0009) | `FACTORY_MODEL_PROVIDER=anthropic` (API key) or `ollama` (host Ollama) | Config exists |
+| Model access | AgentCore Gateway + Bedrock, LiteLLM for other providers (ADR-0009) | `FACTORY_MODEL_PROVIDER=anthropic` (API key, held for the implementing agent by `model-gateway`, [ADR-0031](ADR-0031-local-model-gateway.md)) or `ollama` (host Ollama) | Config exists |
 | Tools / MCP | AgentCore Gateway | In-process Strands tools; MCP servers in Compose when needed | In-process tools exist |
 | CI checks | Buildkite on EKS (ADR-0011) | Runs `verification_command` in a container against the agent's commit; GitHub Actions status read when present | Built: `factoryd -ci=container` → `internal/cicontainer` + `ci-runner`; fake stays default |
 | Risk score | In-house risk service (P07) | Same service in Compose; rules-only v0 | Fake |
@@ -59,6 +59,10 @@ contracts, and AWS SDKs live only inside `aws` adapters.
    gateway-only rule (ADR-0009, P08-D02). It is not allowed in `aws`.
 4. Contracts stay identical across profiles: Work Order schema, audit event schema, Cedar policies, flag definitions.
 5. "Fully local" still needs internet for github.com and the Anthropic API. Fully offline means Ollama plus fakes for the Lander.
+
+> **Amended by [ADR-0031](ADR-0031-local-model-gateway.md) (2026-12-28), rule 3:** the implementing agent no longer holds
+> the Anthropic API key. A local model gateway holds it and forwards only `POST /v1/messages`; the agent gets a
+> placeholder. The frontier service keeps its own key.
 
 ## Options considered
 
@@ -101,6 +105,7 @@ contracts, and AWS SDKs live only inside `aws` adapters.
    `claude-sonnet-5-5` and `claude-haiku-5-5` stay selectable.
 
 ## History
+- 2026-12-28: Amended by ADR-0031 (local model gateway): model access row updated and note added under rule 3.
 - 2026-12-11: Proposed. Amends ADR-0001, 0002, 0003, 0005, 0006, 0007, 0009, 0010, 0011, 0012, 0013 for the
   `local` profile, and ADR-0008 (merge queue) for both profiles. ADR-0004 unchanged.
 - 2026-12-11: Local Ollama default changed from gemma4:latest to qwen3.8:27b after the first live run.

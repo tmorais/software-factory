@@ -1,7 +1,7 @@
 # Spec 298: agent service isolation in the local stack
 
 Status: Approved (owner approval on #298, 2026-12-28)
-Issue: #298 · Pillar: P08 · ADR: ADR-0014, ADR-0020
+Issue: #298 · Pillar: P08 · ADR: ADR-0014, ADR-0020, ADR-0031
 
 ## Problem
 The agent service runs model-written commands. This spec sets its boundary in the local stack: which credentials it
