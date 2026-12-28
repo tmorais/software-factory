@@ -3,7 +3,7 @@
 Single index of every decision in this repository. Generated from pillar tables and ADR headers;
 regenerate after any change (`python3 scripts/build_decision_log.py`). Do not edit by hand.
 
-**Totals:** 85 pillar decisions · 30 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
+**Totals:** 85 pillar decisions · 31 cross-cutting ADRs · 29 one-way doors (Council approval) · 7 experimental bets · 3 superseded
 
 ## Cross-cutting ADRs
 
@@ -39,6 +39,7 @@ regenerate after any change (`python3 scripts/build_decision_log.py`). Do not ed
 | [ADR-0028 — Feedback intake: a private inbox with an owner gate, stored in a local DynamoDB-compatible database](../decisions/ADR-0028-feedback-intake-and-owner-gate.md) | Accepted | Two-way | More than 100 signals a week; the owner spends more than 5 minutes per decision; or the aws-profile milestone |
 | [ADR-0029 — Pinned open-source scanners for dependencies and insecure code](../decisions/ADR-0029-security-scanners.md) | Accepted | Two-way | The job is red on `main` for more than 7 days, a finding escapes because of the count limit below, or CI moves to Buildkite (ADR-0011) |
 | [ADR-0030 — Unattended CI investigator that uses the owner's credentials](../decisions/ADR-0030-unattended-ci-investigator.md) | Accepted | Two-way | A posted comment leaks a secret or follows injected instructions, the agent needs another tool, the job leaves the owner's machine, or a separate bot identity becomes available |
+| [ADR-0031 — Local model gateway: one Caddy container holds the implementing agent's Anthropic key](../decisions/ADR-0031-local-model-gateway.md) | Proposed | Two-way | The implementing agent needs a second model route or provider behind the gateway, the gateway needs metering or key rotation, or the Anthropic SDK stops honouring `ANTHROPIC_BASE_URL` |
 
 ## Pillar decisions
 

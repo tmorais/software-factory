@@ -1,0 +1,19 @@
+scripts/test-agent-isolation.sh
+ Image factory-isolation-test/model-gateway Building 
+ Image factory-isolation-test/egress Building 
+ Image factory-isolation-test/agent Building 
+ Image factory-isolation-test/egress Built 
+ Image factory-isolation-test/model-gateway Built 
+ Image factory-isolation-test/agent Built 
+  PASS  S298-1: the Strands SDK streams through gateway and proxy, incrementally
+  PASS  S298-4: the upstream saw the gateway's key only, on /v1/messages
+  PASS  S298-2: no model key in the agent; S298-3: other paths and methods 403; S298-6: no model host on its proxy
+  PASS  S298-10: missing, wrong and malformed tokens 401; the right one is accepted
+  PASS  S298-8: a verification command sees no service variable; S298-9: cannot read the service's environment
+ Container factory-isolation-test-fake-anthropic-1 Stopping 
+ Container factory-isolation-test-fake-anthropic-1 Stopped 
+  PASS  S298-5: a failed upstream call logs no header or body
+  PASS  S298-11: a malformed digest refuses every invocation; /ping answers
+  PASS  S298-7: Ollama inference and listing only, no tunnel; S298-3: the gateway is closed with provider ollama
+  PASS  S298-15: healthy with no token and no model key; every invocation is refused
+PASS

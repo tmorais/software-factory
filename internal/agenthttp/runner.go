@@ -42,6 +42,7 @@ type Runner struct {
 	AgentURL      string            // e.g. http://agent-upgrader:8080
 	Tokens        forge.TokenSource // GitHub credential: contents + pull requests write on the target repo (PAT or App installation)
 	GitHubAPI     string            // default https://api.github.com
+	AgentToken    string            // bearer token the agent and frontier require (spec 298)
 	WorkspaceRoot string            // shared with the agent, e.g. /workspace
 	GitRoot       string            // factoryd only, e.g. /var/lib/factory/git
 	// RemoteURL maps owner/name to a fetch/push URL. Default https://github.com/<repo>.git.
@@ -242,6 +243,9 @@ func (r *Runner) call(ctx context.Context, url string, payload map[string]any, i
 		return notSent, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if r.AgentToken != "" {
+		req.Header.Set("Authorization", "Bearer "+r.AgentToken) // spec 298: agent and frontier require it
+	}
 	// W3C traceparent: the agent's GenAI spans join this trace (no-op unless telemetry is on).
 	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	resp, err := r.httpClient().Do(req)

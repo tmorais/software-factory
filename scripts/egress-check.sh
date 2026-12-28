@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Egress check for the local Compose stack (ADR-0020, local-profile step 12). Needs `make up-app` first.
 # Proves from INSIDE the containers that:
-#   agent       has no direct route out; through its proxy it reaches the model endpoint only (not example.com,
-#               *.amazonaws.com, GitHub, the metadata address, other host ports) and cannot see temporal/flagd/postgres
+#   agent       has no direct route out; through its proxy it reaches Ollama's inference and listing calls only, never
+#               api.anthropic.com (nor example.com, *.amazonaws.com, GitHub, the metadata address, other host ports),
+#               cannot see temporal/flagd/postgres, holds no model key and refuses calls without its token (spec 298)
+#   gateway     serves the agent POST /v1/messages only (spec 298)
 #   factoryd    has no direct route out; through its proxy it reaches GitHub only
 #   ci-runner   has no route out and no proxy to ask
 #   console     has no route out, no proxy, sees only factoryd (GET /v1 only), is published on 127.0.0.1 by host-edge (ADR-0023)
@@ -79,12 +81,10 @@ else:
               "s3.amazonaws.com:443", "api.github.com:443", "github.com:443", "169.254.169.254:80",
               "host.docker.internal:22", "host.docker.internal:8080"]
     provider = os.environ.get("FACTORY_MODEL_PROVIDER", "")
-    if provider == "anthropic":
-        denied = [d for d in denied if d != "api.anthropic.com:443"]
-    else:
-        denied.append("api.anthropic.com:443")
     if role == "frontier":
         denied.append("host.docker.internal:11434")
+    if role != "frontier" or provider != "anthropic":
+        denied.append("api.anthropic.com:443")  # the agent's model traffic goes through model-gateway (spec 298)
     if provider == "ollama":
         denied.append("host.docker.internal:5432")
     for d in denied:
@@ -96,11 +96,47 @@ else:
         host = os.environ.get("OLLAMA_HOST", "http://host.docker.internal:11434")
         st = get(host.rstrip("/") + "/api/version")
         check(st == 200, f"agent: model endpoint {host} reachable through the proxy (HTTP {st})")
-    elif provider == "anthropic":
+    elif provider == "anthropic" and role == "frontier":
         st = connect("api.anthropic.com:443")
         check(st == 200, f"agent: api.anthropic.com:443 reachable through the proxy (HTTP {st})")
-    else:
+    elif provider != "anthropic":
         print("INFO FACTORY_MODEL_PROVIDER unset: proxy allows no model endpoint")
+# spec 298: endpoint authentication, the gateway and the agent's Ollama filter. None of this needs a key or a token.
+def status(url, method="GET", headers=None, proxied=False):
+    import urllib.error, urllib.request
+    handler = urllib.request.ProxyHandler() if proxied else urllib.request.ProxyHandler({})
+    req = urllib.request.Request(url, data=b"{}" if method == "POST" else None, method=method, headers=headers or {})
+    try:
+        return urllib.request.build_opener(handler).open(req, timeout=8).status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except OSError as e:
+        return str(e)
+
+if role != "ci-runner":
+    for name, headers in (("no token", {}), ("a wrong token", {"Authorization": "Bearer wrong"}),
+                          ("a malformed header", {"Authorization": "wrong"})):
+        st = status("http://127.0.0.1:8080/invocations", "POST", headers)
+        check(st == 401, f"{role}: invocation with {name} is refused (HTTP {st})")
+    st = status("http://127.0.0.1:8080/ping")
+    check(st == 200, f"{role}: /ping stays open (HTTP {st})")
+if role in ("frontier", "ci-runner"):
+    check(not resolves("model-gateway"), f"{role}: cannot resolve model-gateway")
+if role == "agent":
+    check(os.environ.get("ANTHROPIC_API_KEY") == "gateway-placeholder", "agent: holds the placeholder, not a model key")
+    for method, path in (("GET", "/v1/messages"), ("POST", "/v1/complete"), ("POST", "/v1/messages/batches"),
+                         ("POST", "/V1/MESSAGES"), ("GET", "/v1/models"), ("GET", "/")):
+        st = status("http://model-gateway:8088" + path, method)
+        check(st == 403, f"agent: gateway refuses {method} {path} (HTTP {st})")
+    if provider == "ollama":
+        host = os.environ.get("OLLAMA_HOST", "http://host.docker.internal:11434").rstrip("/")
+        if host.startswith("http://"):
+            for method, path in (("POST", "/api/pull"), ("DELETE", "/api/delete"), ("POST", "/api/create"),
+                                 ("GET", "/api/chat"), ("GET", "/")):
+                st = status(host + path, method, proxied=True)
+                check(st == 403, f"agent: proxy denies {method} {path} on Ollama (HTTP {st})")
+            st = connect(host.split("//", 1)[1])
+            check(st == 403, f"agent: proxy denies CONNECT to Ollama (HTTP {st})")
 
 # spec: S320-9. These workloads hold no token, so no submission or decision of theirs is accepted.
 def refused(url, proxies):

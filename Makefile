@@ -15,7 +15,7 @@ endif
 endif
 endif
 
-.PHONY: help ci-performance security verify test-verify-image test-verify-agent-image doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
+.PHONY: help ci-performance security verify test-verify-image test-verify-agent-image test-agent-isolation doctor setup setup-go setup-agents setup-env ollama-pull clean-setup test test-go test-e2e test-temporal-restart test-agents test-console test-integration test-pg test-intake up-intake intake-add intake-list intake-show intake-decide lint wo-from-spec up up-app up-otel jaeger egress-check build-images logs down run demo-create demo-sandbox demo-get demo-store demo-audit audit-verify store-reset kill unkill
 
 # The GitHub App key overlay is layered on only when the key exists (step 4): a missing secret file would fail `up` for everyone.
 COMPOSE := docker compose -f deploy/local/docker-compose.yml $(if $(wildcard deploy/local/secrets/github-app.pem),-f deploy/local/docker-compose.github-app.yml) $(if $(filter ci-runner-selfhost,$(FACTORY_CI_RUNNER_TARGET)),-f deploy/local/docker-compose.selfhost.yml)
@@ -77,6 +77,9 @@ test-verify-image: ## Build ci-runner-selfhost and run `make verify` in it with 
 test-verify-agent-image: ## Run `make verify` in the self-hosting agent image as compose runs it (spec 230)
 	scripts/test-verify-agent-image.sh
 
+test-agent-isolation: ## Model gateway, agent token and command environment in real containers, fake upstream and keys (spec 298)
+	scripts/test-agent-isolation.sh
+
 test: test-go test-agents ## Unit tests (Go + Python)
 
 test-console: ## Console v1 (TypeScript): tsc strict build, then node:test on the compiled JS (needs Node 22+)
@@ -123,12 +126,15 @@ up: ## Start Temporal dev server, flagd and Postgres
 
 # Gives factoryd the owner token digest: the configured one, else a throwaway token's for this stack (spec 320).
 OWNER_DIGEST = digest="$$(scripts/demo-token.sh digest)" && FACTORY_DECISION_OWNER_SHA256="$$digest"
+# One token per stack between factoryd and the agent services: factoryd gets it, they get its digest (spec 298).
+AGENT_AUTH = agent_token="$$(scripts/agent-token.sh token)" && agent_digest="$$(scripts/agent-token.sh digest)" && \
+	export FACTORY_AGENT_TOKEN="$$agent_token" FACTORY_AGENT_TOKEN_SHA256="$$agent_digest" &&
 
 up-app: ## Build and start everything in containers (temporal, flagd, postgres, factoryd :8080, agent :8090, console :8088, egress proxies); stop `make run` first
-	$(OWNER_DIGEST) $(COMPOSE) --profile app up -d --build --wait
+	$(AGENT_AUTH) $(OWNER_DIGEST) $(COMPOSE) --profile app up -d --build --wait
 
 up-otel: ## up-app plus OpenTelemetry Collector and Jaeger (UI http://localhost:16686); factoryd and the agent export traces and metrics (ADR-0019)
-	$(OWNER_DIGEST) FACTORY_JAEGER_QUERY=http://jaeger:16686 FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(COMPOSE) --profile app --profile otel up -d --build --wait
+	$(AGENT_AUTH) $(OWNER_DIGEST) FACTORY_JAEGER_QUERY=http://jaeger:16686 FACTORY_OTEL_GRPC=http://otel-collector:4317 FACTORY_OTEL_HTTP=http://otel-collector:4318 $(COMPOSE) --profile app --profile otel up -d --build --wait
 
 jaeger: ## Open the Jaeger UI (needs make up-otel)
 	@open http://localhost:16686 2>/dev/null || xdg-open http://localhost:16686 2>/dev/null || echo "http://localhost:16686"
@@ -145,14 +151,15 @@ logs: ## Tail logs of the containerized stack
 down: ## Stop the local stack (all profiles)
 	$(COMPOSE) --profile app --profile otel --profile intake down
 	@scripts/demo-token.sh remove
+	@scripts/agent-token.sh remove
 
 run: ## Run Factory API + worker (hybrid agent by default, FACTORY_AGENT=fake for demos, fakes for CI, risk, merge; FACTORY_LANDER=github squash-merges for real and needs FACTORY_CI=container and FACTORY_RISK=rules; FACTORY_RISK=rules with FACTORY_AGENT=http scores the real diff; FACTORY_STORE=postgres / FACTORY_AUDIT=postgres to use the Compose Postgres)
-	$(OWNER_DIGEST) go run ./cmd/factoryd
+	$(AGENT_AUTH) $(OWNER_DIGEST) go run ./cmd/factoryd
 
 ## --- Feedback intake (spec 278, ADR-0028) ---
 
 up-intake: ## Start the app profile with the feedback inbox on (needs GitHub credentials in deploy/local/.env and the owner token digest)
-	FACTORY_INTAKE=dynamodb $(COMPOSE) --profile app --profile intake up -d --build --wait
+	$(AGENT_AUTH) FACTORY_INTAKE=dynamodb $(COMPOSE) --profile app --profile intake up -d --build --wait
 
 # Values reach scripts/intake.py through the environment, unexpanded (see the guard at the top of this file): user
 # text never becomes part of a shell command.
