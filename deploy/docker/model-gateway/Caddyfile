@@ -1,0 +1,40 @@
+# Model gateway (spec 298, ADR-0020): the only holder of the agent's model key. It serves one call, POST /v1/messages,
+# with provider anthropic, forwards it to api.anthropic.com through the egress proxy, and refuses everything else.
+{
+	admin off
+	auto_https off
+	persist_config off
+	# Proxy error entries carry the request: never write them.
+	log default {
+		output stderr
+		exclude http.log.error http.handlers.reverse_proxy
+	}
+}
+
+:8088 {
+	@messages {
+		method POST
+		path_regexp ^/v1/messages$
+		expression `{env.FACTORY_MODEL_PROVIDER} == "anthropic"`
+	}
+	handle @messages {
+		rewrite * /v1/messages?
+		reverse_proxy https://api.anthropic.com {
+			header_up Host api.anthropic.com
+			header_up -Authorization
+			header_up -Proxy-Authorization
+			header_up -Cookie
+			header_up x-api-key {env.ANTHROPIC_API_KEY}
+			flush_interval -1
+		}
+	}
+	handle {
+		respond 403
+	}
+}
+
+# Health only, loopback only.
+:8089 {
+	bind 127.0.0.1
+	respond 200
+}

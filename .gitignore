@@ -14,3 +14,4 @@ deploy/local/secrets
 .proofs/
 .ci-performance/
 deploy/local/.demo-token
+deploy/local/.agent-token

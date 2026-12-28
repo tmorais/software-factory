@@ -35,6 +35,11 @@ Squid forward proxy (`software-factory/egress`, Alpine `squid`, run non-root and
   the agent over the internal `agent-net` network. Postgres, temporal and flagd join `default` only to publish their ports.
 - `make egress-check` proves the allow-list from inside the containers.
 
+> **Amended by [ADR-0031](ADR-0031-local-model-gateway.md) (2026-12-28):** with `FACTORY_MODEL_PROVIDER=anthropic` the
+> agent reaches the model through `model-gateway`, which uses the Anthropic-only proxy; `egress-agent` allows no
+> Anthropic host. With Ollama on `http://`, `egress-agent` allows only `POST /api/chat`, `GET /api/tags` and
+> `GET /api/version` (spec 298).
+
 ## Options considered
 | Option | Pros | Cons | Why not chosen |
 |---|---|---|---|
@@ -73,3 +78,4 @@ n/a (Proposed).
 
 ## History
 - 2026-12-11: proposed with local-profile step 12.
+- 2026-12-28: Amended by ADR-0031 (local model gateway): note added under Decision.

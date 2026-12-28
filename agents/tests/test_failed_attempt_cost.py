@@ -62,7 +62,7 @@ def test_http_500_includes_cost_usd():  # spec: S66-8
     def boom(_):
         raise ChargedFailure("died", 1.23456)
 
-    srv = make_server(boom, host="127.0.0.1", port=0)
+    srv = make_server(boom, host="127.0.0.1", port=0, token_digest=None)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/invocations", data=b"{}", method="POST")

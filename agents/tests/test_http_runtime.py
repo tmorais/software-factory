@@ -16,7 +16,7 @@ def serve():
     servers = []
 
     def _start(handler):
-        srv = make_server(handler, host="127.0.0.1", port=0)
+        srv = make_server(handler, host="127.0.0.1", port=0, token_digest=None)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         servers.append(srv)
         return f"http://127.0.0.1:{srv.server_address[1]}"

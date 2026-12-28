@@ -3,6 +3,7 @@
 Same surface as bedrock_agentcore's BedrockAgentCoreApp, so one Go adapter can call either:
     GET  /ping         -> 200 {"status": "Healthy", "time_of_last_update": <unix s>}
     POST /invocations  -> 200 <handler result as JSON>
+                          401 without the bearer token, on a server that requires one (spec 298)
                           400 {"error": ..., "details": ...}  malformed JSON, or handler raised BadRequest
                           500 {"error": ..., "details": ..., "cost_usd"?: ...}  any other handler failure (retryable by
                               the caller); cost_usd is present when the handler knows what the failed run spent (P12)
@@ -12,8 +13,11 @@ spans join the caller's trace (ADR-0019). Without a configured SDK the spans are
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
+import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
@@ -31,6 +35,7 @@ except ImportError:  # pragma: no cover
 
 Handler = Callable[[dict], dict]
 MAX_BODY_BYTES = 10 * 1024 * 1024
+_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 log = logging.getLogger("factory_agents.http")
 
@@ -63,7 +68,18 @@ class ChargedFailure(RuntimeError):
         self.cost_usd = cost_usd
 
 
-def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080, evidence: ModelConfig | None = None) -> ThreadingHTTPServer:
+def _authorized(header: str, token_digest: str) -> bool:
+    """True when header is "Bearer <token>" for the SHA-256 digest; a missing or malformed digest matches nothing."""
+    scheme, _, token = header.partition(" ")
+    if not _DIGEST.fullmatch(token_digest) or scheme != "Bearer" or not token:
+        return False
+    return hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), token_digest)
+
+
+def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080, evidence: ModelConfig | None = None,
+                *, token_digest: str | None) -> ThreadingHTTPServer:
+    """token_digest: the SHA-256 (64 hex) of the token /invocations requires (spec 298). None serves it without
+    authentication; only the ci-runner, on a network of its own with factoryd, does that."""
     started = int(time.time())
 
     class _Req(BaseHTTPRequestHandler):
@@ -91,6 +107,12 @@ def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080, evide
                 self._send(404, {"error": "not found"})
                 return
             length = int(self.headers.get("Content-Length") or 0)
+            if token_digest is not None and not _authorized(self.headers.get("Authorization", ""), token_digest):
+                if 0 < length <= MAX_BODY_BYTES:
+                    self.rfile.read(length)  # discarded unparsed, so the caller can read the reply
+                self.close_connection = True
+                self._send(401, {"error": "unauthorized"})
+                return
             if length > MAX_BODY_BYTES:
                 self._send(413, {"error": "payload too large"})
                 return
