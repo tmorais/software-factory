@@ -144,7 +144,8 @@ pass "S298-1: the Strands SDK streams through gateway and proxy, incrementally"
 agent <<'PY' || fail "S298-4 request with its own credentials"
 import os, urllib.request
 req = urllib.request.Request("http://model-gateway:8088/v1/messages?beta=true", data=b'{"x":1}', headers={
-    "x-api-key": os.environ["TOKEN"], "Authorization": "Bearer attacker", "Cookie": "a=b", "Proxy-Authorization": "Basic eA=="})
+    "x-api-key": os.environ["TOKEN"], "Authorization": "Bearer " + os.environ["TOKEN"], "Cookie": "a=b",
+    "Proxy-Authorization": "Basic eA=="})
 urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20).read()
 PY
 dc logs --no-log-prefix fake-anthropic >"$tmp/seen"
@@ -183,13 +184,30 @@ for method, path in (("GET", "/v1/messages"), ("PUT", "/v1/messages"), ("POST", 
     assert got == 403, (method, path, got)
 messages = "http://model-gateway:8088/v1/messages"
 for headers in ({}, {"x-api-key": "gateway-placeholder"}, {"x-api-key": "wrong"}, {"x-api-key": "{env.FACTORY_AGENT_TOKEN}"},
-                {"Authorization": "Bearer " + os.environ["TOKEN"]}):
+                {"Authorization": "Bearer gateway-placeholder"}, {"Authorization": os.environ["TOKEN"]},
+                {"Authorization": "Bearer {env.FACTORY_AGENT_TOKEN}"}):
     assert status(messages, "POST", b"{}", headers) == 403, headers
 try:
     got = status(messages, "POST", b"x" * (11 * 1024 * 1024), {"x-api-key": os.environ["TOKEN"]})
 except (BrokenPipeError, ConnectionResetError, urllib.error.URLError):  # refused while still sending
     got = 413
 assert got == 413, got
+# Either header form is served; a wrong value beside a right one, or a repeated header, is not.
+import http.client
+def raw(pairs):
+    c = http.client.HTTPConnection("model-gateway", 8088, timeout=20)
+    c.putrequest("POST", "/v1/messages")
+    for name, value in [*pairs, ("Content-Length", "2")]:
+        c.putheader(name, value)
+    c.endheaders(b"{}")
+    return c.getresponse().status
+good, bearer = ("x-api-key", os.environ["TOKEN"]), ("Authorization", "Bearer " + os.environ["TOKEN"])
+for pairs in ([good], [bearer], [good, bearer]):
+    assert raw(pairs) == 200, [n for n, _ in pairs]
+wrong, wrong_bearer = ("x-api-key", "wrong"), ("Authorization", "Bearer wrong")
+for pairs in ([good, wrong_bearer], [wrong, bearer], [good, good], [bearer, bearer], [good, wrong], [wrong, good],
+              [bearer, wrong_bearer], [wrong_bearer, bearer]):
+    assert raw(pairs) == 403, pairs
 s = socket.create_connection(("egress-agent", 3128), timeout=10)
 s.sendall(b"CONNECT api.anthropic.com:443 HTTP/1.1\r\nHost: api.anthropic.com:443\r\n\r\n")
 line = s.makefile("rb").readline()
@@ -249,7 +267,8 @@ def status(headers):
         return direct.open(req, timeout=8).status
     except urllib.error.HTTPError as e:
         return e.code
-for headers in ({"x-api-key": "gateway-placeholder"}, {}, {"x-api-key": "$DIGEST"}):
+for headers in ({}, {"x-api-key": "gateway-placeholder"}, {"x-api-key": "$DIGEST"},
+                {"Authorization": "Bearer gateway-placeholder"}, {"Authorization": "Bearer $DIGEST"}):
     assert status(headers) == 403, headers
 def read(p, what):
     try:
@@ -271,7 +290,8 @@ service = 0
 for p in pathlib.Path("/proc").iterdir():
     if not p.name.isdigit() or int(p.name) == os.getpid():
         continue
-    is_service = b"factory_agents.dependency_upgrader.local" in (read(p, "cmdline") or b"").split(b"\\0")
+    argv = (read(p, "cmdline") or b"").split(bytes(1))
+    is_service = argv[0].endswith(b"python") and b"factory_agents.dependency_upgrader.local" in argv
     service += is_service
     for what in ("environ", "cmdline", "mem"):
         data = read(p, what)
@@ -295,6 +315,16 @@ PY
 dc logs model-gateway agent-upgrader >"$tmp/served.log"
 if grep -q "$TOKEN" "$tmp/served.log"; then fail "S298-17: the token was logged"; fi
 pass "S298-16: the service is served; S298-17: its own verification command gets 403 and finds the token nowhere"
+dc logs --no-log-prefix fake-anthropic >"$tmp/seen"
+python3 -I - "$tmp/seen" "$KEY" "$TOKEN" <<'PY' || fail "S298-16: the upstream saw something else"
+import json, sys
+seen = [json.loads(l[5:]) for l in open(sys.argv[1]) if l.startswith("SEEN ")]
+assert len(seen) >= 7, len(seen)  # the calls above and the service's own two
+for r in seen:
+    assert r["headers"]["x-api-key"] == sys.argv[2] and "authorization" not in r["headers"], r["headers"].keys()
+    assert sys.argv[3] not in json.dumps(r), "the stack token left the gateway"
+PY
+pass "S298-16: the upstream saw the real key only, never the stack token"
 
 # spec: S298-5
 dc stop fake-anthropic >/dev/null
@@ -386,7 +416,8 @@ dc exec -T -e TOKEN="$TOKEN" agent-upgrader python - <<'PY' || fail "S298-16: a 
 import os, urllib.error, urllib.request
 direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 for headers in ({}, {"x-api-key": ""}, {"x-api-key": "gateway-placeholder"}, {"x-api-key": os.environ["TOKEN"]},
-                {"x-api-key": "{env.FACTORY_AGENT_TOKEN}"}):
+                {"x-api-key": "{env.FACTORY_AGENT_TOKEN}"}, {"Authorization": "Bearer "},
+                {"Authorization": "Bearer " + os.environ["TOKEN"]}):
     try:
         direct.open(urllib.request.Request("http://model-gateway:8088/v1/messages", data=b"{}", headers=headers), timeout=8)
         raise SystemExit("served")
