@@ -68,6 +68,8 @@ PY
   cat <<YAML
   agent-upgrader:
     image: $PROJECT/agent
+  frontier:
+    image: $PROJECT/agent
   model-gateway:
     image: $PROJECT/model-gateway
     environment:
@@ -269,4 +271,26 @@ assert b" 403 " in line, line
 assert status("http://model-gateway:8088/v1/messages", "POST", proxied=False) == 403, "gateway open with ollama"
 PY
 pass "S298-7: Ollama inference and listing only, no tunnel; S298-3: the gateway is closed with provider ollama"
+
+# spec: S298-15
+# A first start with no token digest and no model key: healthy, and invocations are refused.
+dc down -v --remove-orphans >"$tmp/down.log" 2>&1 || { cat "$tmp/down.log"; fail "down before S298-15"; }
+KEY='' envfile anthropic ""
+up agent-upgrader frontier model-gateway
+for service in agent-upgrader frontier; do
+  dc exec -T -e TOKEN="$TOKEN" "$service" python - <<'PY' || fail "S298-15: $service"
+import os, urllib.error, urllib.request
+assert os.environ.get("FACTORY_AGENT_TOKEN_SHA256", "") == ""
+direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+for headers in ({}, {"Authorization": "Bearer " + os.environ["TOKEN"]}):
+    try:
+        direct.open(urllib.request.Request("http://127.0.0.1:8080/invocations", data=b"{}", headers=headers), timeout=8)
+        raise SystemExit("accepted")
+    except urllib.error.HTTPError as e:
+        assert e.code == 401, e.code
+assert direct.open("http://127.0.0.1:8080/ping", timeout=8).status == 200
+PY
+done
+dc exec -T model-gateway sh -c 'test -z "$ANTHROPIC_API_KEY"' || fail "S298-15: the gateway has a key"
+pass "S298-15: healthy with no token and no model key; every invocation is refused"
 echo "PASS"

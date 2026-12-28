@@ -6,7 +6,7 @@
 | Door | Two-way (pillar lead) — local profile only; no contract, workflow or `aws` change |
 | Date | 2026-12-28 |
 | Deciders | Platform / security (local profile) |
-| Pillars affected | P08 (isolation), P12 (security), P04 (agent runtime) |
+| Pillars affected | P08 (security and agent identity), P04 (model gateway and selection), P12 (FinOps and token economics) |
 | Revisit trigger | The implementing agent needs a second model route or provider behind the gateway, the gateway needs metering or key rotation, or the Anthropic SDK stops honouring `ANTHROPIC_BASE_URL` |
 
 ## Context

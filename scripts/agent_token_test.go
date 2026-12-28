@@ -43,6 +43,13 @@ func TestAgentTokenIsPrivateReusedAndRemovable(t *testing.T) {
 }
 
 // spec: S298-13
+func TestMakeDownRemovesTheAgentToken(t *testing.T) {
+	out, err := exec.Command("make", "-n", "-C", "..", "down").CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Contains(t, string(out), "scripts/agent-token.sh remove")
+}
+
+// spec: S298-13
 func TestStackTargetsSupplyTheAgentToken(t *testing.T) {
 	for _, target := range []string{"up-app", "up-otel", "up-intake", "run"} {
 		out, err := exec.Command("make", "-n", "-C", "..", target).CombinedOutput()
