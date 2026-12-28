@@ -37,7 +37,7 @@ This ADR amends nothing in `charter.go`. Ceilings are unchanged: feature and ref
 | Local Ollama `qwen3.8:27b` for the implementing agent | No spend, no egress | Has not finished a comparable task in reasonable time on the current machine | Replaced in #324 |
 
 ## Consequences
-- **Positive:** the factory is exercised on real work; per-run budgets cover the agent loop's own model calls (P12, [ADR-0031](ADR-0031-local-model-gateway.md)).
+- **Positive:** the factory is exercised on real work; the agent loop stops before its next model call once the order's cap is reached (P12, [ADR-0031](ADR-0031-local-model-gateway.md)).
 - **Negative / costs:** model calls are billed API spend, and repository content leaves the machine for the Anthropic API, so the run depends on that service and needs a model key and gateway egress. The reviewer and the implementing agent are now both Claude Sonnet models. A factory-built PR needs a second, docs-only PR for its proof. The reviewer is still a model, so its approval is not independent of model error.
 - **Risks and mitigations:** a defect passes the reviewer, mitigated by fresh-context review, re-derived facts, the forbidden-paths set (the factory cannot change code that judges, merges, records or kills it), the kill switch and a one-Work-Order-at-a-time limit. The delegation widening unnoticed, mitigated by this ADR naming it a Council one-way door and by the allow-list on the decision endpoint.
 

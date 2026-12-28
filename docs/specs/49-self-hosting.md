@@ -206,7 +206,7 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
 ### 6. Budget
 - Invariant 4 holds: the budget is enforced after every token-spending step, and a breach ends the Work Order
   `halted` before land. Exit row 5(b) makes failed attempts count too.
-- Self-hosted tokens are billed at the model's list price (`kit/models.py`). Per-run budgets cover the agent loop's own model calls (ADR-0031). Local Ollama
+- Self-hosted tokens are billed at the model's list price (`kit/models.py`). The agent loop stops before its next model call once the order's cap is reached (ADR-0031, spec 159). Local Ollama
   tokens, used by ordinary targets, keep a nominal price ([spec 222](222-nominal-local-token-price.md)).
 - **Proposed per-Work-Order caps** (`policy.budget.max_usd`, tier `self`), to be recalibrated after the first 5 runs:
 
