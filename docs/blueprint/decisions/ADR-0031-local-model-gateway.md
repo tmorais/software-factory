@@ -10,7 +10,7 @@
 | Revisit trigger | The implementing agent needs a second model route or provider behind the gateway, the gateway needs metering or key rotation, or the Anthropic SDK stops honouring `ANTHROPIC_BASE_URL` |
 
 ## Context
-- The implementing agent runs model-written commands (ADR-0014). A credential it does not hold cannot be used or copied by
+- The implementing agent runs model-written commands (ADR-0014). A credential it does not hold cannot be read or copied by
   anything it runs.
 - The only model call it makes to Anthropic is `POST /v1/messages`.
 - The local profile already limits outbound traffic with allow-listed forward proxies (ADR-0020), and already ships Caddy,
@@ -48,7 +48,7 @@ What stays:
 - **Negative / costs:** one more container and two more internal networks in the app profile. Another model API call
   (for example `count_tokens`) is refused until the route list here and in the Caddyfile changes.
 - **Risks and mitigations:**
-  - The agent can still spend through the one allowed route → budgets and the kill switch are unchanged (P12).
+  - The agent can still spend through the one allowed route → the gateway serves one route; per-run budgets cover the agent loop's own model calls (P12).
   - The agent reaches the gateway over plain HTTP → the network holds only those two containers and carries a placeholder.
   - A gateway failure stops Anthropic runs → the agent waits for its health check; failed calls fail the invocation.
 

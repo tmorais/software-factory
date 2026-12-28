@@ -76,7 +76,7 @@ services:
       context: ../..
       dockerfile: deploy/docker/factoryd.Dockerfile
     image: software-factory/factoryd:local
-    # No env_file: .env may hold ANTHROPIC_API_KEY, which only the agent may see (ADR-0014 rule 3).
+    # No env_file: .env may hold ANTHROPIC_API_KEY, which of these services only model-gateway receives (ADR-0031).
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       # Self-target decision credentials (spec 69). Only digests reach factoryd.
