@@ -44,6 +44,7 @@ func newServer() (*Server, *fakeRunner, *workorder.MemoryStore) {
 	fr := &fakeRunner{}
 	st := workorder.NewMemoryStore()
 	return &Server{Store: st, Runner: fr, SelfModel: func(context.Context) error { return nil }, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Decisions: DecisionAuth{OwnerSHA256: testDigest(testOwner)}, DecisionAudit: &auditLog{},
 		Now: func() time.Time { return time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC) }}, fr, st
 }
 
@@ -53,9 +54,14 @@ func example(t *testing.T) []byte {
 	return b
 }
 
+func asOwner(req *http.Request) *http.Request {
+	req.Header.Set("Authorization", "Bearer "+testOwner)
+	return req
+}
+
 func do(h http.Handler, method, path string, body []byte) *httptest.ResponseRecorder {
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(method, path, bytes.NewReader(body)))
+	h.ServeHTTP(rr, asOwner(httptest.NewRequest(method, path, bytes.NewReader(body))))
 	return rr
 }
 
@@ -100,7 +106,7 @@ func TestDecisionOnlyWhenAwaitingHuman(t *testing.T) {
 	s, fr, st := newServer()
 	h := s.Handler()
 	require.Equal(t, http.StatusAccepted, do(h, "POST", "/v1/workorders", example(t)).Code)
-	body := []byte(`{"approve":true,"by":"thiago"}`)
+	body := []byte(`{"approve":true,"by":"owner"}`)
 
 	require.Equal(t, http.StatusConflict, do(h, "POST", "/v1/workorders/wo-2026-000123/decision", body).Code)
 
@@ -350,7 +356,7 @@ func TestSelfRefusalRelease(t *testing.T) {
 			body, err := json.Marshal(wo)
 			require.NoError(t, err)
 			rr := httptest.NewRecorder()
-			s.Handler().ServeHTTP(rr, httptest.NewRequestWithContext(ctx, "POST", "/v1/workorders", bytes.NewReader(body)))
+			s.Handler().ServeHTTP(rr, asOwner(httptest.NewRequestWithContext(ctx, "POST", "/v1/workorders", bytes.NewReader(body))))
 			require.Equal(t, http.StatusBadGateway, rr.Code, rr.Body.String())
 			rec, err := mem.Get(context.Background(), wo.ID)
 			require.NoError(t, err)
