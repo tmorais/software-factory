@@ -206,7 +206,7 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
 ### 6. Budget
 - Invariant 4 holds: the budget is enforced after every token-spending step, and a breach ends the Work Order
   `halted` before land. Exit row 5(b) makes failed attempts count too.
-- Self-hosted tokens are billed at the model's list price (`kit/models.py`), so these caps apply to real spend. Local Ollama
+- Self-hosted tokens are billed at the model's list price (`kit/models.py`). Per-run budgets cover the agent loop's own model calls (ADR-0031). Local Ollama
   tokens, used by ordinary targets, keep a nominal price ([spec 222](222-nominal-local-token-price.md)).
 - **Proposed per-Work-Order caps** (`policy.budget.max_usd`, tier `self`), to be recalibrated after the first 5 runs:
 
@@ -233,7 +233,7 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
   and never mixed (ADR-0005, ADR-0014). The checks remain the budget caps, exit row 8 (run on `factory-sandbox` first)
   and the failure-rate guardrail in the fitness function.
 - The run now spends real money and sends repository content to the Anthropic API. factoryd holds no model credentials
-  (ADR-0014 rule 3); the agent's egress for the model is the gateway only (ADR-0020).
+  (ADR-0014 rule 3); the agent's egress for the model is the gateway only (ADR-0020, ADR-0031).
 - The reviewer is a Claude Code subagent on Sonnet (`.claude/agents/pr-reviewer.md`), and the implementing agent is also a Claude
   Sonnet model, so the shared-family risk ADR-0022 names applies. The mitigation stays: fresh context, re-derived facts, written gates, and
   the forbidden-paths list. If a defect escapes, ADR-0022's trigger applies and the reviewer moves to a different model.
