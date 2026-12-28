@@ -197,6 +197,7 @@ func indexOf(s []string, v string) int {
 }
 
 // spec: S324-3
+// spec: S324-6
 // spec: S159-5
 func TestSelfAttemptAccounting(t *testing.T) {
 	lost := errors.New("agent reply lost")
@@ -204,11 +205,13 @@ func TestSelfAttemptAccounting(t *testing.T) {
 		name                   string
 		failure                error
 		autoFix, legacy, retry bool
-		charge, total          float64
+		charge, total, lower   float64
 	}{
 		{name: "lost reply", failure: lost, charge: 8, total: 8},
 		{name: "lost auto-fix reply after seven dollars", failure: lost, autoFix: true, charge: 1, total: 8},
-		{name: "partial spend exceeds remaining allowance", failure: playbook.WithAttemptCost(lost, 2, false), autoFix: true, charge: 2, total: 9},
+		{name: "partial spend exceeds remaining allowance", failure: playbook.WithAttemptCost(lost, 2, false), autoFix: true, charge: 2, total: 9, lower: 2},
+		{name: "agent stream subtotal", failure: playbook.WithAttemptCost(lost, 0.009, false), charge: 8, total: 8, lower: 0.009},
+		{name: "auto-fix stream subtotal", failure: playbook.WithAttemptCost(lost, 0.009, false), autoFix: true, charge: 1, total: 8, lower: 0.009},
 		{name: "known cost retries", failure: known(1), retry: true, charge: 1, total: 8},
 		{name: "legacy estimate retries", failure: lost, legacy: true, retry: true, charge: 2, total: 9},
 	} {
@@ -251,6 +254,7 @@ func TestSelfAttemptAccounting(t *testing.T) {
 			}
 			require.Equal(t, "false", attrs["cost_known"])
 			require.Contains(t, attrs["cost_reason"], "reserved")
+			require.Equal(t, fmt.Sprint(tc.lower), attrs["cost_lower_bound_usd"])
 			require.NotContains(t, h.auditTypes(), "autofix.pushed")
 		})
 	}

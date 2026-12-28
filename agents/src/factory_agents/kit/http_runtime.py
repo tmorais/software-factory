@@ -6,7 +6,7 @@ Same surface as bedrock_agentcore's BedrockAgentCoreApp, so one Go adapter can c
                           401 without the bearer token, on a server that requires one (spec 298)
                           400 {"error": ..., "details": ...}  malformed JSON, or handler raised BadRequest
                           500 {"error": ..., "details": ..., "cost_usd"?: ...}  any other handler failure (retryable by
-                              the caller); cost_usd is present when the handler knows what the failed run spent (P12)
+                              the caller); incomplete self-hosting usage carries cost_lower_bound_usd instead (P12)
 Default port 8080, like AgentCore. No hard third-party dependencies: when opentelemetry-api is installed
 the W3C `traceparent` header is extracted and the handler runs in an `agent.invocation` span, so agent
 spans join the caller's trace (ADR-0019). Without a configured SDK the spans are no-ops.
@@ -64,12 +64,12 @@ class BadRequest(ValueError):
 
 
 class ChargedFailure(RuntimeError):
-    """A handler failure that still spent tokens. The runtime reports `cost_usd` with the 500 so the
-    factory charges the attempt against the Work Order budget (invariant 4)."""
+    """A failed attempt with a final cost or a metered lower bound (P12, specs 66 and 324)."""
 
-    def __init__(self, message: str, cost_usd: float):
+    def __init__(self, message: str, cost_usd: float, *, complete: bool = True):
         super().__init__(message)
         self.cost_usd = cost_usd
+        self.complete = complete
 
 
 def _authorized(header: str, token_digest: str) -> bool:
@@ -137,7 +137,10 @@ def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080, evide
                 log.exception("invocation failed")
                 body = {"error": type(e).__name__, "details": str(e)}
                 if isinstance(e, ChargedFailure):
-                    body["cost_usd"] = round(e.cost_usd, 4)
+                    if e.complete:
+                        body["cost_usd"] = round(e.cost_usd, 4)
+                    else:
+                        body["cost_lower_bound_usd"] = e.cost_usd
                 self._send(500, body)
                 return
             finally:

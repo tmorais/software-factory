@@ -145,12 +145,15 @@ class ModelConfig:
         return _PRICES[self.provider]
 
 
-def build_model(cfg: ModelConfig):
+def build_model(cfg: ModelConfig, *, self_hosted: bool = False):
     """Return a Strands model for cfg. Imports the provider SDK only when selected."""
     if cfg.provider == "anthropic":
         from strands.models.anthropic import AnthropicModel
 
         client_args = {"base_url": cfg.anthropic_base_url}
+        if self_hosted:
+            # A transport retry would start another request without reconciling the first.
+            client_args["max_retries"] = 0
         token = CALLER_TOKEN.get()
         # Never to any other endpoint: a client that talks to the provider keeps its own key.
         if token and _origin(cfg.anthropic_base_url) == GATEWAY_ORIGIN:

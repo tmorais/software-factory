@@ -1,11 +1,17 @@
 """Limits inside one implementer run (specs 159 and 298, ADR-0031). Scripted model: no model calls."""
+import json
 import subprocess
 import sys
+import threading
+import urllib.error
+import urllib.request
 
 import pytest
 
 from factory_agents.dependency_upgrader import handler
 from factory_agents.kit import limits
+from factory_agents.kit.http_runtime import make_server
+from factory_agents.kit.models import ModelConfig, build_model
 from factory_agents.kit.workorder import SUPPORTED_SCHEMA
 from factory_agents.kit.workspace import Workspace
 from test_golden_tasks import FakeModel
@@ -22,14 +28,30 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setenv("FACTORY_MODEL_PROVIDER", "anthropic")
     monkeypatch.setenv("FACTORY_MODEL_ID", "claude-sonnet-5-6")
 
-    def _run(steps, *, repo="TMorais/software-factory", command=PASS, max_usd=10.0, input_tokens=1000, **payload):
+    def _run(steps, *, via_http=False, repo="TMorais/software-factory", command=PASS, max_usd=10.0, input_tokens=1000, **payload):
         model = FakeModel(steps, input_tokens)
-        monkeypatch.setattr(handler, "build_model", lambda cfg: model)
+        monkeypatch.setattr(handler, "build_model", lambda cfg, **kwargs: model)
         order = {"schema_version": SUPPORTED_SCHEMA, "id": "wo-limits", "work_class": "bugfix", "autonomy_level": "A2",
                  "target": {"repo": repo, "base_branch": "main"},
                  "plan": {"units": ["fix"], "verification_command": command},
                  "policy": {"budget": {"max_usd": max_usd}, "forbidden_paths": []}}
-        reply = handler.handle({"work_order": order, "task": "fix", "workspace": str(tmp_path), **payload})
+        request = {"work_order": order, "task": "fix", "workspace": str(tmp_path), **payload}
+        if via_http:
+            server = make_server(handler.handle, host="127.0.0.1", port=0, token_digest=None)
+            thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_port}/invocations"
+                with pytest.raises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(url, data=json.dumps(request).encode(), timeout=5)
+                assert error.value.code == 500
+                reply = json.loads(error.value.read())
+            finally:
+                server.shutdown()
+                thread.join()
+                server.server_close()
+        else:
+            reply = handler.handle(request)
         return reply, len(model.seen)
 
     return _run
@@ -118,3 +140,64 @@ def test_ordinary_run_keeps_its_post_run_budget_check(run, monkeypatch, provider
     monkeypatch.setattr(limits, "MAX_MODEL_TURNS", 1)
     reply, calls = run([LIST, "done"], repo="acme/service", remaining_usd=0)
     assert calls == 2 and reply["status"] == "completed"
+
+
+# spec: S324-6
+@pytest.mark.parametrize("prior", [0, 3])
+@pytest.mark.parametrize("failure", ["disconnect", "no_metadata", "partial_metadata", "no_stop", "invalid_count"])
+def test_interrupted_self_stream_reports_only_metered_turns(run, monkeypatch, prior, failure):
+    stream = FakeModel.stream
+
+    async def interrupt(self, *args, **kwargs):
+        async for event in stream(self, *args, **kwargs):
+            if len(self.seen) == prior + 1 and failure == "no_stop" and "messageStop" in event:
+                continue
+            if len(self.seen) == prior + 1 and "metadata" in event:
+                if failure == "no_stop":
+                    yield event
+                if failure == "invalid_count":
+                    yield {"metadata": {"usage": {"inputTokens": True, "outputTokens": 20}}}
+                if failure == "disconnect":
+                    raise ConnectionError("stream closed")
+                if failure == "partial_metadata":
+                    yield {"metadata": {"usage": {"inputTokens": 1000}}}
+                return
+            yield event
+
+    monkeypatch.setattr(FakeModel, "stream", interrupt)
+    reply, calls = run([LIST] * (prior + 1) + ["done"], via_http=True)
+    assert calls == prior + 1
+    assert "cost_usd" not in reply
+    assert reply["cost_lower_bound_usd"] == pytest.approx(prior * ModelConfig.from_env().price().cost(1000, 100))
+
+
+# spec: S324-6
+@pytest.mark.parametrize("after_call", [False, True])
+def test_failures_outside_stream_keep_known_cost(run, monkeypatch, after_call):
+    build = handler.build_agent
+
+    def fail(*args, **kwargs):
+        agent = build(*args, **kwargs)
+
+        def invoke(task):
+            if after_call:
+                agent(task)
+            raise RuntimeError("outside model stream")
+
+        invoke.add_hook = agent.add_hook
+        invoke.event_loop_metrics = agent.event_loop_metrics
+        return invoke
+
+    monkeypatch.setattr(handler, "build_agent", fail)
+    reply, calls = run(["done"], via_http=True)
+    assert calls == int(after_call)
+    assert reply["cost_usd"] == round(calls * ModelConfig.from_env().price().cost(1000, 100), 4)
+    assert "cost_lower_bound_usd" not in reply
+
+
+# spec: S324-6
+def test_self_client_does_not_reissue_a_request_on_transport_error(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic")
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic"})
+    assert build_model(cfg, self_hosted=True).client.max_retries == 0
+    assert build_model(cfg).client.max_retries > 0

@@ -41,3 +41,9 @@ Pin the self-hosting runtime to the model evaluated in #251. Planning stays outs
 - **When** invoking the pinned provider
 - **Then** require the stack token at the gateway, keep the provider key there and keep invocation credentials out of verification commands (S298-16 and S298-17).
 - **Test level:** Python unit and Compose isolation tests with synthetic credentials
+
+### S324-6: Carry complete usage or a lower bound across the invocation boundary
+- **Given** a self-hosted agent or Auto-Fix run with zero or more metered turns
+- **When** a stream ends without complete final usage, including on failure
+- **Then** report HTTP 500 with `cost_lower_bound_usd` for metered turns instead of a final `cost_usd`. Start no further model call. Apply S324-3 once, recording both the lower bound and the reservation in the failed-attempt audit. A failure before any stream starts or after all usage is complete retains its known cost.
+- **Test level:** scripted Strands streams over loopback HTTP, Go adapter tests for both operations and Temporal workflow tests

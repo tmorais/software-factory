@@ -74,3 +74,51 @@ func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 		})
 	}
 }
+
+// spec: S324-6
+func TestSelfStreamAccounting(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		cost       float64
+		known      bool
+	}{
+		{"first stream", `{"cost_lower_bound_usd":0}`, 500, 0, false},
+		{"later stream", `{"cost_lower_bound_usd":0.009}`, 500, 0.009, false},
+		{"known failure", `{"cost_usd":0.009}`, 500, 0.009, true},
+		{"incomplete success", `{"status":"completed","cost_lower_bound_usd":0.009}`, 200, 0.009, false},
+		{"missing cost", `{"status":"completed"}`, 200, 0, false},
+	} {
+		for _, op := range []string{"run", "autofix"} {
+			t.Run(tc.name+"/"+op, func(t *testing.T) {
+				f := newFixture(t)
+				var calls atomic.Int32
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/ping" {
+						_, _ = w.Write([]byte(`{"status":"Healthy","model":{"provider":"anthropic","model_id":"claude-sonnet-5-6","base_url":"http://model-gateway:8088"}}`))
+						return
+					}
+					calls.Add(1)
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+				}))
+				t.Cleanup(srv.Close)
+				f.runner.AgentURL = srv.URL
+				w := wo()
+				w.Target.Repo = killswitch.DefaultSelfRepo
+				w.Plan.Contracts = []string{"issue:" + killswitch.DefaultSelfRepo + "#324", "spec:docs/specs/324-self-hosted-sonnet.md"}
+				var err error
+				if op == "run" {
+					_, err = f.runner.Run(t.Context(), playbook.AgentRequest{WorkOrder: w})
+				} else {
+					_, err = f.runner.AutoFix(t.Context(), playbook.AutoFixRequest{WorkOrder: w, Agent: playbook.AgentResult{Branch: "main"}, Attempt: 1})
+				}
+				require.Error(t, err)
+				require.EqualValues(t, 1, calls.Load())
+				cost, ok := attemptCost(t, err)
+				require.True(t, ok)
+				require.Equal(t, playbook.AttemptCost{CostUSD: tc.cost, Known: tc.known}, cost)
+			})
+		}
+	}
+}

@@ -131,7 +131,7 @@ def system_prompt(wo: WorkOrder, *, local_only: bool = False) -> str:
     )
 
 
-def build_agent(wo: WorkOrder, ws: Workspace, model=None) -> Agent:
+def build_agent(wo: WorkOrder, ws: Workspace, model=None, *, self_hosted: bool = False) -> Agent:
     # Never hand Strands model=None: it silently falls back to Bedrock (ADR-0014).
     if model is None:
         model = build_model(ModelConfig.from_env())
@@ -142,6 +142,7 @@ def build_agent(wo: WorkOrder, ws: Workspace, model=None) -> Agent:
         # Strands runs one turn's tool calls in parallel by default: two edits of a file would lose one.
         tool_executor=SequentialToolExecutor(),
         name="dependency-upgrader",
+        **({"retry_strategy": None} if self_hosted else {}),
         trace_attributes={"factory.work_order_id": wo.id, "factory.work_class": wo.work_class},
     )
 

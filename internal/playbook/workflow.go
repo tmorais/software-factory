@@ -181,6 +181,7 @@ func (r *run) agentStep(step, label string, act, req any) (AgentResult, workorde
 		reserve := !c.Known && strings.EqualFold(r.wo.Target.Repo, killswitch.DefaultSelfRepo) &&
 			workflow.GetVersion(r.ctx, "self-unknown-spend", workflow.DefaultVersion, 1) == 1
 		if reserve {
+			attrs["cost_lower_bound_usd"] = fmt.Sprint(c.CostUSD)
 			c.CostUSD = max(c.CostUSD, r.wo.Policy.Budget.MaxUSD-r.st.SpentUSD)
 			attrs["cost_reason"] = "incomplete spend: remaining allowance reserved"
 		} else if !c.Known {
