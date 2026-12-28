@@ -6,7 +6,7 @@ import urllib.request
 import pytest
 
 from factory_agents.kit.http_runtime import make_server
-from factory_agents.kit.models import ModelConfig
+from factory_agents.kit.models import ModelConfig, build_model
 
 
 def _ping(cfg):
@@ -68,3 +68,34 @@ def test_ping_without_evidence_has_no_model_section():
 def test_evidence_reports_hosted_provider_so_gate_can_reject(provider):
     cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": provider, "FACTORY_MODEL_ID": "hosted-model"})
     assert _ping(cfg)["model"]["provider"] == provider
+
+
+# spec: S159-1
+@pytest.mark.parametrize("base_url, published", [
+    ("http://model-gateway:8088", "http://model-gateway:8088"),
+    ("http://model-gateway:8088/", "http://model-gateway:8088"),
+    ("http://user:s3cret-pass@model-gateway:8088", "http://model-gateway:8088"),
+    ("", "https://api.anthropic.com"),  # unset: the public API, which the factory refuses
+    ("http://model-gateway:8088/s3cret-path", ""),
+    ("http://model-gateway:8088?k=s3cret", ""),
+    ("http://model-gateway:8088#s3cret", ""),
+    ("http://model-gateway:s3cret", ""),
+])
+def test_ping_reports_the_anthropic_endpoint_without_secrets(base_url, published):
+    env = {"FACTORY_MODEL_PROVIDER": "anthropic", "ANTHROPIC_BASE_URL": base_url,
+           "ANTHROPIC_API_KEY": "sk-ant-synthetic-key"}
+    body = _ping(ModelConfig.from_env(env))
+    assert body["model"] == {"provider": "anthropic", "model_id": "claude-sonnet-5-6", "base_url": published}
+    raw = json.dumps(body)
+    assert "s3cret" not in raw and "sk-ant" not in raw and "api_key" not in raw.lower()
+
+
+# spec: S159-1
+@pytest.mark.parametrize("base_url", ["http://model-gateway:8088", ""])
+def test_anthropic_client_uses_the_reported_endpoint(base_url, monkeypatch):
+    pytest.importorskip("anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-synthetic-key")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://elsewhere.invalid")  # the client must not read this itself
+    cfg = ModelConfig.from_env({"FACTORY_MODEL_PROVIDER": "anthropic", "ANTHROPIC_BASE_URL": base_url})
+    client = build_model(cfg).client
+    assert str(client.base_url).rstrip("/") == cfg.evidence()["base_url"]

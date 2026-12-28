@@ -64,13 +64,13 @@ func TestWorkerAdmission(t *testing.T) {
 	fake.CI = "fake" // Even a worker sharing the real store and audit sink is ineligible.
 	require.Equal(t, []string{playbook.TaskQueue}, fake.WorkerQueues())
 	require.NotEqual(t, playbook.TaskQueue, selfHostingQueue)
-	require.Contains(t, selfHostingQueue, "-v2") // spec 159: v1 pollers lack the runtime checks and must not count
+	require.Contains(t, selfHostingQueue, "-v3") // spec: S159-1 (older pollers check another model and must not count)
 	// spec: S109-4
 	// spec: S159-1
 	for name, mutate := range map[string]func(*AdapterModes){
 		"token-only": func(m *AdapterModes) { m.GitHubAuth = "github-token" },
 		"no otlp":    func(m *AdapterModes) { m.OTLP = false },
-		"no model":   func(m *AdapterModes) { m.LocalModel = false },
+		"no model":   func(m *AdapterModes) { m.PinnedModel = false },
 	} {
 		m := real
 		mutate(&m)

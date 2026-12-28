@@ -31,10 +31,10 @@ type Runner interface {
 type AdapterModes struct {
 	Agent, CI, Risk, Lander, Policy, Store, Audit string
 	// Runtime evidence for self-hosting (spec 159): the GitHub credential kind githubTokens selected,
-	// whether OTLP export is configured, and whether the agent itself reported local Ollama with the pinned model.
-	GitHubAuth string
-	OTLP       bool
-	LocalModel bool
+	// whether OTLP export is configured, and whether the agent itself reported the pinned model and endpoint.
+	GitHubAuth  string
+	OTLP        bool
+	PinnedModel bool
 }
 
 // S49-12 requires HTTP specifically, even though hybrid also uses real services.
@@ -59,8 +59,8 @@ func (m AdapterModes) missingForSelfHosting() []string {
 	if !m.OTLP {
 		missing = append(missing, "otlp=configured")
 	}
-	if !m.LocalModel {
-		missing = append(missing, "agent-model="+selfruntime.Provider+"/"+selfruntime.ModelID+" (local)")
+	if !m.PinnedModel {
+		missing = append(missing, "agent-model="+selfruntime.Provider+"/"+selfruntime.ModelID+" via "+selfruntime.Endpoint)
 	}
 	return missing
 }
@@ -76,7 +76,7 @@ type Server struct {
 	denied        denials // bounds intake denial events (spec 278)
 	Adapters      AdapterModes
 	// SelfModel re-checks the agent's current model evidence at each self-hosting admission (spec 159).
-	// The startup verdict in Adapters.LocalModel only selects worker queues; nil here fails closed.
+	// The startup verdict in Adapters.PinnedModel only selects worker queues; nil here fails closed.
 	SelfModel func(context.Context) error
 	Store     workorder.Store
 	Runner    Runner
@@ -203,7 +203,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := s.SelfModel(r.Context()); err != nil {
 			s.Log.WarnContext(r.Context(), "self-hosting model check failed", "err", err)
-			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + "agent-model=" + selfruntime.Provider + "/" + selfruntime.ModelID + " (local): current agent evidence failed"})
+			writeJSON(w, http.StatusConflict, problem{Error: "self-hosting requires " + "agent-model=" + selfruntime.Provider + "/" + selfruntime.ModelID + " via " + selfruntime.Endpoint + ": current agent evidence failed"})
 			return
 		}
 		if !s.Runner.SelfHostingReady(r.Context()) {

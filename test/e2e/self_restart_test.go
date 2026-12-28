@@ -206,7 +206,7 @@ func startAdmission(t *testing.T, ctx context.Context, compose func(*testing.T, 
 	// Advertise the eligible profile only inside this handler. All external effects are fake.
 	modes := api.AdapterModes{
 		Agent: "http", CI: "container", Risk: "rules", Lander: "github", Policy: "cedar",
-		Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, LocalModel: true,
+		Store: "postgres", Audit: "postgres", GitHubAuth: "github-app", OTLP: true, PinnedModel: true,
 	}
 	runner := countedRunner{api.TemporalRunner{Client: tc, Config: playbook.DefaultConfig()}, starts}
 	for _, queue := range modes.WorkerQueues() {

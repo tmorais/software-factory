@@ -21,16 +21,16 @@ import (
 func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 	for _, tc := range []struct {
 		name, model string
-		host        string
+		endpoint    string
 		self        bool
 		wantCalls   int32
 		wantErr     bool
 	}{
-		{"pinned local", "qwen3.8:27b", "http://host.docker.internal:11434", true, 1, false},
-		{"drifted model", "llama3.1:8b", "http://host.docker.internal:11434", true, 0, true},
-		{"omitted port", "qwen3.8:27b", "http://host.docker.internal", true, 0, true},
-		{"wrong port", "qwen3.8:27b", "http://host.docker.internal:9999", true, 0, true},
-		{"drift ignored for ordinary targets", "llama3.1:8b", "http://host.docker.internal:11434", false, 1, false},
+		{"pinned model", "claude-sonnet-5-6", "http://model-gateway:8088", true, 1, false},
+		{"previous local model", "qwen3.8:27b", "http://model-gateway:8088", true, 0, true},
+		{"gateway bypassed", "claude-sonnet-5-6", "https://api.anthropic.com", true, 0, true},
+		{"wrong port", "claude-sonnet-5-6", "http://model-gateway:9999", true, 0, true},
+		{"drift ignored for ordinary targets", "claude-sonnet-5-5", "http://model-gateway:8088", false, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -39,7 +39,7 @@ func TestSelfTargetReverifiesAgentModelAtExecution(t *testing.T) {
 				switch r.URL.Path {
 				case "/ping":
 					_ = json.NewEncoder(w).Encode(map[string]any{"status": "Healthy", "model": map[string]string{
-						"provider": "ollama", "model_id": tc.model, "ollama_host": tc.host}})
+						"provider": "anthropic", "model_id": tc.model, "base_url": tc.endpoint}})
 				case "/invocations":
 					invocations.Add(1)
 					var p map[string]any

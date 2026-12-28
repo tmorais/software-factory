@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Issue | #159 |
-| Pillar / ADR | P13 / ADR-0025 |
+| Pillar / ADR | P13 / ADR-0025 (model changed in #324) |
 | Status | Draft |
 
 ## Problem
@@ -21,7 +21,7 @@ POST /v1/workorders validates before checking runtime eligibility, then reserves
 ### S159-1: Only the local profile can serve self work
 - **Given** deploy/local/self-hosting.env.example rendered with the App overlay and otel profile and synthetic secrets
 - **When** testing combined and split processes with agent=http, ci=container, risk=rules, lander=github, policy=cedar, store=postgres and audit=postgres
-- **Then** require App installation credentials, configured OTLP and implementing agent evidence for ollama at the local endpoint with qwen3.8:27b. Mutate each independently, including token-only, hybrid, remote host, missing evidence and model drift, an omitted or wrong Ollama port (an omitted port resolves to 80) and a model host with a path. Evidence publishes the origin only; unsupported paths are reported empty and never echoed. Re-check the agent's current evidence at every self-hosting admission, including split mode (a valid startup verdict never outlives the agent), refusing with 409, no row and no start when it fails or is unconfigured, and again at execution. Exclude ineligible self workers and refuse creation with 409 when readiness cannot be established. Never fall back or expose secrets. Preserve ordinary queues.
+- **Then** require App installation credentials, configured OTLP and implementing agent evidence for provider anthropic, model claude-sonnet-5-6 and endpoint origin `http://model-gateway:8088` (#324). Mutate each independently, including token-only, hybrid, any other provider (including the previous local model `ollama`/`qwen3.8:27b`), any other endpoint (the public Anthropic API, another host, scheme or port, a path), missing evidence and model drift. Evidence publishes the origin only; unsupported paths are reported empty and never echoed. Re-check the agent's current evidence at every self-hosting admission, including split mode (a valid startup verdict never outlives the agent), refusing with 409, no row and no start when it fails or is unconfigured, and again at execution. Self work uses task queue version v3, so a worker that still requires the previous model is never counted. Exclude ineligible self workers and refuse creation with 409 when readiness cannot be established. Never fall back in either direction or expose secrets; evidence never says whether a key exists. Preserve ordinary queues.
 - **Test level:** unit and rendered Compose, TestSelfProfile in cmd/factoryd/self_profile_test.go and deploy/local/self_profile_test.go, fake agent HTTP tests
 
 ## Implementation map

@@ -1,6 +1,7 @@
 // Package selfruntime decides whether the local agent is a safe executor for self-hosting work
 // (ADR-0025, spec 159): the agent process itself reports the model it will call, and only the
-// local Ollama profile with the pinned model qualifies. Never falls back to a hosted model.
+// pinned Anthropic model reached through the model gateway qualifies. No fallback to another
+// provider, model or endpoint.
 package selfruntime
 
 import (
@@ -10,26 +11,26 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 )
 
 const (
-	Provider = "ollama"
-	ModelID  = "qwen3.8:27b"
+	Provider = "anthropic"
+	ModelID  = "claude-sonnet-5-6"
+	// Endpoint is the model gateway's origin, the only place the agent may send model calls.
+	Endpoint = "http://model-gateway:8088"
 )
 
 // Evidence is the agent's /ping "model" section (agents/src/factory_agents/kit/models.py ModelConfig.evidence).
 type Evidence struct {
-	Provider   string `json:"provider"`
-	ModelID    string `json:"model_id"`
-	OllamaHost string `json:"ollama_host"`
+	Provider string `json:"provider"`
+	ModelID  string `json:"model_id"`
+	BaseURL  string `json:"base_url"`
 }
 
-var localHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true, "host.docker.internal": true}
-
-// Check is true only for the pinned provider, model and a local Ollama endpoint.
+// Check is true only for the pinned provider, model and endpoint. The agent publishes a bare
+// origin (empty when its URL is unsupported), so the endpoint must match exactly.
 func (e Evidence) Check() error {
 	if e.Provider != Provider {
 		return fmt.Errorf("agent provider %q is not %s", e.Provider, Provider)
@@ -37,9 +38,8 @@ func (e Evidence) Check() error {
 	if e.ModelID != ModelID {
 		return fmt.Errorf("agent model %q is not %s", e.ModelID, ModelID)
 	}
-	u, err := url.Parse(e.OllamaHost)
-	if err != nil || u.Scheme != "http" || !localHosts[strings.ToLower(u.Hostname())] || u.Port() != "11434" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return errors.New("agent Ollama endpoint is not the local http host on port 11434")
+	if e.BaseURL != Endpoint {
+		return errors.New("agent model endpoint is not the model gateway " + Endpoint)
 	}
 	return nil
 }

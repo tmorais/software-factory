@@ -74,7 +74,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	agentSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/ping" { // self-hosting runs re-verify the model first (spec 159); ordinary targets never ask
-			_, _ = w.Write([]byte(`{"status":"Healthy","model":{"provider":"ollama","model_id":"qwen3.8:27b","ollama_host":"http://localhost:11434"}}`))
+			_, _ = w.Write([]byte(`{"status":"Healthy","model":{"provider":"anthropic","model_id":"claude-sonnet-5-6","base_url":"http://model-gateway:8088"}}`))
 			return
 		}
 		require.Equal(t, "/invocations", r.URL.Path)
