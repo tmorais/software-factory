@@ -31,7 +31,7 @@ func TestInvokePropagatesTraceparent(t *testing.T) {
 	defer sp.End()
 
 	r := &Runner{AgentURL: srv.URL}
-	_, err := r.invoke(ctx, wo(), "task", "/tmp/tree")
+	_, err := r.invoke(ctx, wo(), "task", "/tmp/tree", 0)
 	require.NoError(t, err)
 	require.Contains(t, got, sp.SpanContext().TraceID().String())
 }

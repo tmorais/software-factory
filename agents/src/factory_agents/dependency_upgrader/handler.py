@@ -17,6 +17,7 @@ from strands import Agent
 from factory_agents.dependency_upgrader.agent import build_agent, local_worker, system_prompt
 from factory_agents.kit.budget import BudgetExceeded, BudgetGuard, partial_cost
 from factory_agents.kit.http_runtime import BadRequest, ChargedFailure
+from factory_agents.kit.limits import RunLimits
 from factory_agents.kit.models import ModelConfig, build_model
 from factory_agents.kit.workorder import WorkOrder
 from factory_agents.kit.workspace import Workspace
@@ -80,10 +81,19 @@ def handle(payload: dict) -> dict:
             raise PayloadError("implementation requires local Ollama")
         worker = local_worker(wo, ws, build_model(cfg))
         return _run(payload, worker, cfg, wo.id, min(remaining, wo.max_usd))
-    return _run(payload, build_agent(wo, ws, model=build_model(cfg)), cfg, wo.id, wo.max_usd)
+    # What earlier attempts left of the order's max_usd; absent (evals, direct callers) means all of it.
+    remaining = payload.get("remaining_usd", wo.max_usd)
+    if type(remaining) not in (float, int) or not math.isfinite(remaining) or remaining < 0:
+        raise PayloadError("invalid remaining budget")
+    limit = min(remaining, wo.max_usd)
+    agent = build_agent(wo, ws, model=build_model(cfg))
+    limits = RunLimits(ws, cfg.price(), limit)
+    agent.add_hook(limits.stop_before_model_call)
+    return _run(payload, agent, cfg, wo.id, limit, limits)
 
 
-def _run(payload: dict, agent: Agent, cfg: ModelConfig, order_id: str, limit: float) -> dict:
+def _run(payload: dict, agent: Agent, cfg: ModelConfig, order_id: str, limit: float,
+         limits: RunLimits | None = None) -> dict:
     guard = BudgetGuard(max_usd=limit, price=cfg.price())
     try:
         result = agent(payload["task"])
@@ -103,6 +113,12 @@ def _run(payload: dict, agent: Agent, cfg: ModelConfig, order_id: str, limit: fl
         status = "refused" if result.stop_reason == "refusal" else "completed"
     except BudgetExceeded as e:
         cost, status = guard.spent_usd, f"budget-exceeded: {e}"
+    else:
+        # A stopped run ends like a finished one: say so, or factoryd would push it.
+        if limits and limits.over_budget:
+            status = f"budget-exceeded: {limits.reason}"
+        elif limits and limits.reason and not limits.ws.verified:
+            status = f"limit-reached: {limits.reason}"
     return {
         "work_order_id": order_id,
         **({"role": payload["role"]} if payload.get("role") else {}),

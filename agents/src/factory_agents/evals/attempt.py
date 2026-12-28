@@ -9,18 +9,15 @@ Both modes end themselves at `timeout_s`, whether or not the runner is still the
 from __future__ import annotations
 
 import json
-import math
 import os
 import subprocess
 import sys
 import threading
 from pathlib import Path
 
-from strands.hooks import BeforeModelCallEvent
 
 from factory_agents.dependency_upgrader import handler
 from factory_agents.evals.trees import pack, read_tree, unpack, write_tree
-from factory_agents.kit.budget import BudgetGuard
 from factory_agents.kit.process import not_dumpable
 from factory_agents.kit.workspace import Workspace
 
@@ -47,12 +44,9 @@ def spend(agents: list) -> dict:
 def run_agent(payload: dict, api_key: str = "", agents: list | None = None) -> dict:
     """Run the factory's handler on payload. Returns status, raw token usage and, on error, only the type name."""
     agents = [] if agents is None else agents
-    limit = payload["work_order"]["policy"]["budget"]["max_usd"]
     build_model, build_agent = handler.build_model, handler.build_agent
-    prices = []
 
     def model(cfg):
-        prices.append(cfg.price())
         # Set only while the client is built, which copies it.
         if api_key:
             os.environ["ANTHROPIC_API_KEY"] = api_key
@@ -61,15 +55,8 @@ def run_agent(payload: dict, api_key: str = "", agents: list | None = None) -> d
         finally:
             os.environ.pop("ANTHROPIC_API_KEY", None)
 
-    def stop_over_budget(event: BeforeModelCallEvent) -> None:
-        # The factory's guard only looks when the run ends: stop asking the model once the spend is over.
-        usage = event.agent.event_loop_metrics.accumulated_usage
-        if BudgetGuard(max_usd=math.inf, price=prices[0]).charge_usage(usage) > limit:
-            event.cancel = "budget exceeded"
-
     def agent(*args, **kwargs):
         built = build_agent(*args, **kwargs)
-        built.add_hook(stop_over_budget)
         agents.append(built)
         return built
 

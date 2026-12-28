@@ -198,8 +198,8 @@ def run_task(task: dict, sandbox, cfg: ModelConfig, timeout_s: float) -> dict:
                 row["result"], row["error"] = "error", result["error"]
                 break
             row["visible"], output = sandbox.check(tree, task["verify"], left())
-            if result["status"] == "budget-exceeded":
-                row["result"] = "budget"
+            if result["status"] in ("budget-exceeded", "limit-reached"):  # factoryd pushes neither
+                row["result"] = "budget" if result["status"] == "budget-exceeded" else "limit"
                 break
             if row["visible"] or row["attempts"] > MAX_FIXES:
                 break

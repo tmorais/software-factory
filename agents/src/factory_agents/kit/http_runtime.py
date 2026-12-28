@@ -21,6 +21,7 @@ import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Callable, Iterator, Mapping
 
 if TYPE_CHECKING:
@@ -38,6 +39,9 @@ MAX_BODY_BYTES = 10 * 1024 * 1024
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 log = logging.getLogger("factory_agents.http")
+
+# The token of the invocation being served, set only after it has been checked. Memory only.
+CALLER_TOKEN: ContextVar[str] = ContextVar("caller_token", default="")
 
 
 @contextmanager
@@ -121,6 +125,8 @@ def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080, evide
             except (json.JSONDecodeError, UnicodeDecodeError) as e:
                 self._send(400, {"error": "Invalid JSON", "details": str(e)})
                 return
+            bearer = self.headers.get("Authorization", "").removeprefix("Bearer ") if token_digest else ""
+            reset = CALLER_TOKEN.set(bearer)  # authorized above; for this invocation only
             try:
                 with invocation_span(self.headers):
                     result = handler(payload)
@@ -134,6 +140,8 @@ def make_server(handler: Handler, host: str = "0.0.0.0", port: int = 8080, evide
                     body["cost_usd"] = round(e.cost_usd, 4)
                 self._send(500, body)
                 return
+            finally:
+                CALLER_TOKEN.reset(reset)
             self._send(200, result)
 
         def log_message(self, fmt: str, *args) -> None:

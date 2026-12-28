@@ -16,6 +16,8 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "examples/workorders/dependency-
 
 
 class FailingAgent:
+    add_hook = staticmethod(lambda hook: None)  # limits have their own tests (test_run_limits.py)
+
     def __init__(self, usage):
         self.event_loop_metrics = SimpleNamespace(accumulated_usage=usage)
 
@@ -46,7 +48,11 @@ def test_failed_run_carries_its_spend(wired, monkeypatch):  # spec: S66-8
 
 
 def test_failed_run_with_unreadable_usage_reports_no_cost(wired):  # spec: S66-7
-    payload = wired(lambda task: (_ for _ in ()).throw(RuntimeError("model call died")))
+    def unreadable(task):
+        raise RuntimeError("model call died")
+
+    unreadable.add_hook = lambda hook: None
+    payload = wired(unreadable)
     with pytest.raises(RuntimeError, match="model call died") as ei:
         handler.handle(payload)
     assert not isinstance(ei.value, ChargedFailure)
@@ -76,6 +82,8 @@ def test_http_500_includes_cost_usd():  # spec: S66-8
 
 
 class DoneAgent:
+    add_hook = staticmethod(lambda hook: None)  # limits have their own tests (test_run_limits.py)
+
     def __init__(self, usage):
         self.usage = usage
 

@@ -231,6 +231,7 @@ services:
     environment:
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-}   # anything but anthropic -> everything is refused
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      FACTORY_AGENT_TOKEN: ${FACTORY_AGENT_TOKEN:-}         # what a caller must present; empty -> everything is refused
       HTTPS_PROXY: http://egress-frontier:3128              # allows api.anthropic.com:443 only
     networks: [model, gateway-egress]                       # both internal
     depends_on:

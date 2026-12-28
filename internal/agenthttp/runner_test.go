@@ -357,6 +357,10 @@ func TestFailedAttemptsCarryTheirSpend(t *testing.T) { // spec: S66-3, S66-7
 			writeFile(p)
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "budget-exceeded: spent $6 of $5", "cost_usd": 6.0})
 		}, false, 6, true, "AgentNotCompleted"},
+		{"limit-reached", func(w http.ResponseWriter, p map[string]any) { // spec: S159-4
+			writeFile(p)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "limit-reached: verify failed 3 times", "cost_usd": 4.0})
+		}, false, 4, true, "AgentNotCompleted"},
 		{"refused", func(w http.ResponseWriter, p map[string]any) { // spec: S315-5
 			writeFile(p)
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "refused", "cost_usd": 1.25})
@@ -516,4 +520,14 @@ func TestSandboxBody(t *testing.T) { // spec: S110-3
 	require.NoError(t, err)
 	require.Contains(t, f.body, "### Agent summary\nbumped requests")
 	require.NotContains(t, f.body, "Closes")
+}
+
+// spec: S159-2 — the agent is told what earlier attempts left of max_usd, never less than nothing.
+func TestAgentIsSentTheRemainingBudget(t *testing.T) {
+	for spent, want := range map[float64]float64{0: 5, 3.5: 1.5, 9: 0} {
+		f := newFixture(t)
+		_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo(), SpentUSD: spent})
+		require.NoError(t, err)
+		require.InDelta(t, want, f.agentReq[0]["remaining_usd"], 1e-9, "spent %v", spent)
+	}
 }

@@ -25,6 +25,7 @@ from urllib.parse import urlsplit, urlunsplit
 from typing import Mapping
 
 from factory_agents.kit.budget import Price
+from factory_agents.kit.http_runtime import CALLER_TOKEN
 
 PROVIDERS = ("anthropic", "ollama", "bedrock")
 
@@ -60,6 +61,10 @@ _MODEL_PRICES = {
 
 class ModelConfigError(ValueError):
     pass
+
+
+# The local model gateway serves only holders of the stack's agent token (ADR-0031).
+GATEWAY_ORIGIN = "http://model-gateway:8088"
 
 
 def _origin(url: str) -> str:
@@ -145,7 +150,12 @@ def build_model(cfg: ModelConfig):
     if cfg.provider == "anthropic":
         from strands.models.anthropic import AnthropicModel
 
-        return AnthropicModel(client_args={"base_url": cfg.anthropic_base_url},
+        client_args = {"base_url": cfg.anthropic_base_url}
+        token = CALLER_TOKEN.get()
+        # Never to any other endpoint: a client that talks to the provider keeps its own key.
+        if token and _origin(cfg.anthropic_base_url) == GATEWAY_ORIGIN:
+            client_args["api_key"] = token
+        return AnthropicModel(client_args=client_args,
                               model_id=cfg.model_id, max_tokens=cfg.max_tokens)
     if cfg.provider == "ollama":
         from strands.models.ollama import OllamaModel
