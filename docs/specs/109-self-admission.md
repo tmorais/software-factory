@@ -38,7 +38,7 @@ POST /v1/workorders validates before checking runtime eligibility, then reserves
 ### S109-4: Only the local profile can serve self work
 - **Given** deploy/local/self-hosting.env.example rendered with the App overlay and otel profile and synthetic secrets
 - **When** testing combined and split processes with agent=http, ci=container, risk=rules, lander=github, policy=cedar, store=postgres and audit=postgres
-- **Then** require App installation credentials, configured OTLP and implementing agent evidence for ollama at the local endpoint with qwen3.8:27b. Mutate each independently, including token-only, hybrid, remote host, missing evidence and model drift. Exclude ineligible self workers and refuse creation with 409 when readiness cannot be established. Never fall back or expose secrets. Preserve ordinary queues.
+- **Then** require App installation credentials, configured OTLP and implementing agent evidence for provider anthropic, model claude-sonnet-5-6 and endpoint origin `http://model-gateway:8088` (#324). Mutate each independently, including token-only, hybrid, another provider or endpoint, missing evidence and model drift. Exclude ineligible self workers and refuse creation with 409 when readiness cannot be established. Never fall back or expose secrets. Preserve ordinary queues.
 - **Test level:** unit and rendered Compose, TestSelfProfile in cmd/factoryd/self_profile_test.go and deploy/local/self_profile_test.go, fake agent HTTP tests
 
 ### S109-5: One durable admission wins

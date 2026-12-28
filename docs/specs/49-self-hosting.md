@@ -230,7 +230,8 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
   outside the run. The earlier choice was local Ollama `qwen3.8:27b` (2026-12-13), which did not finish a comparable task
   in reasonable time on the current machine; Sonnet 5.6 passed 30 of 30 trial attempts (#251). Self-hosting admission
   refuses every other provider, model or endpoint, with no fallback in either direction. Results are reported per provider
-  and never mixed (ADR-0005, ADR-0014).
+  and never mixed (ADR-0005, ADR-0014). The checks remain the budget caps, exit row 8 (run on `factory-sandbox` first)
+  and the failure-rate guardrail in the fitness function.
 - The run now spends real money and sends repository content to the Anthropic API. factoryd holds no model credentials
   (ADR-0014 rule 3); the agent's egress for the model is the gateway only (ADR-0020).
 - The reviewer is a Claude Code subagent on Sonnet (`.claude/agents/pr-reviewer.md`), and the implementing agent is also a Claude
