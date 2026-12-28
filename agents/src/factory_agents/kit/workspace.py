@@ -14,6 +14,15 @@ import time
 from pathlib import Path, PurePosixPath
 
 
+# Spec 298: all a verification command inherits. The Go, Python and pip names are the ones the images set
+# (deploy/docker/agent.Dockerfile); anything else the service was started with stays in the service.
+COMMAND_ENV = (
+    "PATH", "HOME", "LANG", "LC_ALL", "TMPDIR",
+    "GOTOOLCHAIN", "GOPROXY", "GOSUMDB", "GOFLAGS", "GOMODCACHE", "GOCACHE", "GOTMPDIR",
+    "PYTHONDONTWRITEBYTECODE", "PYTHONUNBUFFERED", "PIP_NO_CACHE_DIR", "PIP_DISABLE_PIP_VERSION_CHECK",
+)
+
+
 class PolicyViolation(PermissionError):
     pass
 
@@ -232,6 +241,7 @@ class Workspace:
             proc = subprocess.Popen(
                 shlex.split(self.verification_command), cwd=self.root,
                 stdout=buf, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+                env={k: os.environ[k] for k in COMMAND_ENV if k in os.environ},
             )
             try:
                 proc.wait(timeout=timeout_s)

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/tmorais/software-factory/internal/selfruntime"
 )
 
 type renderedService struct {
@@ -78,8 +80,9 @@ func TestSelfProfileRendersEligibleStack(t *testing.T) {
 
 	require.Equal(t, "anthropic", a["FACTORY_MODEL_PROVIDER"])
 	require.Equal(t, "claude-sonnet-5-6", a["FACTORY_MODEL_ID"])
-	require.Equal(t, "16384", a["FACTORY_MODEL_CONTEXT_TOKENS"]) // spec: S243-5
-	require.Empty(t, a["ANTHROPIC_API_KEY"])
+	require.Equal(t, selfruntime.Endpoint, a["ANTHROPIC_BASE_URL"])
+	require.Equal(t, "16384", a["FACTORY_MODEL_CONTEXT_TOKENS"])    // spec: S243-5
+	require.Equal(t, "gateway-placeholder", a["ANTHROPIC_API_KEY"]) // no real key in the agent (spec 298)
 	require.Equal(t, "http://otel-collector:4318", a["OTEL_EXPORTER_OTLP_ENDPOINT"])
 	for k := range a {
 		require.NotContains(t, k, "GITHUB", "the agent never sees GitHub credentials")

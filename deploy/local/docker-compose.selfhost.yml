@@ -3,6 +3,14 @@
 # `go test` needs somewhere executable for its test binaries, so only these images get a separate exec tmpfs.
 # The images set GOTMPDIR and TMPDIR to /gotmp for Go binaries and executable test fixtures.
 services:
+  # Temporal is reachable by factoryd only here (spec 298): no published port, not on the default network, so the
+  # Temporal UI link is off too.
+  temporal:
+    ports: !reset []
+    networks: !override [control]
+  factoryd:
+    environment:
+      TEMPORAL_UI_URL: "off"
   ci-runner:
     tmpfs: &gotmp
       - /gotmp:exec,nosuid,nodev,size=1g

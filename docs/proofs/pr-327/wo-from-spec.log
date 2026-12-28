@@ -1,0 +1,1 @@
+make wo-from-spec ISSUE=325 SPEC=docs/specs/325-system-started-at.md WO_ID=wo-2026-000901 OUT=$TMPDIR/wo-325.json: exit 0, no output, git status clean
