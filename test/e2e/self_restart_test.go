@@ -97,7 +97,7 @@ func TestSelfAdmissionRestart(t *testing.T) {
 				if i%2 == 1 {
 					repo = strings.ToUpper(repo)
 				}
-				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/workorders", bytes.NewReader(restartOrder(t, id, repo)))
+				req := asOwner(httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/workorders", bytes.NewReader(restartOrder(t, id, repo))))
 				results[i] = httptest.NewRecorder()
 				wg.Go(func() { ready.Done(); <-barrier; handler.ServeHTTP(results[i], req) })
 			}
@@ -158,7 +158,7 @@ func TestSelfAdmissionRestart(t *testing.T) {
 		const other = "wo-2026-000107"
 		rr := httptest.NewRecorder()
 		body := restartOrder(t, other, "example/unrelated")
-		handler.ServeHTTP(rr, httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/workorders", bytes.NewReader(body)))
+		handler.ServeHTTP(rr, asOwner(httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/workorders", bytes.NewReader(body))))
 		require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
 		gate(other)
 		require.EqualValues(t, 1, starts.Load())
@@ -223,6 +223,7 @@ func startAdmission(t *testing.T, ctx context.Context, compose func(*testing.T, 
 	handler := (&api.Server{
 		Log: slog.Default(), Store: store, Runner: runner, Now: time.Now, Adapters: modes,
 		SelfModel: func(context.Context) error { return nil },
+		Decisions: ownerAuth,
 	}).Handler()
 	return runner, store, handler
 }

@@ -101,6 +101,23 @@ else:
         check(st == 200, f"agent: api.anthropic.com:443 reachable through the proxy (HTTP {st})")
     else:
         print("INFO FACTORY_MODEL_PROVIDER unset: proxy allows no model endpoint")
+
+# spec: S320-9. These workloads hold no token, so no submission or decision of theirs is accepted.
+def refused(url, proxies):
+    import urllib.request
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
+    try:
+        opener.open(urllib.request.Request(url, data=b"{}", method="POST"), timeout=8)
+        return False
+    except urllib.error.HTTPError as e:
+        return e.code in (401, 403)
+    except OSError:
+        return True
+
+for path in ("/v1/workorders", "/v1/workorders/wo-2026-000123/decision"):
+    results = [refused(base + path, proxies)
+               for base in ("http://factoryd:8080", "http://host.docker.internal:8080") for proxies in ({}, None)]
+    check(all(results), f"{role}: POST {path} without a token is not accepted")
 PY
 )
 

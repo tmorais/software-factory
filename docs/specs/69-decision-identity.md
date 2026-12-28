@@ -16,6 +16,7 @@ Lander retry and branch protection belong to #111. No cutover or proof publicati
 
 ## Contract
 POST /v1/workorders/{id}/decision takes approve (boolean), by and optional reason.
+[Spec 320](320-decision-auth.md) applies these tokens to submission and to decisions for every target repository.
 For tmorais/software-factory (case insensitive), require head_sha (40 lowercase hex matching the waiting
 workflow) and, on approval, proof_ref (the 64 lowercase hex SHA256 of PROOF.md). A rejection may omit proof.
 Supply Authorization: Bearer <token> over trusted loopback only. Provision independent random tokens
@@ -34,7 +35,7 @@ implementers or in Work Orders. Restart factoryd to rotate. This authenticates p
 ### S69-2: Denied decision
 - Given a self-target gate
 - When credentials are missing, ambiguous, mismatched or out of scope
-- Then return 403, emit gate.human-denied without raw caller input and leave the gate waiting.
+- Then return 401 (missing or ambiguous credentials) or 403, record gate.human-denied without raw caller input (bounded for callers with no recognised token, spec 320) and leave the gate waiting.
   Invalid evidence returns 400, a stale revision 409, and unavailable verification or audit 503. None signal.
   If the store has yet to enter awaiting-human while the workflow is waiting, audit the conflict
   and return 409, or 503 if audit fails.

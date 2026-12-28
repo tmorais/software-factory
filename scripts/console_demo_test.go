@@ -17,6 +17,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// demoToken is the throwaway owner token the test stack keeps in its state directory.
+var demoToken = strings.Repeat("d", 64)
+
+func (f *fakeAPI) ownerHeader(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("Authorization") == "Bearer "+demoToken {
+		return true
+	}
+	w.WriteHeader(http.StatusUnauthorized)
+	return false
+}
+
 // fakeAPI is a minimal Factory API: it knows which ids exist and records submissions and decisions.
 type fakeAPI struct {
 	mu        sync.Mutex
@@ -42,6 +53,9 @@ func newFakeAPI(t *testing.T, existing map[string]string) (*fakeAPI, string) {
 	mux.HandleFunc("POST /v1/workorders", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if !f.ownerHeader(w, r) {
+			return
+		}
 		var wo map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&wo)
 		f.submitted = append(f.submitted, wo)
@@ -51,6 +65,9 @@ func newFakeAPI(t *testing.T, existing map[string]string) (*fakeAPI, string) {
 	mux.HandleFunc("POST /v1/workorders/{id}/decision", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if !f.ownerHeader(w, r) {
+			return
+		}
 		b, _ := io.ReadAll(r.Body)
 		f.decisions = append(f.decisions, r.PathValue("id")+" "+string(b))
 		w.WriteHeader(http.StatusAccepted)
@@ -87,6 +104,7 @@ func newStack(t *testing.T, existing map[string]string) *stack {
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "docker"), []byte(shim), 0o755))
 	state := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(state, "factoryd.pid"), []byte(fmt.Sprint(os.Getpid())), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(state, "token"), []byte(demoToken+"\n"), 0o600))
 	return &stack{api: f, dir: state, env: []string{
 		"DEMO_API=" + url, "DEMO_STATE_DIR=" + state, "SHIM_PID=" + fmt.Sprint(os.Getpid()),
 		"PATH=" + bin + ":" + os.Getenv("PATH"),

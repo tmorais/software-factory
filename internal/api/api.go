@@ -74,7 +74,9 @@ type Server struct {
 	Decisions     DecisionAuth
 	DecisionAudit playbook.AuditSink
 	denied        denials // bounds intake denial events (spec 278)
-	Adapters      AdapterModes
+	// Refused Work Order submissions and decisions are bounded the same way (spec 320).
+	submitDenials, decisionDenials denials
+	Adapters                       AdapterModes
 	// SelfModel re-checks the agent's current model evidence at each self-hosting admission (spec 159).
 	// The startup verdict in Adapters.LocalModel only selects worker queues; nil here fails closed.
 	SelfModel func(context.Context) error
@@ -118,7 +120,7 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("POST /v1/workorders", s.create)
+	mux.HandleFunc("POST /v1/workorders", requireToken(s.Decisions.isKnown, s.denyWorkOrder, s.create))
 	mux.HandleFunc("POST /v1/workorders:validate", s.validate)
 	mux.HandleFunc("GET /v1/workorders", s.list)
 	mux.HandleFunc("GET /v1/workorders/{id}", s.get)
@@ -131,7 +133,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Metrics != nil {
 		mux.Handle("GET /metrics", s.Metrics)
 	}
-	mux.HandleFunc("POST /v1/workorders/{id}/decision", s.decide)
+	mux.HandleFunc("POST /v1/workorders/{id}/decision", requireToken(s.Decisions.isKnown, s.denyWorkOrder, s.decide))
 	if s.Intake != nil {
 		s.intakeRoutes(mux)
 	}
@@ -190,6 +192,9 @@ func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	wo, ok := s.parse(w, r)
 	if !ok {
+		return
+	}
+	if _, ok := s.scoped(w, r, wo); !ok {
 		return
 	}
 	if isSelfTarget(wo.Target.Repo) {
@@ -326,7 +331,11 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, problem{Error: "store unavailable"})
 		return
 	}
-	d, ok := s.readDecision(w, r, rec)
+	principal, ok := s.scoped(w, r, rec.WorkOrder)
+	if !ok {
+		return
+	}
+	d, ok := s.readDecision(w, r, rec, principal)
 	if !ok {
 		return
 	}
