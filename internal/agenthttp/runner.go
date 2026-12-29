@@ -222,16 +222,19 @@ func (r *Runner) prepare(ctx context.Context, wo workorder.WorkOrder, from, bran
 	return g, tree, nil
 }
 
-func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree string) (agentResponse, error) {
+func (r *Runner) invoke(ctx context.Context, wo workorder.WorkOrder, task, tree string, spentUSD float64) (agentResponse, error) {
+	payload := map[string]any{"work_order": wo, "task": task, "workspace": tree}
 	// Admission evidence can go stale: before a self-hosting run spends tokens, ask the agent again
 	// which model it will call (spec 159). Drift is not retryable and nothing falls back.
 	if strings.EqualFold(wo.Target.Repo, killswitch.DefaultSelfRepo) {
 		if err := selfruntime.Verify(ctx, nil, r.AgentURL); err != nil {
 			return agentResponse{costKnown: true}, forge.NonRetryable("SelfRuntimeDrift", err)
 		}
+		payload["remaining_usd"] = max(0, wo.Policy.Budget.MaxUSD-spentUSD)
 	}
-	return r.call(ctx, r.AgentURL, map[string]any{"work_order": wo, "task": task, "workspace": tree}, wo.ID, "")
+	return r.call(ctx, r.AgentURL, payload, wo.ID, "")
 }
+
 func (r *Runner) call(ctx context.Context, url string, payload map[string]any, id, role string) (agentResponse, error) {
 	notSent := agentResponse{costKnown: true} // failed before the agent was called: spent nothing
 	body, err := json.Marshal(payload)
@@ -257,9 +260,22 @@ func (r *Runner) call(ctx context.Context, url string, payload map[string]any, i
 	var ar agentResponse
 	decodeErr := json.Unmarshal(raw, &ar)
 	var probe struct {
-		Cost *float64 `json:"cost_usd"`
+		Cost  *float64 `json:"cost_usd"`
+		Lower *float64 `json:"cost_lower_bound_usd"`
 	}
 	ar.costKnown = json.Unmarshal(raw, &probe) == nil && probe.Cost != nil
+	wo, _ := payload["work_order"].(workorder.WorkOrder)
+	if strings.EqualFold(wo.Target.Repo, killswitch.DefaultSelfRepo) && (resp.StatusCode < 400 || resp.StatusCode >= 500) {
+		if probe.Lower != nil {
+			ar.costKnown = false
+			ar.CostUSD = max(0, *probe.Lower)
+		}
+		if !ar.costKnown || ar.CostUSD < 0 || decodeErr != nil {
+			ar.costKnown = false
+			ar.CostUSD = max(0, ar.CostUSD)
+			return ar, fmt.Errorf("self-hosted invocation missing complete cost")
+		}
+	}
 	if role != "" && (ar.CostUSD < 0 || decodeErr != nil) {
 		return agentResponse{}, forge.NonRetryable("InvalidHybridResponse", fmt.Errorf("invalid %s response", role))
 	}
@@ -276,8 +292,8 @@ func (r *Runner) call(ctx context.Context, url string, payload map[string]any, i
 	if ar.Status != "completed" {
 		return ar, forge.NonRetryable("AgentNotCompleted", fmt.Errorf("agent status %q: nothing pushed", ar.Status))
 	}
+	ar.costKnown = true // legacy ordinary completion may omit cost
 	r.log().InfoContext(ctx, "agent completed", "work_order", id, "role", role, "model", ar.Model, "cost_usd", ar.CostUSD)
-	ar.costKnown = true // a completed run's cost is what it says; later failures charge it
 	return ar, nil
 }
 

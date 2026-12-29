@@ -15,10 +15,17 @@
 	@messages {
 		method POST
 		path_regexp ^/v1/messages$
-		expression `{env.FACTORY_MODEL_PROVIDER} == "anthropic"`
+		# The caller presents the stack's agent token as its API key (ADR-0031), in whichever header its SDK uses
+		# for one. Each of the two is either absent or exactly right, and at least one is there; a repeated header
+		# reads as its values joined, so it is refused. No token configured: refused.
+		expression `{env.FACTORY_MODEL_PROVIDER} == "anthropic" && {env.FACTORY_AGENT_TOKEN} != "" && {http.request.header.X-Api-Key} in ["", {env.FACTORY_AGENT_TOKEN}] && {http.request.header.Authorization} in ["", "Bearer " + {env.FACTORY_AGENT_TOKEN}] && ({http.request.header.X-Api-Key} == {env.FACTORY_AGENT_TOKEN} || {http.request.header.Authorization} == "Bearer " + {env.FACTORY_AGENT_TOKEN})`
 	}
 	handle @messages {
 		rewrite * /v1/messages?
+		# Far above a conversation that fits the model's context.
+		request_body {
+			max_size 10MB
+		}
 		reverse_proxy https://api.anthropic.com {
 			header_up Host api.anthropic.com
 			header_up -Authorization

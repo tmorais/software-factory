@@ -22,8 +22,8 @@ func agent(t *testing.T, body string, status int) string {
 	return srv.URL
 }
 
-func ping(provider, model, host string) string {
-	return `{"status":"Healthy","model":{"provider":"` + provider + `","model_id":"` + model + `","ollama_host":"` + host + `"}}`
+func ping(provider, model, endpoint string) string {
+	return `{"status":"Healthy","model":{"provider":"` + provider + `","model_id":"` + model + `","base_url":"` + endpoint + `"}}`
 }
 
 // spec: S109-4
@@ -34,24 +34,22 @@ func TestSelfProfileAgentEvidence(t *testing.T) {
 		status     int
 		wantErr    string
 	}{
-		{"docker host", ping("ollama", "qwen3.8:27b", "http://host.docker.internal:11434"), 200, ""},
-		{"localhost", ping("ollama", "qwen3.8:27b", "http://localhost:11434"), 200, ""},
-		{"loopback", ping("ollama", "qwen3.8:27b", "http://127.0.0.1:11434"), 200, ""},
-		{"anthropic", ping("anthropic", "qwen3.8:27b", "http://localhost:11434"), 200, "provider"},
-		{"bedrock", ping("bedrock", "qwen3.8:27b", "http://localhost:11434"), 200, "provider"},
-		{"model drift", ping("ollama", "llama3.1:8b", "http://localhost:11434"), 200, "model"},
-		{"remote host", ping("ollama", "qwen3.8:27b", "http://ollama.example.com:11434"), 200, "local"},
-		{"remote ip", ping("ollama", "qwen3.8:27b", "http://10.0.0.5:11434"), 200, "local"},
-		{"https scheme", ping("ollama", "qwen3.8:27b", "https://localhost:11434"), 200, "local"},
-		{"omitted port resolves to 80", ping("ollama", "qwen3.8:27b", "http://localhost"), 200, "11434"},
-		{"omitted port with slash", ping("ollama", "qwen3.8:27b", "http://localhost/"), 200, "11434"},
-		{"explicit port 80", ping("ollama", "qwen3.8:27b", "http://localhost:80"), 200, "11434"},
-		{"path published", ping("ollama", "qwen3.8:27b", "http://localhost:11434/secret-path"), 200, "11434"},
-		{"empty host from path rejection", ping("ollama", "qwen3.8:27b", ""), 200, "11434"},
-		{"other port", ping("ollama", "qwen3.8:27b", "http://localhost:9999"), 200, "local"},
-		{"lookalike host", ping("ollama", "qwen3.8:27b", "http://localhost.evil.test:11434"), 200, "local"},
+		{"gateway", ping("anthropic", "claude-sonnet-5-6", "http://model-gateway:8088"), 200, ""},
+		{"previous local model", ping("ollama", "qwen3.8:27b", "http://host.docker.internal:11434"), 200, "provider"},
+		{"ollama at the gateway", ping("ollama", "claude-sonnet-5-6", "http://model-gateway:8088"), 200, "provider"},
+		{"bedrock", ping("bedrock", "claude-sonnet-5-6", "http://model-gateway:8088"), 200, "provider"},
+		{"previous model at the gateway", ping("anthropic", "qwen3.8:27b", "http://model-gateway:8088"), 200, "model"},
+		{"model drift", ping("anthropic", "claude-sonnet-5-5", "http://model-gateway:8088"), 200, "model"},
+		{"public API, gateway bypassed", ping("anthropic", "claude-sonnet-5-6", "https://api.anthropic.com"), 200, "endpoint"},
+		{"remote host", ping("anthropic", "claude-sonnet-5-6", "http://model-gateway.evil.test:8088"), 200, "endpoint"},
+		{"https scheme", ping("anthropic", "claude-sonnet-5-6", "https://model-gateway:8088"), 200, "endpoint"},
+		{"omitted port", ping("anthropic", "claude-sonnet-5-6", "http://model-gateway"), 200, "endpoint"},
+		{"other port", ping("anthropic", "claude-sonnet-5-6", "http://model-gateway:9999"), 200, "endpoint"},
+		{"path published", ping("anthropic", "claude-sonnet-5-6", "http://model-gateway:8088/secret-path"), 200, "endpoint"},
+		{"empty after rejection", ping("anthropic", "claude-sonnet-5-6", ""), 200, "endpoint"},
+		{"ollama-only evidence", `{"model":{"provider":"anthropic","model_id":"claude-sonnet-5-6","ollama_host":"http://model-gateway:8088"}}`, 200, "endpoint"},
 		{"missing evidence", `{"status":"Healthy"}`, 200, "evidence"},
-		{"unhealthy", ping("ollama", "qwen3.8:27b", "http://localhost:11434"), 503, "ping"},
+		{"unhealthy", ping("anthropic", "claude-sonnet-5-6", "http://model-gateway:8088"), 503, "ping"},
 		{"not json", `nope`, 200, "evidence"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

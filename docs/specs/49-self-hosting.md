@@ -206,8 +206,8 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
 ### 6. Budget
 - Invariant 4 holds: the budget is enforced after every token-spending step, and a breach ends the Work Order
   `halted` before land. Exit row 5(b) makes failed attempts count too.
-- Local Ollama tokens have a nominal price (nothing is billed) so that these caps apply to them
-  ([spec 222](222-nominal-local-token-price.md)).
+- Self-hosted tokens are billed at the model's list price (`kit/models.py`). The agent loop stops before its next model call once the order's cap is reached (ADR-0031, spec 159). Local Ollama
+  tokens, used by ordinary targets, keep a nominal price ([spec 222](222-nominal-local-token-price.md)).
 - **Proposed per-Work-Order caps** (`policy.budget.max_usd`, tier `self`), to be recalibrated after the first 5 runs:
 
   | Class | `max_usd` |
@@ -225,17 +225,17 @@ agent -> PR -> checks (auto-fix) -> risk -> policy gate --deny--> rejected
 
 ### 7. Model and provider
 - Local profile, per ADR-0014: `FACTORY_MODEL_PROVIDER` is explicit and fails closed; never `model=None`.
-- **Decided (ADR-0025):** self-hosted runs use `ollama` with `qwen3.8:27b` for the implementing agent. This differs from
-  this spec's earlier recommendation (`anthropic` with `claude-sonnet-5-5`); the owner chose the local model on
-  2026-12-13. One live `ollama` run (`qwen3.8:27b`) landed a one-file change, while the earlier default (`gemma4`) failed
-  closed on a trailing newline; neither shows yet that a local model can change this repo's Go and Temporal code, so
-  the budget caps, exit row 8 (run on `factory-sandbox` first) and the failure-rate guardrail in the fitness function
-  are the checks. Results are reported per provider and never mixed (ADR-0005, ADR-0014). Moving a class to
-  `anthropic` is a two-way change recorded in ADR-0025's history.
-- No model API key is needed for `ollama`; factoryd holds no model credentials (ADR-0014 rule 3). The egress allow-list for the
-  agent is the local Ollama endpoint only (ADR-0020), not `api.anthropic.com`.
-- The reviewer is a Claude Code subagent on Sonnet (`.claude/agents/pr-reviewer.md`), and the implementing agent is now a different
-  model family, which lowers the shared-family risk ADR-0022 names. The mitigation stays: fresh context, re-derived facts, written gates, and
+- **Decided (ADR-0025 decision 2, changed in #324):** self-hosted runs use `anthropic` with `claude-sonnet-5-6` for the
+  implementing agent, reached only through the model gateway at `http://model-gateway:8088`. Planning stays on Opus 5.6,
+  outside the run. The earlier choice was local Ollama `qwen3.8:27b` (2026-12-13), which did not finish a comparable task
+  in reasonable time on the current machine; Sonnet 5.6 passed 30 of 30 trial attempts (#251). Self-hosting admission
+  refuses every other provider, model or endpoint, with no fallback in either direction. Results are reported per provider
+  and never mixed (ADR-0005, ADR-0014). The checks remain the budget caps, exit row 8 (run on `factory-sandbox` first)
+  and the failure-rate guardrail in the fitness function.
+- The run now spends real money and sends repository content to the Anthropic API. factoryd holds no model credentials
+  (ADR-0014 rule 3); the agent's egress for the model is the gateway only (ADR-0020, ADR-0031).
+- The reviewer is a Claude Code subagent on Sonnet (`.claude/agents/pr-reviewer.md`), and the implementing agent is also a Claude
+  Sonnet model, so the shared-family risk ADR-0022 names applies. The mitigation stays: fresh context, re-derived facts, written gates, and
   the forbidden-paths list. If a defect escapes, ADR-0022's trigger applies and the reviewer moves to a different model.
 
 ### 8. Self-protection rules
@@ -409,8 +409,8 @@ from the recommendation the Draft made.
 1. **A2 gate.** The `pr-reviewer` agent stands in for the A2 human gate on self-changes: `feature`, `refactor` and
    `bugfix`, on `tmorais/software-factory` only. The factory's Lander merges; the reviewer decides and never merges.
    Extending this to other repos, to A3 or above, or to the `aws` profile stays a Council one-way door. See ADR-0025.
-2. **Model.** The self-hosted implementing agent uses local Ollama `qwen3.8:27b`. This **differs from the Draft's
-   recommendation** (`anthropic` with `claude-sonnet-5-5`, no Ollama in the first cutover). Section 7 is updated. The
+2. **Model.** The self-hosted implementing agent uses Claude Sonnet 5.6 (`claude-sonnet-5-6`) through the model gateway,
+   with planning on Opus 5.6 outside the run (changed in #324 from local Ollama `qwen3.8:27b`). Section 7 is updated. The
    reviewer stays a Claude Code subagent on Sonnet. See ADR-0025.
 3. **Forbidden paths.** Accepted as recommended: the "always" set plus the "first cutover" set in Contract section 2.
    Lifting follows the Draft's order, one owner decision each, after five features land cleanly. See ADR-0025.

@@ -10,7 +10,11 @@ holds, who may send it work, what its commands inherit and where it can connect 
 ## Design
 - **Model gateway.** A `model-gateway` service (app profile; Caddy) is the only holder of `ANTHROPIC_API_KEY` besides
   the tool-free frontier, which keeps its own `FACTORY_FRONTIER_API_KEY`. The agent calls it at
-  `ANTHROPIC_BASE_URL=http://model-gateway:8088` with a fixed non-secret placeholder. It serves `POST /v1/messages`
+  `ANTHROPIC_BASE_URL=http://model-gateway:8088`. Its environment holds a fixed non-secret placeholder; for an
+  invocation it has authorized, its client presents that invocation's bearer token instead, held in memory only. The
+  gateway holds `FACTORY_AGENT_TOKEN` and serves only a caller that presents it exactly, in `x-api-key` or
+  `Authorization: Bearer` (the SDK picks the header); a header that is present must be right, and an unset token
+  refuses everything. It accepts bodies up to 10 MB and serves `POST /v1/messages`
   only, only with provider `anthropic`, forwards only to `https://api.anthropic.com` through the Anthropic-only egress
   proxy, and logs no headers or bodies. The agent and the gateway share a network of their own.
 - **Agent egress.** With provider `ollama` the proxy allows `POST /api/chat`, `GET /api/tags` and
@@ -29,7 +33,7 @@ holds, who may send it work, what its commands inherit and where it can connect 
 ## Scenarios
 - S298-1: With provider `anthropic`, a streamed request from the agent through the gateway reaches the upstream over
   the egress proxy, and the reply arrives incrementally.
-- S298-2: The real model key is absent from the agent container, which holds the placeholder.
+- S298-2: The real model key is absent from the agent container, whose environment holds the placeholder.
 - S298-3: The gateway answers 403 to every other path and method, and to everything when the provider is not
   `anthropic`.
 - S298-4: An incoming `x-api-key`, `Authorization` or `Cookie` header never reaches the upstream; the gateway sets the
@@ -48,6 +52,12 @@ holds, who may send it work, what its commands inherit and where it can connect 
   Temporal UI link. Other profiles are unchanged.
 - S298-15: A plain `docker compose up` with no token and no model key still becomes healthy, and invocations are
   refused.
+
+- S298-16: The gateway serves the service's own client and either header form with the exact token. It answers 403 to
+  no credential, a wrong or placeholder value, the digest, a wrong value beside a right one, a repeated header and, with
+  no token configured, everything; a body over 10 MB is refused. The upstream sees the real key only, never the token.
+- S298-17: A verification command run by the service gets 403 from the gateway with the placeholder, the digest or no
+  key, and finds the token in no process it can read, the init process and the health check included.
 
 ## Out of scope
 Charter, workflow, policy, budgets, kill switch. The `aws` profile (AgentCore has its own authentication).

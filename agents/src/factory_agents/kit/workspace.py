@@ -50,6 +50,9 @@ class Workspace:
         self.root = root.resolve()
         self.forbidden = forbidden
         self.verification_command = verification_command
+        self.deadline: float | None = None  # time.monotonic() value `verify` may not outlast
+        self.failed_verifies = 0
+        self.verified = False  # the last verify passed and nothing was changed through this object since
 
     def _resolve(self, rel: str) -> Path:
         p = (self.root / rel).resolve()
@@ -126,6 +129,7 @@ class Workspace:
             a, b = (data.count("\n", 0, i) + 1 for i in (first, second))
             raise ValueError(f"old text occurs more than once in {rel} (lines {a} and {b}); "
                              "add surrounding lines to make it unique")
+        self.verified = False
         p.write_bytes((data[:first] + new + data[first + len(old):]).encode("utf-8"))
 
     def longer_than_one_read(self, rel: str) -> bool:
@@ -220,6 +224,7 @@ class Workspace:
     def write(self, rel: str, content: str) -> None:
         p = self._resolve(rel)
         p.parent.mkdir(parents=True, exist_ok=True)
+        self.verified = False
         p.write_text(content)
 
     def list(self, rel: str = ".") -> list[str]:
@@ -228,7 +233,18 @@ class Workspace:
 
     def verify(self, timeout_s: int = 1800) -> tuple[bool, str]:
         """Run the Work Order's receipt-bound verification command; the agent cannot change it."""
-        ok, tail, _ = self.verify_detailed(timeout_s)
+        self.verified = False
+        if self.deadline is not None:
+            left = self.deadline - time.monotonic()
+            if left <= 0:
+                return False, "not run: the run deadline has passed"
+            timeout_s = min(timeout_s, left)
+        ok = False
+        try:
+            ok, tail, _ = self.verify_detailed(timeout_s)
+        finally:  # a timeout or a command that cannot start is a failed attempt too
+            self.failed_verifies += not ok
+        self.verified = ok
         return ok, tail
 
     def verify_detailed(self, timeout_s: int = 1800) -> tuple[bool, str, int]:

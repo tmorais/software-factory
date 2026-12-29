@@ -17,6 +17,7 @@ from strands import Agent
 from factory_agents.dependency_upgrader.agent import build_agent, local_worker, system_prompt
 from factory_agents.kit.budget import BudgetExceeded, BudgetGuard, partial_cost
 from factory_agents.kit.http_runtime import BadRequest, ChargedFailure
+from factory_agents.kit.limits import RunLimits
 from factory_agents.kit.models import ModelConfig, build_model
 from factory_agents.kit.workorder import WorkOrder
 from factory_agents.kit.workspace import Workspace
@@ -80,34 +81,64 @@ def handle(payload: dict) -> dict:
             raise PayloadError("implementation requires local Ollama")
         worker = local_worker(wo, ws, build_model(cfg))
         return _run(payload, worker, cfg, wo.id, min(remaining, wo.max_usd))
-    return _run(payload, build_agent(wo, ws, model=build_model(cfg)), cfg, wo.id, wo.max_usd)
+    # Self admission uses the same repository identity in factoryd (spec 324).
+    if wo.repo.lower() != "tmorais/software-factory":
+        return _run(payload, build_agent(wo, ws, model=build_model(cfg)), cfg, wo.id, wo.max_usd)
+
+    remaining = payload.get("remaining_usd", wo.max_usd)
+    if type(remaining) not in (float, int) or not math.isfinite(remaining) or remaining < 0:
+        raise PayloadError("invalid remaining budget")
+    limit = min(remaining, wo.max_usd)
+    limits = RunLimits(ws, cfg.price(), limit)
+    try:
+        model = build_model(cfg, self_hosted=True)
+        limits.track_usage(model)
+        agent = build_agent(wo, ws, model=model, self_hosted=True)
+        agent.add_hook(limits.stop_before_model_call)
+    except Exception as e:
+        raise ChargedFailure("self-hosted agent initialization failed", 0) from e
+    return _run(payload, agent, cfg, wo.id, limit, limits)
 
 
-def _run(payload: dict, agent: Agent, cfg: ModelConfig, order_id: str, limit: float) -> dict:
+def _run(payload: dict, agent: Agent, cfg: ModelConfig, order_id: str, limit: float,
+         limits: RunLimits | None = None) -> dict:
     guard = BudgetGuard(max_usd=limit, price=cfg.price())
     try:
         result = agent(payload["task"])
+        if limits and limits.incomplete:
+            raise RuntimeError("incomplete model usage")
     except Exception as e:
+        if limits:
+            raise ChargedFailure("self-hosted invocation failed", limits.meter.spent_usd,
+                                 complete=not limits.incomplete) from e
         # The run failed after spending tokens: report what it spent (P12). Unreadable usage means
         # the spend is unknown, so no cost is reported and the factory charges an estimate.
         cost = partial_cost(agent, guard)
         if cost is None:
             raise
         raise ChargedFailure(f"{type(e).__name__}: {e}", cost) from e
-    try:
+    if limits:
+        status = "refused" if result.stop_reason == "refusal" else "completed"
+        cost = limits.meter.spent_usd
+        if limits.over_budget or cost > limit:
+            status = f"budget-exceeded: spent ${cost:.2f} of ${limit:.2f}"
+        elif limits.reason and not limits.ws.verified:
+            status = f"limit-reached: {limits.reason}"
+    else:
         usage = result.metrics.accumulated_usage
         if payload.get("role") and any(type(usage.get(k)) is not int or usage[k] < 0
                                        for k in ("inputTokens", "outputTokens")):
             raise RuntimeError("missing hybrid token usage")
-        cost = guard.charge_usage(usage)
-        status = "refused" if result.stop_reason == "refusal" else "completed"
-    except BudgetExceeded as e:
-        cost, status = guard.spent_usd, f"budget-exceeded: {e}"
+        try:
+            cost = guard.charge_usage(usage)
+            status = "refused" if result.stop_reason == "refusal" else "completed"
+        except BudgetExceeded as e:
+            cost, status = guard.spent_usd, f"budget-exceeded: {e}"
     return {
         "work_order_id": order_id,
         **({"role": payload["role"]} if payload.get("role") else {}),
         "status": status,
-        "cost_usd": cost if payload.get("role") else round(cost, 4),
+        "cost_usd": cost if limits or payload.get("role") else round(cost, 4),
         "model": f"{cfg.provider}/{cfg.model_id}",
         "summary": str(result),
     }

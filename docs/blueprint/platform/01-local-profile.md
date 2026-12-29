@@ -88,6 +88,8 @@ In order. Each step should be demoable on its own.
   started without `make` refuses every invocation until `FACTORY_AGENT_TOKEN` and `FACTORY_AGENT_TOKEN_SHA256` are
   set. Verification commands inherit only `PATH`, `HOME`, `LANG` and the toolchain variables. The self-hosting overlay
   publishes no Temporal port. Check with `make test-agent-isolation`.
+- The gateway serves only a caller that presents the stack's agent token, and the implementer stops its own loop at
+  the order's cap and at fixed turn, failed-verify and time limits (specs 298 and 159).
 - Risk (unless `-risk=rules`), merge and CI (unless `-ci=container`) are still fakes: the workflow reports `landed` while the real PR stays open until steps 5–6.
 - Known gaps: verification commands that call git find no repo (neither the agent's tree nor the CI tree has `.git`); the diff is not checked against
   `forbidden_paths` before push (Cedar gate, step 9); tokens spent in a failed attempt are not charged to the budget; factoryd pushes every file the agent leaves, so a

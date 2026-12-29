@@ -615,7 +615,7 @@ flowchart LR
 | `internal/queueview/` | Read-only landing queue tracker exposed at `GET /v1/queue` |
 | `internal/telemetry/` | Opt-in OTel tracing, metrics, and Prometheus `/metrics` handler |
 | `internal/wocompile/` | Spec + issue → Work Order compiler logic and default self-repo policy config |
-| `internal/selfruntime/` | Verifies local agent `/ping` reports pinned `ollama/qwen3.8:27b` on loopback before self-hosting admission |
+| `internal/selfruntime/` | Verifies local agent `/ping` reports pinned `anthropic/claude-sonnet-5-6` through `http://model-gateway:8088` before self-hosting admission |
 | `internal/forge/` | Shared git safety wrapper, GitHub REST client, App JWT `TokenSource`, activity heartbeat |
 | `internal/archtest/` | Architecture fitness test blocking transitive `aws-sdk-go-v2` imports outside `aws` packages |
 | `agents/src/factory_agents/` | `dependency_upgrader` (Strands agent), `ci` (stdlib CI runner), `kit/` (workspace sandbox, budget, explicit models, telemetry) |
@@ -629,8 +629,8 @@ flowchart LR
 ## Self-hosting & contributing
 
 - **When the factory builds itself** (`target.repo == tmorais/software-factory`, [ADR-0025](docs/blueprint/decisions/ADR-0025-self-hosting-factory-builds-itself.md)):
-  admission fails closed unless `factoryd` runs with `-agent=http` (not `hybrid`), local pinned `ollama/qwen3.8:27b`
-  (re-verified via `/ping` at admission), `-ci=container`, `-risk=rules`, `-lander=github`, `-policy=cedar`,
+  admission fails closed unless `factoryd` runs with `-agent=http` (not `hybrid`), pinned `anthropic/claude-sonnet-5-6`
+  through the model gateway (re-verified via `/ping` at admission), `-ci=container`, `-risk=rules`, `-lander=github`, `-policy=cedar`,
   `-store=postgres`, `-audit=postgres`, GitHub App auth, and OTLP configured. Self Work Orders allow only `feature`,
   `refactor` or `bugfix` at **exactly `A2`**, `verification_command: "make verify"`, and require separate `owner` and
   `reviewer` bearer token digests for approval.

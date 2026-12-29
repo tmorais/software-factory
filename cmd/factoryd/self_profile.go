@@ -24,7 +24,7 @@ func selfModes(ctx context.Context, m api.AdapterModes, getenv func(string) stri
 		for i := 0; i < selfProbeAttempts; i++ {
 			e, err := selfruntime.Fetch(ctx, nil, agentURL)
 			if err == nil { // reachable: the answer is final, retrying cannot fix a wrong model
-				m.LocalModel = e.Check() == nil
+				m.PinnedModel = e.Check() == nil
 				break
 			}
 			select {

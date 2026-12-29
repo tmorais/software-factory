@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/tmorais/software-factory/internal/selfruntime"
 )
 
 type renderedService struct {
@@ -76,9 +78,9 @@ func TestSelfProfileRendersEligibleStack(t *testing.T) {
 	require.Equal(t, "http://otel-collector:4317", f["OTEL_EXPORTER_OTLP_ENDPOINT"])
 	require.Equal(t, "http://agent-upgrader:8080", f["AGENT_URL"])
 
-	require.Equal(t, "ollama", a["FACTORY_MODEL_PROVIDER"])
-	require.Equal(t, "qwen3.8:27b", a["FACTORY_MODEL_ID"])
-	require.Equal(t, "http://host.docker.internal:11434", a["OLLAMA_HOST"])
+	require.Equal(t, "anthropic", a["FACTORY_MODEL_PROVIDER"])
+	require.Equal(t, "claude-sonnet-5-6", a["FACTORY_MODEL_ID"])
+	require.Equal(t, selfruntime.Endpoint, a["ANTHROPIC_BASE_URL"])
 	require.Equal(t, "16384", a["FACTORY_MODEL_CONTEXT_TOKENS"])    // spec: S243-5
 	require.Equal(t, "gateway-placeholder", a["ANTHROPIC_API_KEY"]) // no real key in the agent (spec 298)
 	require.Equal(t, "http://otel-collector:4318", a["OTEL_EXPORTER_OTLP_ENDPOINT"])
@@ -110,8 +112,9 @@ func TestSelfProfileMutationsAreVisibleInRender(t *testing.T) {
 	// (cmd/factoryd TestSelfProfile) then withholds the self queue. The render must show the drift.
 	hybrid := renderSelf(t, "FACTORY_AGENT=hybrid")["factoryd"].Environment
 	require.Equal(t, "hybrid", hybrid["FACTORY_AGENT"])
-	hosted := renderSelf(t, "FACTORY_MODEL_PROVIDER=anthropic")["agent-upgrader"].Environment
-	require.Equal(t, "anthropic", hosted["FACTORY_MODEL_PROVIDER"])
+	previous := renderSelf(t, "FACTORY_MODEL_PROVIDER=ollama", "FACTORY_MODEL_ID=qwen3.8:27b")["agent-upgrader"].Environment
+	require.Equal(t, "ollama", previous["FACTORY_MODEL_PROVIDER"])
+	require.Equal(t, "qwen3.8:27b", previous["FACTORY_MODEL_ID"])
 	noOTLP := renderSelf(t, "FACTORY_OTEL_GRPC=")["factoryd"].Environment
 	require.Empty(t, noOTLP["OTEL_EXPORTER_OTLP_ENDPOINT"])
 	token := renderSelf(t, "GITHUB_APP_ID=", "GITHUB_TOKEN=pat-synthetic")["factoryd"].Environment

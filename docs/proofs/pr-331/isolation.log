@@ -1,0 +1,21 @@
+scripts/test-agent-isolation.sh
+ Image rv331-iso/agent Building 
+ Image rv331-iso/model-gateway Building 
+ Image rv331-iso/egress Building 
+ Image rv331-iso/egress Built 
+ Image rv331-iso/model-gateway Built 
+ Image rv331-iso/agent Built 
+  PASS  S298-1: the Strands SDK streams through gateway and proxy, incrementally
+  PASS  S298-4: the upstream saw the gateway's key only, on /v1/messages
+  PASS  S298-2: no model key in the agent; S298-3: other paths and methods 403; S298-6: no model host on its proxy
+  PASS  S298-10: missing, wrong and malformed tokens 401; the right one is accepted
+  PASS  S298-8: a verification command sees no service variable; S298-9: cannot read the service's environment
+  PASS  S298-16: the service is served; S298-17: its own verification command gets 403 and finds the token nowhere
+  PASS  S298-16: the upstream saw the real key only, never the stack token
+ Container rv331-iso-fake-anthropic-1 Stopping 
+ Container rv331-iso-fake-anthropic-1 Stopped 
+  PASS  S298-5: a failed upstream call logs no header or body
+  PASS  S298-11: a malformed digest refuses every invocation; /ping answers
+  PASS  S298-7: Ollama inference and listing only, no tunnel; S298-3: the gateway is closed with provider ollama
+  PASS  S298-15: healthy with no token and no model key; every invocation is refused
+PASS

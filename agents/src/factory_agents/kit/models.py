@@ -8,6 +8,7 @@ Configured from the environment, never from the Work Order:
     FACTORY_MODEL_CONTEXT_TOKENS
                              ollama context size, prompt plus output; must exceed max output (default 16384)
     OLLAMA_HOST              Ollama server                  (default http://localhost:11434)
+    ANTHROPIC_BASE_URL       Anthropic endpoint or gateway  (default https://api.anthropic.com)
     ANTHROPIC_API_KEY        read by the anthropic SDK      (local profile only, see ADR-0009 amendment)
 
 Unset or unknown provider raises ModelConfigError. Strands falls back to Bedrock when it is
@@ -24,6 +25,7 @@ from urllib.parse import urlsplit, urlunsplit
 from typing import Mapping
 
 from factory_agents.kit.budget import Price
+from factory_agents.kit.http_runtime import CALLER_TOKEN
 
 PROVIDERS = ("anthropic", "ollama", "bedrock")
 
@@ -61,6 +63,27 @@ class ModelConfigError(ValueError):
     pass
 
 
+# The local model gateway serves only holders of the stack's agent token (ADR-0031).
+GATEWAY_ORIGIN = "http://model-gateway:8088"
+
+
+def _origin(url: str) -> str:
+    """scheme://host[:port] of url; userinfo is never echoed. A URL with a path, query or fragment, or
+    one that cannot be parsed, is unsupported and reported as empty so the factory fails closed."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return ""
+    if parts.path not in ("", "/") or parts.query or parts.fragment:
+        return ""
+    host = parts.hostname or ""
+    netloc = f"[{host}]" if ":" in host else host
+    if port:
+        netloc += f":{port}"
+    return urlunsplit((parts.scheme, netloc, "", "", ""))
+
+
 @dataclass(frozen=True)
 class ModelConfig:
     provider: str
@@ -68,18 +91,16 @@ class ModelConfig:
     max_tokens: int = 8192
     ollama_host: str = "http://localhost:11434"
     context_tokens: int = 16384  # ollama only (spec 243)
+    anthropic_base_url: str = "https://api.anthropic.com"  # passed to the client, so evidence matches it
 
     def evidence(self) -> dict[str, str]:
         """What /ping tells the factory about the model this process will really call (spec 159).
-        Publishes the origin only: userinfo, path, query and fragment are never echoed. A host with a
-        path is unsupported and is reported as empty so the factory fails closed without seeing it."""
-        parts = urlsplit(self.ollama_host)
-        host = parts.hostname or ""
-        netloc = f"[{host}]" if ":" in host else host
-        if parts.port:
-            netloc += f":{parts.port}"
-        origin = urlunsplit((parts.scheme, netloc, "", "", "")) if parts.path in ("", "/") and not parts.query and not parts.fragment else ""
-        return {"provider": self.provider, "model_id": self.model_id, "ollama_host": origin}
+        Publishes the endpoint's origin only, never a key or whether one exists."""
+        if self.provider == "anthropic":
+            key, url = "base_url", self.anthropic_base_url
+        else:
+            key, url = "ollama_host", self.ollama_host
+        return {"provider": self.provider, "model_id": self.model_id, key: _origin(url)}
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "ModelConfig":
@@ -115,6 +136,7 @@ class ModelConfig:
             max_tokens=max_tokens,
             ollama_host=env.get("OLLAMA_HOST") or "http://localhost:11434",
             context_tokens=context_tokens,
+            anthropic_base_url=env.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com",
         )
 
     def price(self) -> Price:
@@ -123,12 +145,21 @@ class ModelConfig:
         return _PRICES[self.provider]
 
 
-def build_model(cfg: ModelConfig):
+def build_model(cfg: ModelConfig, *, self_hosted: bool = False):
     """Return a Strands model for cfg. Imports the provider SDK only when selected."""
     if cfg.provider == "anthropic":
         from strands.models.anthropic import AnthropicModel
 
-        return AnthropicModel(model_id=cfg.model_id, max_tokens=cfg.max_tokens)
+        client_args = {"base_url": cfg.anthropic_base_url}
+        if self_hosted:
+            # A transport retry would start another request without reconciling the first.
+            client_args["max_retries"] = 0
+        token = CALLER_TOKEN.get()
+        # Never to any other endpoint: a client that talks to the provider keeps its own key.
+        if token and _origin(cfg.anthropic_base_url) == GATEWAY_ORIGIN:
+            client_args["api_key"] = token
+        return AnthropicModel(client_args=client_args,
+                              model_id=cfg.model_id, max_tokens=cfg.max_tokens)
     if cfg.provider == "ollama":
         from strands.models.ollama import OllamaModel
 

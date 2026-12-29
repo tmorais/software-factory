@@ -58,11 +58,11 @@ func TestModelKeyStaysInTheGateway(t *testing.T) {
 
 // spec: S298-10
 // spec: S298-15
-func TestOnlyFactorydHoldsTheAgentToken(t *testing.T) {
+func TestOnlyFactorydAndTheGatewayHoldTheAgentToken(t *testing.T) {
 	svc := renderIsolation(t, false, "FACTORY_AGENT_TOKEN=synthetic-token", "FACTORY_AGENT_TOKEN_SHA256=synthetic-digest")
 	for name, s := range svc {
 		for k, v := range s.Environment {
-			require.Equal(t, name == "factoryd" && k == "FACTORY_AGENT_TOKEN", v == "synthetic-token", "%s %s", name, k)
+			require.Equal(t, (name == "factoryd" || name == "model-gateway") && k == "FACTORY_AGENT_TOKEN", v == "synthetic-token", "%s %s", name, k)
 		}
 	}
 	for _, name := range []string{"agent-upgrader", "frontier"} {

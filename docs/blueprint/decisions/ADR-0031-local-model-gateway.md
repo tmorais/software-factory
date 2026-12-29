@@ -22,8 +22,10 @@ In the `local` profile we will have a Caddy container, `model-gateway`, pinned t
 holder of the implementing agent's Anthropic key and forward only `POST /v1/messages` to `api.anthropic.com` through the
 allow-listed egress proxy (ADR-0020).
 
-- The agent gets `ANTHROPIC_BASE_URL=http://model-gateway:8088` and a non-secret placeholder key, on an internal network
-  shared only with the gateway. Its own proxy allows no Anthropic host.
+- The agent gets `ANTHROPIC_BASE_URL=http://model-gateway:8088`, on an internal network shared only with the gateway.
+  Its environment holds a non-secret placeholder key; for an authorized invocation its client presents the stack's agent
+  token (spec 298), which the service holds in memory only.
+- The gateway serves only a caller that presents that token exactly; with no token configured it refuses everything. Its own proxy allows no Anthropic host.
 - The gateway drops incoming credential headers, sets the key itself, answers 403 to every other path and method and to
   every request when the provider is not `anthropic`, and logs no headers or bodies.
 - The upstream is fixed in `deploy/docker/model-gateway/Caddyfile`; no variable can change it.
@@ -48,8 +50,10 @@ What stays:
 - **Negative / costs:** one more container and two more internal networks in the app profile. Another model API call
   (for example `count_tokens`) is refused until the route list here and in the Caddyfile changes.
 - **Risks and mitigations:**
-  - The agent can still spend through the one allowed route → the gateway serves one route; per-run budgets cover the agent loop's own model calls (P12).
-  - The agent reaches the gateway over plain HTTP → the network holds only those two containers and carries a placeholder.
+  - Spend through the one allowed route → only a token holder is served, and the self-hosted agent loop stops before its next model
+    call once the order's cap is reached, so at most the call in flight passes it (P12, spec 159). If an attempt on a self-hosted
+    order cannot report complete spend, the workflow reserves the remaining allowance and halts for reconciliation.
+  - The agent reaches the gateway over plain HTTP → the network holds only those two containers. It carries the stack's agent token.
   - A gateway failure stops Anthropic runs → the agent waits for its health check; failed calls fail the invocation.
 
 ## Fitness function
@@ -67,3 +71,4 @@ or contract migrates. Any check that requires the gateway address has to change 
 
 ## History
 - 2026-12-28: Proposed with #298. Amends ADR-0014 (rule 3 and the model access row) and ADR-0020.
+- 2026-12-28: With #324 the gateway requires the stack's agent token and the agent loop has limits of its own.

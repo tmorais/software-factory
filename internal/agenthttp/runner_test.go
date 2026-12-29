@@ -74,7 +74,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	agentSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/ping" { // self-hosting runs re-verify the model first (spec 159); ordinary targets never ask
-			_, _ = w.Write([]byte(`{"status":"Healthy","model":{"provider":"ollama","model_id":"qwen3.8:27b","ollama_host":"http://localhost:11434"}}`))
+			_, _ = w.Write([]byte(`{"status":"Healthy","model":{"provider":"anthropic","model_id":"claude-sonnet-5-6","base_url":"http://model-gateway:8088"}}`))
 			return
 		}
 		require.Equal(t, "/invocations", r.URL.Path)
@@ -357,6 +357,10 @@ func TestFailedAttemptsCarryTheirSpend(t *testing.T) { // spec: S66-3, S66-7
 			writeFile(p)
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "budget-exceeded: spent $6 of $5", "cost_usd": 6.0})
 		}, false, 6, true, "AgentNotCompleted"},
+		{"limit-reached", func(w http.ResponseWriter, p map[string]any) { // spec: S159-4
+			writeFile(p)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "limit-reached: verify failed 3 times", "cost_usd": 4.0})
+		}, false, 4, true, "AgentNotCompleted"},
 		{"refused", func(w http.ResponseWriter, p map[string]any) { // spec: S315-5
 			writeFile(p)
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "refused", "cost_usd": 1.25})
@@ -516,4 +520,12 @@ func TestSandboxBody(t *testing.T) { // spec: S110-3
 	require.NoError(t, err)
 	require.Contains(t, f.body, "### Agent summary\nbumped requests")
 	require.NotContains(t, f.body, "Closes")
+}
+
+// spec: S324-4
+func TestOrdinaryInvocationKeepsItsPayload(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.runner.Run(context.Background(), playbook.AgentRequest{WorkOrder: wo(), SpentUSD: 3.5})
+	require.NoError(t, err)
+	require.NotContains(t, f.agentReq[0], "remaining_usd")
 }

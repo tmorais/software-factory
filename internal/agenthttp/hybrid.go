@@ -46,7 +46,7 @@ func (r *Runner) checkKill(ctx context.Context, wo workorder.WorkOrder) error {
 func (r *Runner) execute(ctx context.Context, g forge.Git, wo workorder.WorkOrder, task, tree, branch string, spent float64) (agentResponse, error) {
 	h := r.Hybrid
 	if h == nil {
-		return r.invoke(ctx, wo, task, tree)
+		return r.invoke(ctx, wo, task, tree, spent)
 	}
 	total := agentResponse{costKnown: true}
 	if h.CI == nil || h.CI.CIRoot == "" || h.CI.RunnerURL == "" || h.FrontierURL == "" {
