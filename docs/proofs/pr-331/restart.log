@@ -1,0 +1,218 @@
+=== RUN   TestTemporalRestart
+=== RUN   TestTemporalRestart/before
+ Volume sf63-rsi22ine7apvqmldiphhmube6z_temporaldata Creating 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Creating 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Creating 
+ Volume sf63-rsi22ine7apvqmldiphhmube6z_temporaldata Created 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Created 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Created 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Creating 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Created 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Starting 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Started 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Waiting 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Healthy 
+2026/12/28 22:46:21 INFO  Started Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 7 ActivityType UpdateStatus
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 13 ActivityType EmitAudit
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 19 ActivityType CheckKillSwitch
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 27 ActivityType CheckSelfHostingKill
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 33 ActivityType RunAgent
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 39 ActivityType EmitAudit
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 49 ActivityType RunChecks
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 55 ActivityType EmitAudit
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 61 ActivityType ScoreRisk
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 67 ActivityType EmitAudit
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 75 ActivityType EvaluateGate
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 81 ActivityType EmitAudit
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 87 ActivityType UpdateStatus
+2026/12/28 22:46:21 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 93 ActivityType EmitAudit
+2026/12/28 22:46:21 DEBUG NewTimer Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 TimerID 99 Duration 72h0m0s
+    restart_test.go:90: run 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63: awaiting-human
+2026/12/28 22:46:21 INFO  Stopped Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Stopping 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Stopped 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Removing 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Removed 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Removing 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Removing 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Removed 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Removed 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Creating 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Creating 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Created 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Created 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Creating 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Created 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Starting 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Started 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Waiting 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Healthy 
+2026/12/28 22:46:27 INFO  Started Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+=== NAME  TestTemporalRestart
+    restart_test.go:90: run 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63: awaiting-human
+2026/12/28 22:46:27 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 104 ActivityType EmitAudit
+2026/12/28 22:46:27 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 110 ActivityType UpdateStatus
+2026/12/28 22:46:28 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 116 ActivityType CheckKillSwitch
+2026/12/28 22:46:28 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 122 ActivityType CheckSelfHostingKill
+2026/12/28 22:46:28 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 128 ActivityType Land
+2026/12/28 22:46:28 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 136 ActivityType EmitAudit
+2026/12/28 22:46:28 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 142 ActivityType UpdateStatus
+2026/12/28 22:46:28 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000123 RunID 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63 Attempt 1 ActivityID 148 ActivityType EmitAudit
+    restart_test.go:121: run 01a2bf7a-20c7-7b0e-a86f-e1046c6e2b63: landed
+2026/12/28 22:46:28 INFO  Stopped Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Stopping 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Stopped 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Removing 
+ Container sf63-rsi22ine7apvqmldiphhmube6z-temporal-1 Removed 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Removing 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Removing 
+ Volume sf63-rsi22ine7apvqmldiphhmube6z_temporaldata Removing 
+ Volume sf63-rsi22ine7apvqmldiphhmube6z_temporaldata Removed 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_default Removed 
+ Network sf63-rsi22ine7apvqmldiphhmube6z_control Removed 
+--- PASS: TestTemporalRestart (12.60s)
+    --- PASS: TestTemporalRestart/before (5.77s)
+=== RUN   TestSelfAdmissionRestart
+=== RUN   TestSelfAdmissionRestart/before
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Creating 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_temporaldata Creating 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_pgdata Creating 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Creating 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Creating 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_temporaldata Created 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_pgdata Created 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Created 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Created 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Created 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Creating 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Creating 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Created 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Created 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Starting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Starting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Started 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Started 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Waiting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Waiting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Healthy 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Healthy 
+2026/12/28 22:46:34 INFO  Started Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+2026/12/28 22:46:34 INFO  Started Worker Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@
+    self_restart_test.go:119: accepted=[wo-2026-000102] conflicts=1 self starts=1
+2026/12/28 22:46:34 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 7 ActivityType UpdateStatus
+2026/12/28 22:46:34 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 13 ActivityType EmitAudit
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 19 ActivityType CheckKillSwitch
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 27 ActivityType CheckSelfHostingKill
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 33 ActivityType RunAgent
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 39 ActivityType EmitAudit
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 49 ActivityType RunChecks
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 55 ActivityType EmitAudit
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 61 ActivityType ScoreRisk
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 67 ActivityType EmitAudit
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 75 ActivityType EvaluateGate
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 81 ActivityType EmitAudit
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 87 ActivityType UpdateStatus
+2026/12/28 22:46:35 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 93 ActivityType EmitAudit
+2026/12/28 22:46:35 DEBUG NewTimer Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 TimerID 99 Duration 72h0m0s
+    self_restart_test.go:151: gated workflow=wo-2026-000102 run=01a2bf7a-5456-7e44-bb51-a4227d6cc9d3
+    self_restart_test.go:119: accepted=[] conflicts=2 self starts=1
+2026/12/28 22:46:35 INFO  Stopped Worker Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@
+2026/12/28 22:46:35 INFO  Stopped Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Stopping 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Stopping 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Stopped 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Removing 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Removed 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Stopped 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Removing 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Removed 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Removing 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Removing 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Removing 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Removed 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Removed 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Removed 
+=== RUN   TestSelfAdmissionRestart/after
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Creating 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Creating 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Creating 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Created 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Created 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Created 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Creating 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Creating 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Created 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Created 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Starting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Starting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Started 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Started 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Waiting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Waiting 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Healthy 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Healthy 
+2026/12/28 22:46:41 INFO  Started Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+2026/12/28 22:46:41 INFO  Started Worker Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@
+    self_restart_test.go:151: gated workflow=wo-2026-000102 run=01a2bf7a-5456-7e44-bb51-a4227d6cc9d3
+    self_restart_test.go:119: accepted=[] conflicts=2 self starts=1
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 7 ActivityType UpdateStatus
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 13 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 19 ActivityType CheckKillSwitch
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 27 ActivityType CheckSelfHostingKill
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 33 ActivityType RunAgent
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 39 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 49 ActivityType RunChecks
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 55 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 61 ActivityType ScoreRisk
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 67 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 75 ActivityType EvaluateGate
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 81 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 87 ActivityType UpdateStatus
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 ActivityID 93 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG NewTimer Namespace default TaskQueue factory-playbooks WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000107 RunID 01a2bf7a-6e1c-7e23-b844-ba0898b7b909 Attempt 1 TimerID 99 Duration 72h0m0s
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 104 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 112 ActivityType UpdateStatus
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 118 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000102 RunID 01a2bf7a-5456-7e44-bb51-a4227d6cc9d3 Attempt 1 ActivityID 124 ActivityType ReportTerminal
+    self_restart_test.go:119: accepted=[wo-2026-000108] conflicts=1 self starts=2
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 7 ActivityType UpdateStatus
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 13 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 19 ActivityType CheckKillSwitch
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 27 ActivityType CheckSelfHostingKill
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 33 ActivityType RunAgent
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 39 ActivityType EmitAudit
+2026/12/28 22:46:41 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 49 ActivityType RunChecks
+2026/12/28 22:46:42 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 55 ActivityType EmitAudit
+2026/12/28 22:46:42 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 61 ActivityType ScoreRisk
+2026/12/28 22:46:42 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 67 ActivityType EmitAudit
+2026/12/28 22:46:42 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 75 ActivityType EvaluateGate
+2026/12/28 22:46:42 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 81 ActivityType EmitAudit
+2026/12/28 22:46:42 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 87 ActivityType UpdateStatus
+2026/12/28 22:46:42 DEBUG ExecuteActivity Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 ActivityID 93 ActivityType EmitAudit
+2026/12/28 22:46:42 DEBUG NewTimer Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@ WorkflowType Workflow WorkflowID wo-2026-000108 RunID 01a2bf7a-6f68-7643-8d64-f37d2b205f88 Attempt 1 TimerID 99 Duration 72h0m0s
+2026/12/28 22:46:42 INFO  Stopped Worker Namespace default TaskQueue factory-playbooks-self-hosting-v3 WorkerID [email]@
+2026/12/28 22:46:42 INFO  Stopped Worker Namespace default TaskQueue factory-playbooks WorkerID [email]@
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Stopping 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Stopping 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Stopped 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Removing 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-postgres-1 Removed 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Stopped 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Removing 
+ Container sf63-wncmr7th5x2qso3j4wieu6ot4z-temporal-1 Removed 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_pgdata Removing 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Removing 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Removing 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_temporaldata Removing 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Removing 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_pgdata Removed 
+ Volume sf63-wncmr7th5x2qso3j4wieu6ot4z_temporaldata Removed 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_default Removed 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_store Removed 
+ Network sf63-wncmr7th5x2qso3j4wieu6ot4z_control Removed 
+--- PASS: TestSelfAdmissionRestart (14.39s)
+    --- PASS: TestSelfAdmissionRestart/before (6.01s)
+    --- PASS: TestSelfAdmissionRestart/after (6.39s)
+PASS
+ok  	github.com/tmorais/software-factory/test/e2e	27.903s

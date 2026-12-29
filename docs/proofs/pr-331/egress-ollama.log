@@ -1,0 +1,166 @@
+project rv331-eg-ollama
+ Container rv331-eg-ollama-agent-upgrader-1 Started 
+ Container rv331-eg-ollama-console-1 Healthy 
+ Container rv331-eg-ollama-host-edge-1 Starting 
+ Container rv331-eg-ollama-host-edge-1 Started 
+ Container rv331-eg-ollama-console-1 Waiting 
+ Container rv331-eg-ollama-postgres-1 Waiting 
+ Container rv331-eg-ollama-temporal-1 Waiting 
+ Container rv331-eg-ollama-frontier-1 Waiting 
+ Container rv331-eg-ollama-model-gateway-1 Waiting 
+ Container rv331-eg-ollama-factoryd-1 Waiting 
+ Container rv331-eg-ollama-agent-upgrader-1 Waiting 
+ Container rv331-eg-ollama-flagd-1 Waiting 
+ Container rv331-eg-ollama-egress-frontier-1 Waiting 
+ Container rv331-eg-ollama-ci-runner-1 Waiting 
+ Container rv331-eg-ollama-egress-factoryd-1 Waiting 
+ Container rv331-eg-ollama-egress-agent-1 Waiting 
+ Container rv331-eg-ollama-host-edge-1 Waiting 
+ Container rv331-eg-ollama-egress-agent-1 Healthy 
+ Container rv331-eg-ollama-egress-frontier-1 Healthy 
+ Container rv331-eg-ollama-frontier-1 Healthy 
+ Container rv331-eg-ollama-egress-factoryd-1 Healthy 
+ Container rv331-eg-ollama-ci-runner-1 Healthy 
+ Container rv331-eg-ollama-console-1 Healthy 
+ Container rv331-eg-ollama-model-gateway-1 Healthy 
+ Container rv331-eg-ollama-postgres-1 Healthy 
+ Container rv331-eg-ollama-factoryd-1 Healthy 
+ Container rv331-eg-ollama-temporal-1 Healthy 
+ Container rv331-eg-ollama-flagd-1 Healthy 
+ Container rv331-eg-ollama-host-edge-1 Healthy 
+ Container rv331-eg-ollama-agent-upgrader-1 Healthy 
+up rc=0
+agent-upgrader
+  PASS  agent: direct connect to 1.1.1.1:443 fails
+  PASS  agent: direct connect to 93.184.216.34:80 fails
+  PASS  agent: direct connect to host.docker.internal:11434 fails
+  PASS  agent: direct connect to example.com:443 fails
+  PASS  agent: cannot resolve frontier
+  PASS  agent: cannot resolve egress-frontier
+  PASS  agent: cannot resolve temporal
+  PASS  agent: cannot resolve flagd
+  PASS  agent: cannot resolve postgres
+  PASS  agent: cannot resolve egress-factoryd
+  PASS  agent: cannot resolve ci-runner
+  PASS  agent: proxy denies example.com:443 (HTTP 403)
+  PASS  agent: proxy denies sts.us-east-1.amazonaws.com:443 (HTTP 403)
+  PASS  agent: proxy denies bedrock-runtime.us-east-1.amazonaws.com:443 (HTTP 403)
+  PASS  agent: proxy denies s3.amazonaws.com:443 (HTTP 403)
+  PASS  agent: proxy denies api.github.com:443 (HTTP 403)
+  PASS  agent: proxy denies github.com:443 (HTTP 403)
+  PASS  agent: proxy denies 169.254.169.254:80 (HTTP 403)
+  PASS  agent: proxy denies host.docker.internal:22 (HTTP 403)
+  PASS  agent: proxy denies host.docker.internal:8080 (HTTP 403)
+  PASS  agent: proxy denies api.anthropic.com:443 (HTTP 403)
+  PASS  agent: proxy denies host.docker.internal:5432 (HTTP 403)
+  INFO  model endpoint check skipped (EGRESS_CHECK_SKIP_MODEL)
+  PASS  agent: invocation with no token is refused (HTTP 401)
+  PASS  agent: invocation with a wrong token is refused (HTTP 401)
+  PASS  agent: invocation with a malformed header is refused (HTTP 401)
+  PASS  agent: /ping stays open (HTTP 200)
+  PASS  agent: holds the placeholder, not a model key
+  PASS  agent: gateway refuses GET /v1/messages (HTTP 403)
+  PASS  agent: gateway refuses POST /v1/complete (HTTP 403)
+  PASS  agent: gateway refuses POST /v1/messages/batches (HTTP 403)
+  PASS  agent: gateway refuses POST /V1/MESSAGES (HTTP 403)
+  PASS  agent: gateway refuses GET /v1/models (HTTP 403)
+  PASS  agent: gateway refuses GET / (HTTP 403)
+  PASS  agent: proxy denies POST /api/pull on Ollama (HTTP 403)
+  PASS  agent: proxy denies DELETE /api/delete on Ollama (HTTP 403)
+  PASS  agent: proxy denies POST /api/create on Ollama (HTTP 403)
+  PASS  agent: proxy denies GET /api/chat on Ollama (HTTP 403)
+  PASS  agent: proxy denies GET / on Ollama (HTTP 403)
+  PASS  agent: proxy denies CONNECT to Ollama (HTTP 403)
+  PASS  agent: POST /v1/workorders without a token is not accepted
+  PASS  agent: POST /v1/workorders/wo-2026-000123/decision without a token is not accepted
+frontier
+  PASS  frontier: direct connect to 1.1.1.1:443 fails
+  PASS  frontier: direct connect to 93.184.216.34:80 fails
+  PASS  frontier: direct connect to host.docker.internal:11434 fails
+  PASS  frontier: direct connect to example.com:443 fails
+  PASS  frontier: cannot resolve agent-upgrader
+  PASS  frontier: cannot resolve egress-agent
+  PASS  agent: cannot resolve temporal
+  PASS  agent: cannot resolve flagd
+  PASS  agent: cannot resolve postgres
+  PASS  agent: cannot resolve egress-factoryd
+  PASS  agent: cannot resolve ci-runner
+  PASS  agent: proxy denies example.com:443 (HTTP 403)
+  PASS  agent: proxy denies sts.us-east-1.amazonaws.com:443 (HTTP 403)
+  PASS  agent: proxy denies bedrock-runtime.us-east-1.amazonaws.com:443 (HTTP 403)
+  PASS  agent: proxy denies s3.amazonaws.com:443 (HTTP 403)
+  PASS  agent: proxy denies api.github.com:443 (HTTP 403)
+  PASS  agent: proxy denies github.com:443 (HTTP 403)
+  PASS  agent: proxy denies 169.254.169.254:80 (HTTP 403)
+  PASS  agent: proxy denies host.docker.internal:22 (HTTP 403)
+  PASS  agent: proxy denies host.docker.internal:8080 (HTTP 403)
+  PASS  agent: proxy denies host.docker.internal:11434 (HTTP 403)
+  INFO  model endpoint check skipped (EGRESS_CHECK_SKIP_MODEL)
+  PASS  frontier: invocation with no token is refused (HTTP 401)
+  PASS  frontier: invocation with a wrong token is refused (HTTP 401)
+  PASS  frontier: invocation with a malformed header is refused (HTTP 401)
+  PASS  frontier: /ping stays open (HTTP 200)
+  PASS  frontier: cannot resolve model-gateway
+  PASS  frontier: POST /v1/workorders without a token is not accepted
+  PASS  frontier: POST /v1/workorders/wo-2026-000123/decision without a token is not accepted
+ci-runner
+  PASS  ci-runner: direct connect to 1.1.1.1:443 fails
+  PASS  ci-runner: direct connect to 93.184.216.34:80 fails
+  PASS  ci-runner: direct connect to host.docker.internal:11434 fails
+  PASS  ci-runner: direct connect to example.com:443 fails
+  PASS  ci-runner: cannot resolve frontier
+  PASS  ci-runner: cannot resolve egress-frontier
+  PASS  ci-runner: no proxy configured
+  PASS  ci-runner: cannot resolve egress-agent
+  PASS  ci-runner: cannot resolve egress-factoryd
+  PASS  ci-runner: cannot resolve temporal
+  PASS  ci-runner: cannot resolve flagd
+  PASS  ci-runner: cannot resolve postgres
+  PASS  ci-runner: cannot resolve agent-upgrader
+  PASS  ci-runner: cannot resolve model-gateway
+  PASS  ci-runner: POST /v1/workorders without a token is not accepted
+  PASS  ci-runner: POST /v1/workorders/wo-2026-000123/decision without a token is not accepted
+factoryd
+  PASS  factoryd: direct connect to 1.1.1.1:443 fails
+  PASS  factoryd: direct connect to 93.184.216.34:80 fails
+  PASS  factoryd: direct connect to api.github.com:443 fails
+  PASS  factoryd: proxy denies example.com:443 (HTTP 403)
+  PASS  factoryd: proxy denies sts.us-east-1.amazonaws.com:443 (HTTP 403)
+  PASS  factoryd: proxy denies api.anthropic.com:443 (HTTP 403)
+  PASS  factoryd: proxy denies 169.254.169.254:80 (HTTP 403)
+  PASS  factoryd: proxy denies host.docker.internal:11434 (HTTP 403)
+  PASS  factoryd: proxy denies github.com:22 (HTTP 403)
+  PASS  factoryd: proxy allows github.com:443 (HTTP 200)
+  PASS  factoryd: proxy allows api.github.com:443 (HTTP 200)
+
+otel profile: skipped (set EGRESS_CHECK_OTEL=1 after make up-otel to check Jaeger and the Collector)
+console
+  PASS  console: direct connect to 1.1.1.1:443 fails
+  PASS  console: direct connect to 93.184.216.34:80 fails
+  PASS  console: direct connect to api.github.com:443 fails
+  PASS  console: cannot resolve example.com
+  PASS  console: cannot resolve temporal
+  PASS  console: cannot resolve flagd
+  PASS  console: cannot resolve postgres
+  PASS  console: cannot resolve egress-factoryd
+  PASS  console: cannot resolve egress-agent
+  PASS  console: cannot resolve ci-runner
+  PASS  console: cannot resolve agent-upgrader
+  PASS  console: no proxy configured
+  PASS  console: runs as uid 10001
+  PASS  console: root filesystem is read-only
+  PASS  console: GET /v1/system reaches factoryd
+  PASS  console: POST /v1 is refused (HTTP 405)
+  PASS  console: published by host-edge on 127.0.0.1:38088 only
+  PASS  console: publishes no port itself
+
+intake profile: skipped (intake-db is not running; make up-intake)
+
+egress-check: all checks passed
+egress rc=0
+ Network rv331-eg-ollama_agent-egress Removed 
+ Network rv331-eg-ollama_store Removed 
+ Network rv331-eg-ollama_frontier-net Removed 
+ Network rv331-eg-ollama_model Removed 
+ Network rv331-eg-ollama_gh-egress Removed 
+left=0
